@@ -239,10 +239,8 @@ class Stuck:
         return self._on_time
 
     def before_full(self, run: Running, progress: Progress) -> bool:
-        """Whether the one moment before the full-coverage stop comes now: it has not come yet,
-        guesses are on and can still ask, a moment that asks is left, the run goes on for the
-        coverage goal, and every line and branch of the target's file is covered while a
-        function the inputs ran in another file of its package still has a missed line."""
+        """Whether the one moment held before the full-coverage stop, for guesses to ask about
+        the lines the target's callees miss, comes now."""
         guesses = self._tools.get(Kind.GUESSES)
         if self._before_full or guesses is None or not guesses.can_ask:
             return False
