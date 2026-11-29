@@ -31,7 +31,7 @@ SEED_FORM = (
 SHAPES_HEADING = (
     "The shapes of the user's seeds, which already run, one per line. Each value is written as"
     " its type, such as <int>, a plain dict as {<str>: V} and a list as [V | W], each kind of"
-    " item once:"
+    ' item once; an object\'s "__args__" keeps each item in its place:'
 )
 
 # the reason a reply with no seeds pyct can read is ignored
