@@ -14,7 +14,6 @@ _TYPE_NAMES: tuple[tuple[type, str], ...] = (
     (int, "<int>"),
     (float, "<float>"),
     (str, "<str>"),
-    (type(None), "<null>"),
 )
 
 
@@ -97,8 +96,9 @@ def _item(step: _Open, key: object, item: object) -> _Open | str:
 
 
 def _type_name(value: object) -> str:
-    """A value that holds no other as its type, such as ``<int>``."""
+    """A value that holds no other as its type, such as ``<int>``; JSON writes it, so it is a
+    bool, a number, a str or None."""
     for kind, name in _TYPE_NAMES:
         if isinstance(value, kind):
             return name
-    return f"<{type(value).__name__}>"
+    return "<null>"
