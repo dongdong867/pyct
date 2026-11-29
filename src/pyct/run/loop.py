@@ -22,12 +22,12 @@ from pyct.run.bounds import Bounds
 from pyct.run.collector import collector_paused
 from pyct.run.isolation import Call
 from pyct.run.pass_stops import (
-    _budget_stop,
-    _covered_or_plateau,
-    _seconds_left,
-    _solve_limit,
-    _spent,
-    _spent_or_covered,
+    budget_stop,
+    covered_or_plateau,
+    seconds_left,
+    solve_limit,
+    spent,
+    spent_or_covered,
 )
 from pyct.run.process import InputStartError
 from pyct.run.records import miss_why, record_of, source_of
@@ -215,9 +215,9 @@ class Loop:
         the next pass hands it out; once it is kept, no input runs.
         """
         stop = self._stopped or (
-            _budget_stop(self.bounds)
+            budget_stop(self.bounds)
             if self._before_full
-            else _spent_or_covered(self.bounds, self.progress)
+            else spent_or_covered(self.bounds, self.progress)
         )
         if stop is None:
             try:
@@ -393,7 +393,7 @@ def _attempt(
     same thing twice, and a target that swallows the alarm leaves no failure
     for a second rule to read. Then the tree, so a run that emptied the tree
     says so even when another reason also holds, then every line and branch
-    covered, then the plateau (``_covered_or_plateau``).
+    covered, then the plateau (``covered_or_plateau``).
 
     Each solve gets the solver timeout, or what is left of the budget when
     that is less, so the budget still bounds the solver. A solver that
@@ -403,18 +403,18 @@ def _attempt(
     takes: the solver's, or a kept rewrite's (``pyct.run.rewrites``). After
     a timeout or a slow ``unknown`` the site waits (``site_waits``).
     """
-    left = _seconds_left(bounds.until)
-    if _spent(left):
+    left = seconds_left(bounds.until)
+    if spent(left):
         return Attempt(stop=Stop(StopKind.BUDGET))
     wanted = tree.next()
     if wanted is None:
         return Attempt(stop=Stop(StopKind.NO_FORK))
     unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
-    stop = _covered_or_plateau(bounds, progress)
+    stop = covered_or_plateau(bounds, progress)
     if stop is not None:
         return Attempt(stop=stop, unrun=unrun)
     origin = inputs[wanted.path]
-    limit = _solve_limit(bounds, left)
+    limit = solve_limit(bounds, left)
     solved = ways.asker.solved(wanted, origin, limit)
     if site_waits(solved.answer, solved.seconds, limit):
         tree.ran_long()

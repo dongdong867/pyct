@@ -10,21 +10,21 @@ from pyct.results.record import Stop, StopKind
 from pyct.run.bounds import Bounds
 
 
-def _spent_or_covered(bounds: Bounds, progress: Progress) -> Stop | None:
+def spent_or_covered(bounds: Bounds, progress: Progress) -> Stop | None:
     """The stop on a spent budget, then on every line and branch covered, for the coverage
     goal, as ``_attempt`` checks them. None when neither holds."""
-    stop = _budget_stop(bounds)
+    stop = budget_stop(bounds)
     if stop is None and bounds.goal is Goal.COVERAGE and progress.full():
         return Stop(StopKind.FULL)
     return stop
 
 
-def _budget_stop(bounds: Bounds) -> Stop | None:
+def budget_stop(bounds: Bounds) -> Stop | None:
     """The stop on a spent budget, None while some is left."""
-    return Stop(StopKind.BUDGET) if _spent(_seconds_left(bounds.until)) else None
+    return Stop(StopKind.BUDGET) if spent(seconds_left(bounds.until)) else None
 
 
-def _covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:
+def covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:
     """The stop on every line and branch covered, for the coverage goal, then the plateau, which
     counts only the inputs after the last seed and so never holds while one waits. None when
     neither holds."""
@@ -37,18 +37,18 @@ def _covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:
     return None
 
 
-def _seconds_left(until: float | None) -> float | None:
+def seconds_left(until: float | None) -> float | None:
     """The seconds the deadline still allows. No deadline, no limit."""
     return None if until is None else until - time.monotonic()
 
 
-def _spent(left: float | None) -> bool:
+def spent(left: float | None) -> bool:
     """Whether the budget is spent. A deadline that has passed is no time at all; cvc5 reads
     ``--tlimit-per=0`` as no limit."""
     return left is not None and left <= 0
 
 
-def _solve_limit(bounds: Bounds, left: float | None) -> float:
+def solve_limit(bounds: Bounds, left: float | None) -> float:
     """The seconds one solve gets: the solver timeout, or ``left`` when the budget has less.
 
     ``left`` is read once, before the budget check, so a solve always gets

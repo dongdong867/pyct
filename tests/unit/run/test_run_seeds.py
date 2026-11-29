@@ -14,7 +14,7 @@ from pyct.results.failure import FailureKind
 from pyct.results.record import InputRecord, Source, Stop, StopKind
 from pyct.run.bounds import Bounds
 from pyct.run.isolation import Isolation
-from pyct.run.loop import Loop, _covered_or_plateau
+from pyct.run.loop import Loop, covered_or_plateau
 from pyct.run.process import InputStartError
 from pyct.run.run import run
 from pyct.run.setup import Setup
@@ -173,9 +173,9 @@ def test_one_seed_that_gains_nothing_still_gives_the_solver_a_turn() -> None:
     progress = no_input_yet()
     progress.add(frozenset(), Reach())
 
-    assert _covered_or_plateau(Bounds(plateau=1, seeds=1), progress) is None
+    assert covered_or_plateau(Bounds(plateau=1, seeds=1), progress) is None
     progress.add(frozenset(), Reach())
-    assert _covered_or_plateau(Bounds(plateau=1, seeds=1), progress) == Stop(
+    assert covered_or_plateau(Bounds(plateau=1, seeds=1), progress) == Stop(
         StopKind.NO_GAIN, plateau=1
     )
 
