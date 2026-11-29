@@ -42,7 +42,7 @@ from pyct.run.target import Target
 from pyct.run.tell import Told
 
 # the most seeds one reply may give; the request asks for at most this many
-MOST_SEEDS = 5
+MOST_SEEDS = 10
 # the shapes of the user's seeds a request shows at most, and the characters each may take
 QUOTED_SEEDS = 10
 QUOTED_SEED_SIZE = 2_000
@@ -201,8 +201,8 @@ def _kept(
 def _judged(
     check: SeedCheck, gate: ClassGate, inputs: Mapping[str, int], number: int, text: str
 ) -> tuple[str, Mapping[str, object] | None]:
-    """The seed an item writes, or why it is dropped: past the fifth, ``checked_seed``'s reason,
-    or the input it repeats."""
+    """The seed an item writes, or why it is dropped: past ``MOST_SEEDS``, ``checked_seed``'s
+    reason, or the input it repeats."""
     if number > MOST_SEEDS:
         return f"more than {MOST_SEEDS} seeds", None
     reason, seed = checked_seed(check, gate, text)
