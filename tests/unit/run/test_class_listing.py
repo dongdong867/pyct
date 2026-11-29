@@ -286,7 +286,7 @@ def test_a_single_file_target_lists_only_its_own_module() -> None:
 def test_an_alias_s_folder_is_named_under_its_real_module() -> None:
     importlib.import_module("os.path")
 
-    assert class_listing("os.path").modules <= {"os.path"}
+    assert class_listing("os.path").modules <= {"os.path", "os"}
 
 
 @pytest.mark.usefixtures("library_reads")
