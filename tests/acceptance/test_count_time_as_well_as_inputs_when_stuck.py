@@ -43,11 +43,11 @@ def moments(monkeypatch: pytest.MonkeyPatch) -> list[Held]:
     held: list[Held] = []
     hold = stuck.Stuck.hold
 
-    def noted(self: stuck.Stuck, run: stuck.Running) -> None:
+    def noted(self: stuck.Stuck, run: stuck.Running, *, before_full: bool = False) -> None:
         assert isinstance(run, Loop)
         inputs, open_forks = len(run.records), sum(run.tree.untried().values())
         started = _used(run)
-        hold(self, run)
+        hold(self, run, before_full=before_full)
         held.append(Held(inputs, open_forks, started, _used(run)))
 
     monkeypatch.setattr(stuck.Stuck, "hold", noted)
