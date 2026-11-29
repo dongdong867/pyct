@@ -74,7 +74,6 @@ from pyct.core.entry.hashed import SEARCHED_MOST
 from pyct.intercept import (
     bool_returns,
     calls,
-    loops,
     operators,
     percents,
     subscripts,
@@ -107,7 +106,6 @@ BOUND: dict[str, str] = {
     **bool_returns.BOUND,
     **unpacks.BOUND,
     **watch.BOUND,
-    **loops.BOUND,
     **subscripts.BOUND,
 }
 # every name pyct binds, which no rule takes a call of
@@ -121,13 +119,10 @@ _NEGATED: dict[type[ast.cmpop], type[ast.cmpop]] = {
     ast.NotIn: ast.In,
 }
 
-# the module each bound name comes from: pyct.core.entry.substitutes, but for the loop hooks,
-# which a module compiled with the pieces switch off never loads, and the index read
+# the module each bound name comes from: pyct.core.entry.substitutes, but for the index read
 _SUBSTITUTES = "pyct.core.entry.substitutes"
-FROM: dict[str, str] = (
-    {name: _SUBSTITUTES for name in BOUND}
-    | dict.fromkeys(loops.BOUND, loops.HOOKS)
-    | dict.fromkeys(subscripts.BOUND, subscripts.LOOKUPS)
+FROM: dict[str, str] = {name: _SUBSTITUTES for name in BOUND} | dict.fromkeys(
+    subscripts.BOUND, subscripts.LOOKUPS
 )
 
 # the fields that hold an annotation, by the node that holds them
@@ -139,12 +134,8 @@ _ANNOTATIONS: dict[type[ast.AST], str] = {
 }
 
 
-def substitute(tree: ast.Module, *, pieces: bool = False) -> ast.Module:
+def substitute(tree: ast.Module) -> ast.Module:
     """Replace every operation a rule takes in the tree, in place, and return the tree.
-
-    With ``pieces``, each loop and comprehension assignment of a function
-    gets pyct's hooks first (`loops`), placed by the tree as written, and
-    the walk then meets them as any other code.
 
     The walk keeps its own stack rather than recursing, so a deeply nested
     expression, such as a long chain of `+`, needs no deeper Python stack
@@ -154,8 +145,6 @@ def substitute(tree: ast.Module, *, pieces: bool = False) -> ast.Module:
     substitutes.
     """
     parts = Parts(tree)
-    if pieces:
-        loops.hooked(tree, parts)
     pending: list[ast.AST] = [tree]
     classes: list[ast.ClassDef] = []
     called: set[str] = set()
