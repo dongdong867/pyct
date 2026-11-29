@@ -22,6 +22,7 @@ from pyct.run.bounds import Bounds
 from pyct.run.collector import collector_paused
 from pyct.run.isolation import Call
 from pyct.run.pass_stops import (
+    _budget_stop,
     _covered_or_plateau,
     _seconds_left,
     _solve_limit,
@@ -164,6 +165,8 @@ class Loop:
         self._ways = Ways(call, Asker() if asker is None else asker)
         self._numbers = itertools.count(1)
         self._stopped: Stop | None = None
+        # whether the moment held now is the one before the full-coverage stop
+        self._before_full = False
         self._stuck = Stuck(()) if stuck is None else stuck
 
     def go(self, starts: Sequence[Start]) -> Looped:
@@ -205,12 +208,17 @@ class Loop:
 
         The budget, then full coverage, stop it before it runs, as they stop a
         solver input; so does an input pyct could not start a process for.
-        The plateau does not: a waiting seed runs before the plateau counts,
-        and a stuck moment's input is the run's answer to its inputs gaining
-        nothing. A stop is kept, and the next pass hands it out; once it is
-        kept, no input runs.
+        At the moment before the full-coverage stop, only the budget and a
+        process that cannot start stop it. The plateau does not: a waiting
+        seed runs before the plateau counts, and a stuck moment's input is
+        the run's answer to its inputs gaining nothing. A stop is kept, and
+        the next pass hands it out; once it is kept, no input runs.
         """
-        stop = self._stopped or _spent_or_covered(self.bounds, self.progress)
+        stop = self._stopped or (
+            _budget_stop(self.bounds)
+            if self._before_full
+            else _spent_or_covered(self.bounds, self.progress)
+        )
         if stop is None:
             try:
                 executed = self._ways.call(seed.args, self.bounds.until)
@@ -254,7 +262,9 @@ class Loop:
         A moment comes before the pick on 5 inputs in a row with no new line,
         and in place of the stop when no fork is left to flip; ``no fork to
         flip`` comes before the pick spends a fork, so the next pass picks
-        from what the moment's inputs added.
+        from what the moment's inputs added. The moment before the
+        full-coverage stop comes before the pick too (``Stuck.before_full``),
+        so it spends no fork, and the next pass stops by the usual order.
         """
         if self._stopped is not None:
             return Attempt(stop=self._stopped)
@@ -262,6 +272,8 @@ class Loop:
             start = waiting.popleft()
             return _stopped_by(self.run_input(start.copy, start.source))
         self._stuck.between(self, self.progress)
+        if self._stuck.before_full(self, self.progress):
+            return self._moment(before_full=True)
         if self._stuck.due(self, self.progress, empty=False):
             return self._moment()
         attempt = _attempt(self._ways, self.inputs, self.tree, self.bounds, self.progress)
@@ -269,9 +281,12 @@ class Loop:
             return self._moment()
         return attempt
 
-    def _moment(self) -> Attempt:
-        """Hold a stuck moment; the pass stops the run when an input the moment ran met a stop."""
+    def _moment(self, before_full: bool = False) -> Attempt:
+        """Hold a stuck moment, the one before the full-coverage stop when ``before_full``; the
+        pass stops the run when an input the moment ran met a stop."""
+        self._before_full = before_full
         self._stuck.hold(self)
+        self._before_full = False
         return Attempt(stop=self._stopped)
 
     def _keep(self, record: InputRecord, seed: Seed, turn: bool = True) -> InputRecord:

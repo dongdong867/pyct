@@ -13,11 +13,15 @@ from pyct.run.bounds import Bounds
 def _spent_or_covered(bounds: Bounds, progress: Progress) -> Stop | None:
     """The stop on a spent budget, then on every line and branch covered, for the coverage
     goal, as ``_attempt`` checks them. None when neither holds."""
-    if _spent(_seconds_left(bounds.until)):
-        return Stop(StopKind.BUDGET)
-    if bounds.goal is Goal.COVERAGE and progress.full():
+    stop = _budget_stop(bounds)
+    if stop is None and bounds.goal is Goal.COVERAGE and progress.full():
         return Stop(StopKind.FULL)
-    return None
+    return stop
+
+
+def _budget_stop(bounds: Bounds) -> Stop | None:
+    """The stop on a spent budget, None while some is left."""
+    return Stop(StopKind.BUDGET) if _spent(_seconds_left(bounds.until)) else None
 
 
 def _covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:

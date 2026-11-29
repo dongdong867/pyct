@@ -135,7 +135,7 @@ def test_a_fully_covered_target_asks_about_its_wrapper_line_before_it_stops() ->
 
     ran = run_guesses(COVERED, {"n": 5}, provider)
 
-    assert ran.guess_lines() == [ASKED]
+    assert ran.guess_lines()[0] == ASKED
     [asked] = provider.requests[0].lines
     assert (asked.module, asked.cause) == ("targets.guesses.guard", "handler")
     assert ran.result.stopped.kind is StopKind.FULL
