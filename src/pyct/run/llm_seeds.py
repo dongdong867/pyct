@@ -37,14 +37,15 @@ from pyct.run.class_listing import class_listing, user_module
 from pyct.run.code_context import code_context
 from pyct.run.notes import AskSkipped, ReplyIgnored, SeedDropped, SeedsKept
 from pyct.run.seed_checks import SeedCheck, parse_seed
+from pyct.run.seed_shapes import seed_shape
 from pyct.run.target import Target
 from pyct.run.tell import Told
 
 # the most seeds one reply may give; the request asks for at most this many
-MOST_SEEDS = 5
-# the user's seeds a request quotes at most, and the characters of JSON each may take
-QUOTED_SEEDS = 10
-QUOTED_SEED_SIZE = 2_000
+MOST_SEEDS = 10
+# the shapes of the user's seeds a request shows at most, and the characters each may take
+MOST_SHAPES = 10
+MOST_SHAPE_SIZE = 2_000
 # why an LLM seed's class is refused, in the lines that quote the name: a library's, one in a
 # module the request did not list and that was not imported, or a name with a module among its
 # steps after ::
@@ -67,8 +68,8 @@ class NoSeedError(Exception):
 @dataclass(frozen=True)
 class SeedRequest:
     """What a seeds ask is about: the place, the target's spec; the target's code and its
-    same-package callees' (``code_context``); its signature as Python writes it; the user's
-    seeds as JSON; the goal the seeds are for; and the classes of the target module's folder
+    same-package callees' (``code_context``); its signature as Python writes it; the shapes of
+    the user's seeds; the goal the seeds are for; and the classes of the target module's folder
     (``class_listing``), empty when it defines none."""
 
     place: str
@@ -150,18 +151,18 @@ def _none_left(own: Sequence[Mapping[str, object]], reason: str, waited: float) 
 def seed_request(
     target: Target, own: Sequence[Mapping[str, object]], goal: Goal, classes: str
 ) -> SeedRequest:
-    """The request for ``target``, quoting at most ``QUOTED_SEEDS`` of the user's seeds and none
-    whose JSON is longer than ``QUOTED_SEED_SIZE`` or that JSON cannot write, with the classes
-    ``class_listing`` wrote."""
-    written = [seed_json(seed) for seed in own]
-    quoted = tuple(text for text in written if text is not None and len(text) <= QUOTED_SEED_SIZE)[
-        :QUOTED_SEEDS
+    """The request for ``target``, showing at most ``MOST_SHAPES`` distinct shapes of the
+    user's seeds (``seed_shape``) and none longer than ``MOST_SHAPE_SIZE`` or of a seed JSON
+    cannot write, with the classes ``class_listing`` wrote."""
+    shapes = (seed_shape(seed, target.self_name) for seed in own if seed_json(seed) is not None)
+    shown = tuple(shape for shape in dict.fromkeys(shapes) if len(shape) <= MOST_SHAPE_SIZE)[
+        :MOST_SHAPES
     ]
     return SeedRequest(
         place=target.spec,
         code=code_context(target),
         signature=str(target.signature),
-        seeds=quoted,
+        seeds=shown,
         goal=goal,
         classes=classes,
     )
@@ -200,8 +201,8 @@ def _kept(
 def _judged(
     check: SeedCheck, gate: ClassGate, inputs: Mapping[str, int], number: int, text: str
 ) -> tuple[str, Mapping[str, object] | None]:
-    """The seed an item writes, or why it is dropped: past the fifth, ``checked_seed``'s reason,
-    or the input it repeats."""
+    """The seed an item writes, or why it is dropped: past ``MOST_SEEDS``, ``checked_seed``'s
+    reason, or the input it repeats."""
     if number > MOST_SEEDS:
         return f"more than {MOST_SEEDS} seeds", None
     reason, seed = checked_seed(check, gate, text)

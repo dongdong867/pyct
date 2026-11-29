@@ -33,7 +33,7 @@ enforces this. `cli/` sits above the stack, `config` and `utils` below it.
 │   │                 and one `pyct run` process per entry. `pyct sweep`
 │   ├── llm/          the only LLM code. Implements the provider protocols on Connection.ask,
 │   │                 each ask to a model in a worker process of its own, `python -I -m
-│   │                 pyct.llm.worker`, killed at 30 s; a replay answers from its file. Only the
+│   │                 pyct.llm.worker`, killed at 60 s for seeds, 30 s for others; a replay answers from its file. Only the
 │   │                 worker imports a provider's SDK. Records each reply and keeps the run's
 │   │                 token ledger. seeds.py, summaries.py, rewrites.py and guesses.py write
 │   │                 each tool's request text; seeds', guesses' and summaries' read their

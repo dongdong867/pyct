@@ -9,6 +9,10 @@ import pytest
 
 from pyct.config.llm import Model
 from pyct.llm.caller import WorkerCaller, _answer
+from pyct.llm.guesses import GUESSES
+from pyct.llm.rewrites import REWRITES
+from pyct.llm.seeds import SEEDS
+from pyct.llm.summaries import SUMMARIES
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from tests.acceptance.llm_stub import DUMMY_KEY, Stub, closed_port, serving
@@ -92,14 +96,25 @@ def test_a_provider_that_cannot_be_reached_is_the_error_s_class(
     assert answer == Unanswered(Why.PROVIDER, "APIConnectionError", answer.cost)
 
 
-def test_an_ask_with_no_reply_in_its_limit_ends_there(stub: Stub) -> None:
-    stub.delay = 10
+# llm-seeds-wait
+def test_an_ask_waits_as_long_as_its_tool_allows(stub: Stub) -> None:
+    stub.delay = 3
+    caller = WorkerCaller(Model("openai", "m"))
 
-    answer = WorkerCaller(Model("openai", "m"), seconds=2).call(TOOL, "m::f", 3, "the request")
+    short = caller.call(Tool("seeds", 4000, seconds=2), "m::f", 3, "the request")
+    long = caller.call(Tool("seeds", 4000, seconds=6), "m::f", 1, "the request")
 
-    assert answer == Unanswered(Why.TIMED_OUT, "no reply in 2 s", answer.cost)
-    assert answer.cost.attempt == 3
-    assert 2 <= answer.cost.seconds < 4
+    assert short == Unanswered(Why.TIMED_OUT, "no reply in 2 s", short.cost)
+    assert short.cost.attempt == 3
+    assert 2 <= short.cost.seconds < 4
+    assert isinstance(long, Reply)
+    assert long.text == '[{"x": 1}]'
+
+
+# llm-seeds-wait
+def test_the_seeds_ask_waits_60_s_and_every_other_tool_30_s() -> None:
+    assert SEEDS.seconds == 60
+    assert [tool.seconds for tool in (GUESSES, REWRITES, SUMMARIES)] == [30, 30, 30]
 
 
 @pytest.mark.parametrize("stdout", ["", "not json", "[1]", '{"other": 1}'])

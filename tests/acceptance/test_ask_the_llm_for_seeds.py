@@ -52,11 +52,11 @@ def test_the_model_is_asked_once(stub: Stub, tmp_path: Path) -> None:
     assert len(stub.received) == 1
 
 
-# llm-seeds-at-start-sends-the-code-and-the-seeds
+# llm-seeds-at-start-sends-the-code-and-the-seeds, llm-seeds-user-shape
 def test_the_request_holds_the_code_its_callee_the_signature_the_seed_and_the_goal(
     stub: Stub, tmp_path: Path
 ) -> None:
-    llm_run(replying(stub, {"x": 7}), tmp_path, '{"x": 0}', "--llm", "seeds")
+    llm_run(replying(stub, {"x": 7}), tmp_path, '{"x": 98765}', "--llm", "seeds")
 
     [received] = stub.received
     sent = received.body["input"]
@@ -66,7 +66,8 @@ def test_the_request_holds_the_code_its_callee_the_signature_the_seed_and_the_go
     assert "def f(x: int):\n    if x == 1234:\n        return 1" in text
     assert "def sign(x: int) -> int:\n    if x < 0:" in text
     assert "\nSignature: (x: int)\n" in text
-    assert '{"x": 0}' in text
+    assert '\n{"x": <int>}\n' in text
+    assert "98765" not in text
     assert "coverage" in text
 
 
@@ -133,19 +134,19 @@ def test_a_seed_that_repeats_an_earlier_one_is_dropped(stub: Stub, tmp_path: Pat
     assert [line["args"] for line in input_lines(result.stdout)].count({"x": 5}) == 1
 
 
-# llm-seed-dropped-past-the-fifth
-def test_the_seeds_past_the_fifth_are_dropped(stub: Stub, tmp_path: Path) -> None:
-    seeds = [{"x": n} for n in range(10, 17)]
+# llm-seed-dropped-past-the-fifth, llm-seeds-count
+def test_the_seeds_past_the_tenth_are_dropped(stub: Stub, tmp_path: Path) -> None:
+    seeds = [{"x": n} for n in range(10, 22)]
 
     result = llm_run(replying(stub, *seeds), tmp_path, '{"x": 0}', "--llm", "seeds")
 
     assert llm_lines(result.stderr)[1:-2] == [
-        "llm: dropped seed 6: more than 5 seeds",
-        "llm: dropped seed 7: more than 5 seeds",
+        "llm: dropped seed 11: more than 10 seeds",
+        "llm: dropped seed 12: more than 10 seeds",
     ]
     lines = input_lines(result.stdout)
-    assert [line["args"] for line in lines[1:6]] == seeds[:5]
-    assert [line["source"] for line in lines[1:6]] == ["llm_seed"] * 5
+    assert [line["args"] for line in lines[1:11]] == seeds[:10]
+    assert [line["source"] for line in lines[1:11]] == ["llm_seed"] * 10
 
 
 # llm-switch-per-tool-all

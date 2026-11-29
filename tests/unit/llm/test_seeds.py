@@ -17,7 +17,7 @@ REQUEST = SeedRequest(
     code="# targets.llm.seeds.f\ndef f(x: int):\n    return sign(x)\n\n# targets.llm.helpers.sign\n"
     "def sign(x: int) -> int:\n    return 0",
     signature="(x: int)",
-    seeds=('{"x": 0}',),
+    seeds=('{"x": <int>}',),
 )
 COST = AskCost(1, 10, 2, 0.5)
 # the cost as the connection hands it on, with the tokens the run has left
@@ -39,10 +39,15 @@ def test_the_request_holds_the_code_the_signature_the_seeds_the_goal_and_the_for
 
     assert REQUEST.code in text
     assert "Signature: (x: int)" in text
-    assert '\n{"x": 0}' in text
+    assert (
+        "The shapes of the user's seeds, which already run, one per line. Each value is written"
+        " as its type, such as <int>, a plain dict as {<str>: V} and a list as [V | W], each"
+        ' kind of item once; an object\'s "__args__" keeps each item in its place:'
+        '\n{"x": <int>}\n\n'
+    ) in text
     assert "Goal: coverage." in text
     assert SEED_FORM in text
-    assert "JSON array of at most 5 seed objects" in text
+    assert "JSON array of at most 10 seed objects" in text
 
 
 def test_the_classes_section_says_a_class_is_written_as_its_heading_writes_it() -> None:
@@ -78,6 +83,15 @@ def test_a_reply_with_no_array_is_ignored() -> None:
     reply = LlmSeeds(connection).seeds(REQUEST)
 
     assert reply == SeedReply((), HANDED, ignored="no JSON array pyct can read in the reply")
+
+
+# llm-seeds-reply-literal
+def test_a_reply_in_python_literal_syntax_gives_its_seeds() -> None:
+    connection = Connection(Answering(Reply("[{'x': 1234}, {'x': None},]", COST)), NO_RECORDING)
+
+    reply = LlmSeeds(connection).seeds(REQUEST)
+
+    assert reply == SeedReply(('{"x": 1234}', '{"x": null}'), HANDED)
 
 
 def test_an_ask_with_no_reply_is_handed_back() -> None:

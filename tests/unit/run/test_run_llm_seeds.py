@@ -2,7 +2,6 @@
 after the user's own, with the budget's clock paused while it waits."""
 
 import importlib
-import json
 import os
 import sys
 import time
@@ -106,20 +105,24 @@ def test_the_request_holds_the_code_its_callee_the_signature_the_seeds_and_the_g
     assert "def f(x: int):" in request.code
     assert "def sign(x: int) -> int:" in request.code
     assert request.signature == "(x: int)"
-    assert request.seeds == ('{"x": 0}',)
+    assert request.seeds == ('{"x": <int>}',)
     assert request.goal is Goal.COVERAGE
 
 
 def test_the_request_leaves_out_a_seed_over_its_size_and_holds_at_most_ten() -> None:
     provider = replying({"x": 7})
     target = load_target("targets.flip.no_check::echo")
-    many = [{"x": n} for n in range(12)]
-    big = {"x": "a" * 2_001}
+    # twelve shapes, {"x": <int>}, {"x": [<int>]} and so on, the first one given twice
+    many = [{"x": deep(0, levels)} for levels in range(12)]
+    # a list of 50 shapes, whose shape takes more than 2,000 characters
+    big = {"x": [deep(0, levels) for levels in range(50)]}
     setup = Setup(isolation=Isolation.IN_PROCESS, helpers=Helpers(seeds=provider))
 
-    run(target, [big, *many], setup=setup)
+    run(target, [big, many[0], *many], setup=setup)
 
-    assert provider.requests[0].seeds == tuple(json.dumps(seed) for seed in many[:10])
+    assert provider.requests[0].seeds == tuple(
+        f'{{"x": {"[" * levels}<int>{"]" * levels}}}' for levels in range(10)
+    )
 
 
 # llm-seeds-at-start-wait-is-not-budget-time
@@ -289,16 +292,16 @@ def test_a_class_named_through_a_module_a_listed_module_imports_is_refused() -> 
     assert heard.notes == [SeedDropped(1, said), SeedsKept((2,))]
 
 
-# llm-seed-dropped-past-the-fifth
-def test_the_seeds_past_the_fifth_are_dropped() -> None:
-    records, heard = run_f(replying(*({"x": n} for n in range(10, 17))))
+# llm-seed-dropped-past-the-fifth, llm-seeds-count
+def test_the_seeds_past_the_tenth_are_dropped() -> None:
+    records, heard = run_f(replying(*({"x": n} for n in range(10, 22))))
 
     assert heard.notes == [
-        SeedDropped(6, "more than 5 seeds"),
-        SeedDropped(7, "more than 5 seeds"),
-        SeedsKept((1, 2, 3, 4, 5)),
+        SeedDropped(11, "more than 10 seeds"),
+        SeedDropped(12, "more than 10 seeds"),
+        SeedsKept(tuple(range(1, 11))),
     ]
-    assert [record.args["x"] for record in records[1:6]] == [10, 11, 12, 13, 14]
+    assert [record.args["x"] for record in records[1:11]] == list(range(10, 20))
 
 
 def test_an_ask_with_no_reply_is_said_and_the_run_goes_on_from_the_user_s_seeds() -> None:

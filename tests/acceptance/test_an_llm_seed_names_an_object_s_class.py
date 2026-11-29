@@ -189,9 +189,12 @@ def test_the_request_has_no_classes_section_when_the_folder_defines_no_class() -
             f"Function: {CHECK}\nSignature: (n)",
             "The function's code, then the code of the functions it calls in its package:\n"
             f"```python\n{request.code}\n```",
-            'The user\'s seeds, which already run, one per line:\n{"n": 0}',
+            "The shapes of the user's seeds, which already run, one per line. Each value is"
+            " written as its type, such as <int>, a plain dict as {<str>: V} and a list as"
+            ' [V | W], each kind of item once; an object\'s "__args__" keeps each item in its'
+            ' place:\n{"n": <int>}',
             BEFORE_SEED_FORM,
-            "Answer with a JSON array of at most 5 seed objects, and nothing else.",
+            "Answer with a JSON array of at most 10 seed objects, and nothing else.",
         ]
     )
 
