@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pyct.core.foundation.branch import Site
 from pyct.results.blocks import StepKind
 from pyct.results.causes import Condition
-from pyct.results.record import InputRecord
-from pyct.results.why import Along, Run, Walked, along
+from pyct.results.record import InputRecord, called_files, walked_in
+from pyct.results.why import Along, Run, along
 
 # the most conditions a way holds; the ones nearest the line are kept
 MOST_CONDITIONS = 30
@@ -40,22 +40,34 @@ def way_to(file: str, line: int, records: Sequence[InputRecord], stop_at: float 
 def ways_to(
     places: Sequence[tuple[str, int]], records: Sequence[InputRecord], stop_at: float | None
 ) -> tuple[Way, ...]:
-    """The way to each line of ``places``, a file and a line each, as ``way_to`` gives it, the
-    inputs and each file read once for them all."""
-    walked = [
-        Walked(record.forks, record.failure is not None, record.covered_lines, record.facts)
-        for record in records
-    ]
-    run = Run(walked, {}, stop_at=stop_at)
+    """The way to each line of ``places``, a file and a line each, as ``way_to`` gives it, each
+    file read once for them all, a line of another file of the target's package by the lines
+    the inputs ran there (``walked_in``)."""
+    called = called_files(records)
     by_file: dict[str, list[int]] = {}
     for file, line in places:
         by_file.setdefault(file, []).append(line)
     found = {
         (file, line): each
         for file, lines in by_file.items()
-        for line, each in zip(lines, along(file, lines, run), strict=True)
+        for line, each in zip(
+            lines, _along(file, lines, records, file in called, stop_at), strict=True
+        )
     }
     return tuple(_way(file, found[file, line]) for file, line in places)
+
+
+def _along(
+    file: str,
+    lines: Sequence[int],
+    records: Sequence[InputRecord],
+    other: bool,
+    stop_at: float | None,
+) -> tuple[Along, ...]:
+    """How far the inputs got along the way to each of ``lines`` of ``file``, each input's lines
+    read in that file as ``walked_in`` reads them."""
+    run = Run(walked_in(records, file, other), {}, stop_at=stop_at)
+    return along(file, lines, run)
 
 
 def _way(file: str, found: Along) -> Way:

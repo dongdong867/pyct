@@ -15,7 +15,7 @@ from pyct.results.record import InputRecord, Source, Stop
 from pyct.rewrite.provider import Side
 from pyct.rewrite.request import condition_text
 from pyct.run.class_listing import ClassListing, class_listing
-from pyct.run.code_context import code_context
+from pyct.run.code_context import CODE_LIMIT, code_around, code_context
 from pyct.run.defaults import with_defaults
 from pyct.run.guess_asks import AskedLine, GuessProvider, GuessRequest
 from pyct.run.llm_seeds import ClassGate, checked_seed, seed_json
@@ -91,7 +91,10 @@ class Guesses:
             return _all(entries, Outcome.GAVE_UP, asked=True)
         reached = self._run_each(answer.items, entries, run)
         outcomes = tuple(
-            Outcome.TOOK if reached & set(each.lines) else Outcome.GAVE_UP for each in entries
+            Outcome.TOOK
+            if reached & {(each.file, line) for line in each.lines}
+            else Outcome.GAVE_UP
+            for each in entries
         )
         return Handled(outcomes, True)
 
@@ -148,11 +151,26 @@ class Guesses:
         )
         return GuessRequest(
             place=f"{target.spec}#{self.asks}",
-            code=self._code,
+            code=self._code_with(entries),
             signature=str(target.signature),
             lines=lines,
             classes=self._listing.text,
         )
+
+    def _code_with(self, entries: tuple[WhyEntry, ...]) -> str:
+        """The code ``code_context`` gives, then, for each entry in another file of the target's
+        package, the function that holds its first line (``code_around``), under its module's
+        name, each once and only when the code does not hold it already, within
+        ``CODE_LIMIT``."""
+        code = self._code
+        for other, line in dict.fromkeys((each.file, each.lines[0]) for each in entries):
+            if other == self.target.file:
+                continue
+            around = code_around(other, line)
+            part = f"# {self.target.module_of(other)}\n{around}"
+            if around and around not in code and len(code) + len(part) + 2 <= CODE_LIMIT:
+                code = f"{code}\n\n{part}"
+        return code
 
     def _asked(
         self, entry: WhyEntry, cause: str, way: Way, records: Sequence[InputRecord]
@@ -176,13 +194,14 @@ class Guesses:
 
     def _run_each(
         self, items: tuple[str, ...], entries: tuple[WhyEntry, ...], run: Running
-    ) -> set[int]:
-        """Judge and run each guess in turn; the lines the ask was about that they covered."""
+    ) -> set[tuple[str, int]]:
+        """Judge and run each guess in turn; the lines the ask was about that they covered, each
+        by its file and line."""
         inputs: dict[str, int] = {}
         for number, record in enumerate(run.records, start=1):
             _known(inputs, record.args, number)
         about = sorted({(each.file, line) for each in entries for line in each.lines})
-        reached: set[int] = set()
+        reached: set[tuple[str, int]] = set()
         for number, text in enumerate(items, start=1):
             if not going(run):
                 break
@@ -193,11 +212,18 @@ class Guesses:
             if isinstance(ran, Stop):
                 break
             _known(inputs, ran.args, len(run.records))
-            covered = tuple(each for each in about if each[1] in ran.covered_lines)
+            covered = tuple(each for each in about if each[1] in self._ran_in(ran, each[0]))
             if covered:
                 self.told.note(GuessReached(number, covered))
-                reached.update(line for _, line in covered)
+                reached.update(covered)
         return reached
+
+    def _ran_in(self, record: InputRecord, file: str) -> frozenset[int]:
+        """The lines the input ran in ``file``: its ``covered_lines`` in the target's file, and
+        what ``called`` keeps for another file of its package."""
+        if file == self.target.file:
+            return record.covered_lines
+        return record.called.get(file, frozenset())
 
     def _judged(self, number: int, text: str, inputs: dict[str, int]) -> Seed | None:
         """The input the guess at ``number`` gives, or None when it is dropped, said with why:

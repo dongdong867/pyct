@@ -373,12 +373,13 @@ def going(run: Running) -> bool:
 
 def _goes_on(run: Running, progress: Progress, now: float) -> bool:
     """Whether the run goes on with a line to win: no stop met, the budget not spent at ``now``,
-    a line missed, and not every line and branch covered for the coverage goal."""
+    a line missed, of the target's file or of a function the inputs ran in another file of its
+    package, and not every line and branch of the target's file covered for the coverage goal."""
     bounds = run.bounds
     if run.stopped is not None or (bounds.until is not None and bounds.until <= now):
         return False
     full = bounds.goal is Goal.COVERAGE and progress.full()
-    return progress.missed() and not full
+    return (progress.missed() or progress.missed_called()) and not full
 
 
 def _turns_go_on(run: Running, progress: Progress, now: float) -> bool:

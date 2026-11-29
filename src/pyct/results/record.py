@@ -325,27 +325,49 @@ def why_uncovered(
     or None to work out every line; the lines left then share one ``not
     worked out`` entry. The analysis may see the stop up to
     ``LONGEST_STRETCH`` late.
+
+    A file of ``coverage`` that an input entered a function of as another
+    file of the target's package (``called_files``) is read off the lines
+    the inputs ran there, and any other file off their ``covered_lines``.
     """
     run = Run((), {}, stop_at=stop_at)
-    # the inputs and their tries are read only when a cause can still be worked out; tries
-    # the stop cut short leave every line not worked out
+    # the tries are read only when a cause can still be worked out; tries the stop cut short
+    # leave every line not worked out
     if not run.late():
         with contextlib.suppress(OutOfTimeError):
             pace = Pace(run.late)
             tries = _tries(records, misses, untried, pace)
-            walked = [
-                Walked(record.forks, record.failure is not None, record.covered_lines, record.facts)
-                for record in records
-            ]
-            run = Run(walked, tries, stop_at=stop_at, lost=_lost(records, pace))
-    # what the inputs ran, without the import's lines: a function only the import called is
-    # one no input entered, and its lines the import skipped are not called
-    ran = frozenset[int]().union(*(record.covered_lines for record in records))
-    return tuple(
-        entry
-        for file, lines in coverage.uncovered.items()
-        for entry in explain(file, lines, ran & coverage.lines[file], run)
-    )
+            run = Run((), tries, stop_at=stop_at, lost=_lost(records, pace))
+    called = called_files(records)
+    entries: list[WhyEntry] = []
+    for file, lines in coverage.uncovered.items():
+        walked = walked_in(records, file, file in called)
+        # what the inputs ran, without the import's lines: a function only the import called
+        # is one no input entered, and its lines the import skipped are not called
+        ran = frozenset[int]().union(*(each.lines for each in walked))
+        held = dataclasses.replace(run, walked=walked)
+        entries += explain(file, lines, ran & coverage.lines[file], held)
+    return tuple(entries)
+
+
+def called_files(records: Sequence[InputRecord]) -> frozenset[str]:
+    """The other files of the target's package the inputs entered a function of."""
+    return frozenset(file for record in records for file in record.called_entered)
+
+
+def walked_in(records: Sequence[InputRecord], file: str, other: bool) -> list[Walked]:
+    """Each input as the causes read it in ``file``: its lines there are its ``covered_lines``
+    for the target's file, and what ``called`` keeps for another file of its package, as
+    ``other`` says ``file`` is."""
+    return [
+        Walked(
+            record.forks,
+            record.failure is not None,
+            record.called.get(file, frozenset()) if other else record.covered_lines,
+            record.facts,
+        )
+        for record in records
+    ]
 
 
 def _from_a_pass(record: InputRecord) -> bool:

@@ -228,12 +228,14 @@ class Loop:
         return self._stopped
 
     def causes(self, stop_at: float | None) -> tuple[WhyEntry, ...]:
-        """Why each line is still missed, from the inputs so far, worked out until ``stop_at``.
-        The forks still open count as never tried."""
+        """Why each line is still missed, from the inputs so far, worked out until ``stop_at``:
+        the target's file's, then each other file's of its package the inputs ran a function of
+        (``Progress.called_coverage``). The forks still open count as never tried."""
         with collector_paused():
             untried = self.tree.untried()
         covered = frozenset[int]().union(*(record.covered_lines for record in self.records))
-        coverage = Coverage.of(self.told.scope, covered | self.told.imported)
+        own = Coverage.of(self.told.scope, covered | self.told.imported)
+        coverage = own.joined(self.progress.called_coverage())
         return why_uncovered(self.records, self.misses, untried, coverage, stop_at)
 
     def tell_ask(self, ask: Ask) -> None:
@@ -345,8 +347,10 @@ def _took(
 
 
 def _measured(record: InputRecord, progress: Progress) -> InputRecord:
-    """The record, with the lines it covered first, once the run's progress has added it."""
+    """The record, with the lines it covered first, once the run's progress has added it and
+    the lines it ran in the other files of the target's package."""
     first = progress.add(record.covered_lines, record.reach)
+    progress.add_called(record.called, record.called_entered)
     return dataclasses.replace(record, first_covered=first)
 
 
