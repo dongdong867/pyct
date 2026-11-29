@@ -130,7 +130,7 @@ def test_the_new_interpreter_s_side_runs_the_input_it_is_handed() -> None:
     # fresh.main in a child forked here, as the new interpreter would run it
     with (
         _journal() as (journal, buffer),
-        _request(target.spec, target.file, {"x": 3}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"x": 3}, None) as request,
     ):
         pid = os.fork()
         if pid == 0:
@@ -151,7 +151,7 @@ def test_a_fresh_interpreter_is_handed_the_interception_with_its_switches(
 
     with (
         intercepting(held),
-        _request(target.spec, target.file, {"x": 3}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"x": 3}, None) as request,
         os.fdopen(os.dup(request), "rb") as handed,
     ):
         pickle.load(handed)
@@ -172,7 +172,7 @@ def test_the_new_interpreter_s_side_keeps_no_import_lines(monkeypatch: pytest.Mo
     monkeypatch.setattr(fresh, "load_target", load)
     monkeypatch.setattr(sys, "path", list(sys.path))
 
-    with _request(target.spec, target.file, {"x": 3}, None) as request:
+    with _request(fresh_for(target.spec, target.file), {"x": 3}, None) as request:
         # a copy of the descriptor, which the call closes as it reads; no watch hears the call
         _requested(os.dup(request), cast(JournalWriter, None))
 

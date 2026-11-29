@@ -67,6 +67,12 @@ class Heard:
     def drop(self, drop: FormulaDrop) -> None:
         self.told.append(("drop", drop))
 
+    def called_line(self, file: str, number: int) -> None:
+        self.told.append(("called line", file, number))
+
+    def called_entered(self, file: str, lines: frozenset[int]) -> None:
+        self.told.append(("called entered", file, lines))
+
 
 def test_a_tally_keeps_the_forks_in_call_order() -> None:
     other = Branch(expression=[">", "y", 0], taken=False, site=SITE)

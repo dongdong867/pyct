@@ -6,6 +6,8 @@ import types
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from pyct.results.blocks import owners
+
 
 def executable_lines(file: str) -> frozenset[int]:
     """Every line in the module that can fire a line event.
@@ -90,6 +92,12 @@ class Coverage:
             file: lines - self.covered.get(file, frozenset()) for file, lines in self.lines.items()
         }
 
+    def joined(self, other: Coverage) -> Coverage:
+        """This coverage's files, then ``other``'s."""
+        return Coverage(
+            covered={**self.covered, **other.covered}, lines={**self.lines, **other.lines}
+        )
+
 
 @dataclass(frozen=True)
 class Reach:
@@ -112,6 +120,12 @@ class Progress:
 
     ``covered`` is one set per input that ran, within the scope, as
     ``no_gain`` reads it. ``full`` reads the rest.
+
+    It also keeps the lines the inputs ran in the other files of the target's
+    package, and those of the functions they entered there (``add_called``).
+    A line of such a file counts once an input ran a line of its function,
+    so a ``def`` line, which the import runs, and a function no input ran do
+    not. ``missed`` and ``full`` keep to the scope's file.
     """
 
     def __init__(self, scope: Scope, imported: frozenset[int]) -> None:
@@ -122,6 +136,14 @@ class Progress:
         self._entered: set[int] = set()
         self._branches: dict[int, set[int]] = {}
         self._went: dict[int, set[int]] = {}
+        # by each other file of the package: the lines the inputs ran there, those of the
+        # functions they entered, the lines that count, and each line's code, read once; and
+        # the files with a line that counts still missed
+        self._called: dict[str, set[int]] = {}
+        self._called_entered: dict[str, set[int]] = {}
+        self._counted: dict[str, frozenset[int]] = {}
+        self._owners: dict[str, dict[int, types.CodeType | None]] = {}
+        self._missing: set[str] = set()
 
     def add(self, lines: frozenset[int], reach: Reach) -> Mapping[str, frozenset[int]]:
         """Add the next input: the lines it covered and what it reached. The lines it covered
@@ -136,6 +158,52 @@ class Progress:
         for line, way in reach.went:
             self._went.setdefault(line, set()).add(way)
         return {self.scope.file: first}
+
+    def add_called(
+        self, lines: Mapping[str, frozenset[int]], entered: Mapping[str, frozenset[int]]
+    ) -> None:
+        """Add the lines the next input ran in the other files of the target's package, and
+        those of the functions it entered there, by file."""
+        for file in {*lines, *entered}:
+            ran = self._called.setdefault(file, set())
+            held = self._called_entered.setdefault(file, set())
+            before = len(ran) + len(held)
+            ran |= lines.get(file, frozenset())
+            held |= entered.get(file, frozenset())
+            if len(ran) + len(held) > before:
+                self._counted[file] = self._counted_in(file)
+                if self._counted[file] <= ran:
+                    self._missing.discard(file)
+                else:
+                    self._missing.add(file)
+
+    def missed_called(self) -> bool:
+        """Whether a line that counts in another file of the package is still missed."""
+        return bool(self._missing)
+
+    def called_coverage(self) -> Coverage:
+        """The lines that count in the package's other files, and those the inputs ran, file by
+        file in path order. A file with no line that counts, such as one whose source does not
+        read, is left out."""
+        lines = {file: self._counted[file] for file in sorted(self._counted) if self._counted[file]}
+        covered = {file: held & self._called[file] for file, held in lines.items()}
+        return Coverage(covered=covered, lines=lines)
+
+    def _counted_in(self, file: str) -> frozenset[int]:
+        """The lines of ``file``'s entered functions whose function ran a line, as ``owners``
+        places each line."""
+        if file not in self._owners:
+            try:
+                self._owners[file] = owners(compiled(file))
+            except (OSError, SyntaxError, ValueError):
+                self._owners[file] = {}
+        held = self._owners[file]
+        ran = {id(code) for line in self._called[file] if (code := held.get(line)) is not None}
+        return frozenset(
+            line
+            for line in self._called_entered[file]
+            if (code := held.get(line)) is not None and id(code) in ran
+        )
 
     def missed(self) -> bool:
         """Whether a line of the scope is still missed: one that neither an input nor the

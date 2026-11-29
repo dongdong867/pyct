@@ -59,3 +59,29 @@ def test_a_reach_record_of_the_wrong_shape_stops_the_reading() -> None:
         JournalWriter(buffer)._record(kind, payload)
 
         assert read(buffer).problem is not None, kind
+
+
+def test_called_lines_come_back_from_the_journal() -> None:
+    # Given a journal whose writer wrote lines and functions of two other files of the package
+    buffer = bytearray(1 << 16)
+    writer = JournalWriter(buffer)
+    writer.start()
+    writer.called_entered("/package/helper.py", frozenset({1, 2, 3}))
+    writer.called_line("/package/helper.py", 2)
+    writer.called_line("/package/helper.py", 3)
+    writer.called_entered("/package/other.py", frozenset({7, 8}))
+    writer.called_line("/package/other.py", 8)
+    writer.end(None)
+
+    # When it is read back, and the input's result made from it
+    reading = read(buffer)
+    result = ending(reading, Waited.of(0))
+
+    # Then the two maps hold each file's lines and entered lines
+    called = {"/package/helper.py": frozenset({2, 3}), "/package/other.py": frozenset({8})}
+    entered = {"/package/helper.py": frozenset({1, 2, 3}), "/package/other.py": frozenset({7, 8})}
+    assert reading.called == called
+    assert reading.called_entered == entered
+    assert result.called == called
+    assert result.called_entered == entered
+    assert reading.lines == frozenset()

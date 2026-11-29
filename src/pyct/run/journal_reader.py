@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import struct
-from collections.abc import Buffer, Sequence
+from collections.abc import Buffer, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import (
@@ -71,6 +71,7 @@ from pyct.run.journal import (
     Journal,
     padded,
 )
+from pyct.run.journal_called import CALLED, Called, frozen, number
 from pyct.run.journal_pieces import loss_run, piece_run
 
 _DECODER = json.JSONDecoder()
@@ -105,7 +106,7 @@ class Reading:
     functions the call entered and the ways their branches went,
     ``pieces`` the recorded runs of the pieces of the target's code,
     ``losses`` those of its loss sites, and ``drops`` the loops' formulas
-    dropped in the call.
+    dropped in the call. ``called`` and ``called_entered`` are as ``ExecutionResult``'s.
     """
 
     lines: frozenset[int]
@@ -121,6 +122,8 @@ class Reading:
     pieces: tuple[PieceRun, ...] = ()
     drops: tuple[FormulaDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
+    called: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    called_entered: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 def read(buffer: Journal) -> Reading:
@@ -237,6 +240,7 @@ class _Facts:
     pieces: list[PieceRun] = field(default_factory=list)
     losses: list[LossRun] = field(default_factory=list)
     drops: list[FormulaDrop] = field(default_factory=list)
+    called: Called = field(default_factory=Called)
     parts: dict[int, list[Expression]] = field(default_factory=dict)
     sites: dict[tuple[str, int, int], Site] = field(default_factory=dict)
     started: bool = False
@@ -276,7 +280,7 @@ class _Facts:
             self._written(kind, _decoded(payload))
         elif kind == LINE:
             self.lines.add(NUMBER.unpack(payload)[0])
-        elif kind in (ENTERED, WENT):
+        elif kind in (ENTERED, WENT, *CALLED):
             self._reached(kind, payload)
         elif kind in (DOWNGRADE, CARRY_ON):
             # the entry before stopped growing when the writer began this one
@@ -300,7 +304,11 @@ class _Facts:
             self.losses.append(loss_run(payload, self._site))
 
     def _reached(self, kind: int, payload: memoryview) -> None:
-        """Add a function the call entered, or a way a branch went."""
+        """Add a function the call entered, a way a branch went, or a line or function of
+        another file of the target's package."""
+        if kind in CALLED:
+            self.called.take(kind, _decoded(payload))
+            return
         if kind == WENT:
             self.went.add(WAY.unpack(payload))
             return
@@ -424,6 +432,8 @@ class _Facts:
             pieces=tuple(self.pieces),
             losses=tuple(self.losses),
             drops=tuple(self.drops),
+            called=frozen(self.called.lines),
+            called_entered=frozen(self.called.entered),
             started=self.started,
             ended=self.ended,
             end=self.end,
@@ -445,7 +455,7 @@ def _function(value: object) -> tuple[list[int], dict[int, frozenset[int]]]:
     its ways lead to."""
     match value:
         case [list() as lines, list() as branches]:
-            return [_number(line) for line in lines], dict(_branch(item) for item in branches)
+            return [number(line) for line in lines], dict(_branch(item) for item in branches)
     raise ValueError("an entered function is [lines, branches]")
 
 
@@ -453,15 +463,8 @@ def _branch(value: object) -> tuple[int, frozenset[int]]:
     """A branch as written: its line, and the lines its ways lead to."""
     match value:
         case [line, list() as leads] if leads:
-            return _number(line), frozenset(_number(lead) for lead in leads)
+            return number(line), frozenset(number(lead) for lead in leads)
     raise ValueError("a branch is [line, ways]")
-
-
-def _number(value: object) -> int:
-    """A line number as written. A bool is no line."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
-    raise ValueError("a line is a whole number")
 
 
 def _numbered(value: object) -> tuple[int, list[object]]:

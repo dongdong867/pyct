@@ -49,9 +49,9 @@ def moments(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     held: list[int] = []
     hold = stuck.Stuck.hold
 
-    def counted(self: stuck.Stuck, run: stuck.Running) -> None:
+    def counted(self: stuck.Stuck, run: stuck.Running, *, before_full: bool = False) -> None:
         held.append(len(run.records))
-        hold(self, run)
+        hold(self, run, before_full=before_full)
 
     monkeypatch.setattr(stuck.Stuck, "hold", counted)
     return held

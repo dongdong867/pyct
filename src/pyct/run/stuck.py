@@ -7,9 +7,13 @@ and again from after each moment's last input, or when no fork is left to
 flip while a line is still missed. After each moment in which no tool
 asked, the wait of the rule that brought it doubles, the stretch only up
 to the whole budget, and a no-fork moment doubles the inputs in a row;
-both go back once a tool asks or an input covers a new line. A run with
-no tool switched on, or none that can still ask, is never stuck, so it
-runs as it would with no LLM at all. Decisions
+both go back once a tool asks or an input covers a new line. A missed
+line counts whether it is in the target's file or in a function the
+inputs ran in another file of its package. With guesses on and able to
+ask, a run whose target's file has every line and branch covered while
+such a function still has a missed line holds one moment before it stops
+(``before_full``). A run with no tool switched on, or none that can still
+ask, is never stuck, so it runs as it would with no LLM at all. Decisions
 llm-one-stuck-moment-for-summaries-rewrites-and-guesses,
 llm-stuck-on-time-as-well-as-inputs and
 llm-a-moment-that-asks-nothing-doubles-the-wait-before-the-next.
@@ -187,6 +191,8 @@ class Stuck:
         self._clock = clock
         self._held = 0
         self._asked = 0
+        # whether the moment before the full-coverage stop came
+        self._before_full = False
         # the inputs the run had when the last moment ended, None before the first
         self._ended: int | None = None
         self._gave_up: set[_Key] = set()
@@ -232,6 +238,18 @@ class Stuck:
         self._on_time = self._stretched(run.bounds, progress, since)
         return self._on_time
 
+    def before_full(self, run: Running, progress: Progress) -> bool:
+        """Whether the one moment held before the full-coverage stop, for guesses to ask about
+        the lines the target's callees miss, comes now."""
+        guesses = self._tools.get(Kind.GUESSES)
+        if self._before_full or guesses is None or not guesses.can_ask:
+            return False
+        if self._asked >= MOMENTS or run.bounds.goal is not Goal.COVERAGE:
+            return False
+        if not _live(run, self._clock()):
+            return False
+        return progress.full() and progress.missed_called()
+
     def between(self, run: Running, progress: Progress) -> None:
         """Give the tool that asks between passes its turn, while it can still ask and the run
         goes on with a line to win, or, for the bugs goal, goes on at all, with the collector
@@ -252,12 +270,14 @@ class Stuck:
         for tool in self._tools.values():
             tool.heard(record, number)
 
-    def hold(self, run: Running) -> None:
+    def hold(self, run: Running, *, before_full: bool = False) -> None:
         """Hold one moment: work out the causes, within ``CAUSE_SECONDS`` of now and the run's
         deadline, then hand each tool its entries in turn, until a tool meets the run's stop.
         The moment counts toward ``MOMENTS`` when a tool asked, and doubles a wait when none
-        did (``_double``)."""
+        did (``_double``). ``before_full`` marks it as the moment before the full-coverage stop,
+        which comes once in a run."""
         self._held += 1
+        self._before_full = self._before_full or before_full
         started = len(run.records)
         moment = Moment(self._held, run.causes(cause_stop(run.bounds.until)), run)
         outcomes: dict[_Key, Outcome] = {}
@@ -373,22 +393,27 @@ def going(run: Running) -> bool:
 
 def _goes_on(run: Running, progress: Progress, now: float) -> bool:
     """Whether the run goes on with a line to win: no stop met, the budget not spent at ``now``,
-    a line missed, and not every line and branch covered for the coverage goal."""
-    bounds = run.bounds
-    if run.stopped is not None or (bounds.until is not None and bounds.until <= now):
+    a line missed, of the target's file or of a function the inputs ran in another file of its
+    package, and not every line and branch of the target's file covered for the coverage goal."""
+    if not _live(run, now):
         return False
-    full = bounds.goal is Goal.COVERAGE and progress.full()
-    return progress.missed() and not full
+    full = run.bounds.goal is Goal.COVERAGE and progress.full()
+    return (progress.missed() or progress.missed_called()) and not full
 
 
 def _turns_go_on(run: Running, progress: Progress, now: float) -> bool:
     """Whether a turn between passes comes: as ``_goes_on`` says, or, for the bugs goal, which
     goes on past every line covered, while no stop is met and the budget is not spent at
     ``now``."""
-    bounds = run.bounds
-    if bounds.goal is not Goal.BUGS:
+    if run.bounds.goal is not Goal.BUGS:
         return _goes_on(run, progress, now)
-    return run.stopped is None and (bounds.until is None or bounds.until > now)
+    return _live(run, now)
+
+
+def _live(run: Running, now: float) -> bool:
+    """Whether the run met no stop and its budget is not spent at ``now``."""
+    until = run.bounds.until
+    return run.stopped is None and (until is None or until > now)
 
 
 def _left(until: float | None, now: float) -> float | None:

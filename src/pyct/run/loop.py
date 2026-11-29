@@ -13,7 +13,6 @@ from pyct.binding.bind import Seed
 from pyct.binding.model import apply
 from pyct.branches.plan import Plan
 from pyct.branches.tree import Tree
-from pyct.config.goal import Goal
 from pyct.core.foundation.branch import Branch, Fact, ForkSite
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import WhyEntry
@@ -22,6 +21,14 @@ from pyct.results.record import InputRecord, Miss, Source, Stop, StopKind, why_u
 from pyct.run.bounds import Bounds
 from pyct.run.collector import collector_paused
 from pyct.run.isolation import Call
+from pyct.run.pass_stops import (
+    budget_stop,
+    covered_or_plateau,
+    seconds_left,
+    solve_limit,
+    spent,
+    spent_or_covered,
+)
 from pyct.run.process import InputStartError
 from pyct.run.records import miss_why, record_of, source_of
 from pyct.run.stuck import Stuck
@@ -158,6 +165,8 @@ class Loop:
         self._ways = Ways(call, Asker() if asker is None else asker)
         self._numbers = itertools.count(1)
         self._stopped: Stop | None = None
+        # whether the moment held now is the one before the full-coverage stop
+        self._before_full = False
         self._stuck = Stuck(()) if stuck is None else stuck
 
     def go(self, starts: Sequence[Start]) -> Looped:
@@ -199,12 +208,17 @@ class Loop:
 
         The budget, then full coverage, stop it before it runs, as they stop a
         solver input; so does an input pyct could not start a process for.
-        The plateau does not: a waiting seed runs before the plateau counts,
-        and a stuck moment's input is the run's answer to its inputs gaining
-        nothing. A stop is kept, and the next pass hands it out; once it is
-        kept, no input runs.
+        At the moment before the full-coverage stop, only the budget and a
+        process that cannot start stop it. The plateau does not: a waiting
+        seed runs before the plateau counts, and a stuck moment's input is
+        the run's answer to its inputs gaining nothing. A stop is kept, and
+        the next pass hands it out; once it is kept, no input runs.
         """
-        stop = self._stopped or _spent_or_covered(self.bounds, self.progress)
+        stop = self._stopped or (
+            budget_stop(self.bounds)
+            if self._before_full
+            else spent_or_covered(self.bounds, self.progress)
+        )
         if stop is None:
             try:
                 executed = self._ways.call(seed.args, self.bounds.until)
@@ -222,12 +236,14 @@ class Loop:
         return self._stopped
 
     def causes(self, stop_at: float | None) -> tuple[WhyEntry, ...]:
-        """Why each line is still missed, from the inputs so far, worked out until ``stop_at``.
-        The forks still open count as never tried."""
+        """Why each line is still missed, from the inputs so far, worked out until ``stop_at``:
+        the target's file's, then each other file's of its package the inputs ran a function of
+        (``Progress.called_coverage``). The forks still open count as never tried."""
         with collector_paused():
             untried = self.tree.untried()
         covered = frozenset[int]().union(*(record.covered_lines for record in self.records))
-        coverage = Coverage.of(self.told.scope, covered | self.told.imported)
+        own = Coverage.of(self.told.scope, covered | self.told.imported)
+        coverage = own.joined(self.progress.called_coverage())
         return why_uncovered(self.records, self.misses, untried, coverage, stop_at)
 
     def tell_ask(self, ask: Ask) -> None:
@@ -246,14 +262,21 @@ class Loop:
         A moment comes before the pick on 5 inputs in a row with no new line,
         and in place of the stop when no fork is left to flip; ``no fork to
         flip`` comes before the pick spends a fork, so the next pass picks
-        from what the moment's inputs added.
+        from what the moment's inputs added. The moment before the
+        full-coverage stop comes before the pick too (``Stuck.before_full``),
+        so it spends no fork, and the next pass stops by the usual order. It
+        comes in place of a full-coverage stop an input between two passes met
+        too, a waiting seed's or a moment's (``_kept``).
         """
         if self._stopped is not None:
-            return Attempt(stop=self._stopped)
+            return self._kept(self._stopped)
         if waiting:
             start = waiting.popleft()
-            return _stopped_by(self.run_input(start.copy, start.source))
+            self.run_input(start.copy, start.source)
+            return Attempt()
         self._stuck.between(self, self.progress)
+        if self._stuck.before_full(self, self.progress):
+            return self._moment(before_full=True)
         if self._stuck.due(self, self.progress, empty=False):
             return self._moment()
         attempt = _attempt(self._ways, self.inputs, self.tree, self.bounds, self.progress)
@@ -261,10 +284,26 @@ class Loop:
             return self._moment()
         return attempt
 
-    def _moment(self) -> Attempt:
-        """Hold a stuck moment; the pass stops the run when an input the moment ran met a stop."""
-        self._stuck.hold(self)
-        return Attempt(stop=self._stopped)
+    def _moment(self, before_full: bool = False) -> Attempt:
+        """Hold a stuck moment, the one before the full-coverage stop when ``before_full``; the
+        next pass hands out a stop an input the moment ran met."""
+        self._before_full = before_full
+        self._stuck.hold(self, before_full=before_full)
+        self._before_full = False
+        return Attempt()
+
+    def _kept(self, stop: Stop) -> Attempt:
+        """The pass for the stop an input between two passes met: the moment before the
+        full-coverage stop in its place, when the stop is full coverage and that moment comes
+        (``Stuck.before_full``), and the stop otherwise."""
+        if stop.kind is StopKind.FULL:
+            # the moment's tools and its inputs stop on a kept stop, so none is kept while it
+            # is held
+            self._stopped = None
+            if self._stuck.before_full(self, self.progress):
+                return self._moment(before_full=True)
+            self._stopped = stop
+        return Attempt(stop=stop)
 
     def _keep(self, record: InputRecord, seed: Seed, turn: bool = True) -> InputRecord:
         """Measure an input, hand it out, add its path, keep its copy under its number, and tell
@@ -284,11 +323,6 @@ class Loop:
         if attempt.unrun is not None:
             counts[attempt.unrun] = counts.get(attempt.unrun, 0) + 1
         return counts
-
-
-def _stopped_by(ran: InputRecord | Stop) -> Attempt:
-    """The pass of an input already kept: nothing more, or the stop it met."""
-    return Attempt(stop=ran) if isinstance(ran, Stop) else Attempt()
 
 
 def _from(start: Start, executed: ExecutionResult) -> InputRecord:
@@ -339,8 +373,10 @@ def _took(
 
 
 def _measured(record: InputRecord, progress: Progress) -> InputRecord:
-    """The record, with the lines it covered first, once the run's progress has added it."""
+    """The record, with the lines it covered first, once the run's progress has added it and
+    the lines it ran in the other files of the target's package."""
     first = progress.add(record.covered_lines, record.reach)
+    progress.add_called(record.called, record.called_entered)
     return dataclasses.replace(record, first_covered=first)
 
 
@@ -368,7 +404,7 @@ def _attempt(
     same thing twice, and a target that swallows the alarm leaves no failure
     for a second rule to read. Then the tree, so a run that emptied the tree
     says so even when another reason also holds, then every line and branch
-    covered, then the plateau (``_covered_or_plateau``).
+    covered, then the plateau (``covered_or_plateau``).
 
     Each solve gets the solver timeout, or what is left of the budget when
     that is less, so the budget still bounds the solver. A solver that
@@ -378,18 +414,18 @@ def _attempt(
     takes: the solver's, or a kept rewrite's (``pyct.run.rewrites``). After
     a timeout or a slow ``unknown`` the site waits (``site_waits``).
     """
-    left = _seconds_left(bounds.until)
-    if _spent(left):
+    left = seconds_left(bounds.until)
+    if spent(left):
         return Attempt(stop=Stop(StopKind.BUDGET))
     wanted = tree.next()
     if wanted is None:
         return Attempt(stop=Stop(StopKind.NO_FORK))
     unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
-    stop = _covered_or_plateau(bounds, progress)
+    stop = covered_or_plateau(bounds, progress)
     if stop is not None:
         return Attempt(stop=stop, unrun=unrun)
     origin = inputs[wanted.path]
-    limit = _solve_limit(bounds, left)
+    limit = solve_limit(bounds, left)
     solved = ways.asker.solved(wanted, origin, limit)
     if site_waits(solved.answer, solved.seconds, limit):
         tree.ran_long()
@@ -439,51 +475,8 @@ def solver_answer(
     return Solved(answer, time.monotonic() - started, ask)
 
 
-def _spent_or_covered(bounds: Bounds, progress: Progress) -> Stop | None:
-    """The stop on a spent budget, then on every line and branch covered, for the coverage
-    goal, as ``_attempt`` checks them. None when neither holds."""
-    if _spent(_seconds_left(bounds.until)):
-        return Stop(StopKind.BUDGET)
-    if bounds.goal is Goal.COVERAGE and progress.full():
-        return Stop(StopKind.FULL)
-    return None
-
-
-def _covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:
-    """The stop on every line and branch covered, for the coverage goal, then the plateau, which
-    counts only the inputs after the last seed and so never holds while one waits. None when
-    neither holds."""
-    if bounds.goal is Goal.COVERAGE and progress.full():
-        return Stop(StopKind.FULL)
-    plateau = bounds.plateau
-    after_the_seeds = len(progress.covered) - bounds.seeds
-    if plateau is not None and after_the_seeds >= plateau and no_gain(progress.covered, plateau):
-        return Stop(StopKind.NO_GAIN, plateau=plateau)
-    return None
-
-
 def _let_go(inputs: dict[int, Seed], oldest: int) -> None:
     """Let go of each input whose path no later pick can extend: an answer holding a long list
     is kept only while an answer may still start from it."""
     for path in [path for path in inputs if path < oldest]:
         del inputs[path]
-
-
-def _seconds_left(until: float | None) -> float | None:
-    """The seconds the deadline still allows. No deadline, no limit."""
-    return None if until is None else until - time.monotonic()
-
-
-def _spent(left: float | None) -> bool:
-    """Whether the budget is spent. A deadline that has passed is no time at all; cvc5 reads
-    ``--tlimit-per=0`` as no limit."""
-    return left is not None and left <= 0
-
-
-def _solve_limit(bounds: Bounds, left: float | None) -> float:
-    """The seconds one solve gets: the solver timeout, or ``left`` when the budget has less.
-
-    ``left`` is read once, before the budget check, so a solve always gets
-    the same time the check found above zero.
-    """
-    return bounds.solver_timeout if left is None else min(bounds.solver_timeout, left)

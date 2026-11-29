@@ -60,7 +60,9 @@ class Watch(Protocol):
     keeps, with the words its line ends on. A recorded run of a piece of the
     target's code comes as the hooks record it (`pyct.core.entry.pieces`), a recorded run of a
     loss site as it is recorded (`pyct.core.entry.losses`), and a loop's formula dropped in the
-    call as the hooks drop it (`pyct.core.entry.in_use`).
+    call as the hooks drop it (`pyct.core.entry.in_use`). A line in another file of the
+    target's package the first time the call reaches it, and a function of such a file as the
+    call first enters it, with its lines, each with its file.
     """
 
     def fork(self, branch: Branch) -> None: ...
@@ -82,6 +84,10 @@ class Watch(Protocol):
     def loss(self, run: LossRun) -> None: ...
 
     def drop(self, drop: FormulaDrop) -> None: ...
+
+    def called_line(self, file: str, number: int) -> None: ...
+
+    def called_entered(self, file: str, lines: frozenset[int]) -> None: ...
 
 
 class Tally:
@@ -117,6 +123,10 @@ class Tally:
         self.losses: list[LossRun] = []
         # each loop's formula dropped in the call (`pyct.core.entry.in_use`)
         self.drops: list[FormulaDrop] = []
+        # the lines the call reached in the package's other files, and those of the functions
+        # it entered there, by file
+        self.called: dict[str, set[int]] = {}
+        self.called_entered: dict[str, set[int]] = {}
         self.watch = watch
         self.sealed = False
         self.past_bound = False
@@ -225,6 +235,23 @@ class Tally:
         self._went.add((line, to))
         if self.watch is not None:
             self.watch.went(line, to)
+
+    def called_line(self, file: str, number: int) -> None:
+        """Keep a line the call reached in another file of the target's package. Only its first
+        sight reaches the watch."""
+        lines = self.called.setdefault(file, set())
+        if number in lines:
+            return
+        lines.add(number)
+        if self.watch is not None:
+            self.watch.called_line(file, number)
+
+    def called_enter(self, file: str, lines: frozenset[int]) -> None:
+        """Keep a function of another file of the target's package the call entered: its
+        lines."""
+        self.called_entered.setdefault(file, set()).update(lines)
+        if self.watch is not None:
+            self.watch.called_entered(file, lines)
 
     def reach(self) -> Reach:
         """What the call reached beyond its lines, so far."""

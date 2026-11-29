@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import inspect
+import os
 import sys
 import types
 from collections.abc import Callable, Generator, Mapping
@@ -46,6 +47,11 @@ class ExecutionContext:
     the module a bare class name under ``"__class__"`` is read in. ``losses`` says each call
     records the runs of its loss sites (`pyct.core.entry.losses`), as a run with summaries
     switched on asks.
+
+    ``package`` is the folders of the target's package. ``called`` says each call also keeps
+    the lines it runs in the package's other files, and the functions it enters there, as a
+    run with a tool that takes missed lines asks. A line an earlier tracer disabled stays
+    unseen, so the caller enables the events again first, as ``pyct.run.isolation`` does.
     """
 
     fn: Callable[..., object]
@@ -56,6 +62,8 @@ class ExecutionContext:
     self_build: SelfBuild | None = None
     home: str = ""
     losses: bool = False
+    called: bool = False
+    package: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,7 +77,9 @@ class ExecutionResult:
     (`pyct.core.entry.pieces`), none when its code has no hooks, ``losses`` the recorded
     runs of its loss sites, in the order recorded, none with the context's ``losses`` off
     (`pyct.core.entry.losses`), and ``drops`` the loops' formulas dropped in it
-    (`pyct.core.entry.in_use`).
+    (`pyct.core.entry.in_use`). ``called`` is the lines it ran in each other file of the
+    target's package and ``called_entered`` the lines of the functions it entered there, by
+    file, both empty with the context's ``called`` off.
     """
 
     lines: frozenset[int]
@@ -81,6 +91,8 @@ class ExecutionResult:
     pieces: tuple[PieceRun, ...] = ()
     drops: tuple[FormulaDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
+    called: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    called_entered: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 def execute(
@@ -112,7 +124,7 @@ def execute(
         plan = plan_call(bound, ctx.positional, ctx.self_build, ctx.home, ctx.checks)
     except BuildError as error:
         return _unbuilt(tally, error)
-    tracer = _LineTracer(ctx.file, tally)
+    tracer = _LineTracer(ctx.file, tally, ctx.package if ctx.called else ())
     tracer.start()
     block = deadline(until)
     try:
@@ -141,6 +153,8 @@ def _result(tally: Tally, failure: Failure | None) -> ExecutionResult:
         pieces=tuple(tally.pieces),
         drops=tuple(tally.drops),
         losses=tuple(tally.losses),
+        called={file: frozenset(lines) for file, lines in tally.called.items()},
+        called_entered={file: frozenset(lines) for file, lines in tally.called_entered.items()},
     )
 
 
@@ -267,6 +281,10 @@ def _failure(fn: Callable[..., object], ending: _Ending) -> Failure | None:
     )
 
 
+# the lines seen of a file none of whose lines was seen yet
+_NOT_SEEN: frozenset[int] = frozenset()
+
+
 class _LineTracer:
     """Collect LINE and BRANCH events for one file through ``sys.monitoring``.
 
@@ -279,12 +297,21 @@ class _LineTracer:
     A code object of the file is entered when one of its lines is first
     seen, or when its first branch event comes: its bytecode is read then,
     once (``CodeWays``), and each branch event in it is read through that.
+
+    A code object of a file in one of the ``package`` folders, other than the
+    file, keeps its LINE events too: the first sight of each of its lines and
+    the code entered go to the tally under its file. Its BRANCH events are
+    disabled, as every other file's are.
     """
 
-    def __init__(self, file: str, tally: Tally) -> None:
+    def __init__(self, file: str, tally: Tally, package: tuple[str, ...] = ()) -> None:
         self.file = file
         self.tally = tally
         self.seen = tally.lines
+        self.package = tuple(os.path.join(folder, "") for folder in package)
+        self.called = tally.called
+        # each code object of the package's other files entered, by id, kept so the id stays its own
+        self.called_codes: dict[int, types.CodeType] = {}
         self.tool_id: int | None = None
         # each code object entered, by id, kept beside its ways so the id stays its own
         self.entered: dict[int, tuple[types.CodeType, CodeWays]] = {}
@@ -303,11 +330,25 @@ class _LineTracer:
 
     def _on_line(self, code: types.CodeType, line: int) -> object:
         if code.co_filename != self.file:
-            return sys.monitoring.DISABLE
+            return self._on_called(code, line)
         # a line seen before costs one set lookup, as it did before the tally
         if line not in self.seen:
             self._ways(code)
             self.tally.line(line)
+        return None
+
+    def _on_called(self, code: types.CodeType, line: int) -> object:
+        """A LINE event in another file: kept when the file is in the package, else disabled."""
+        file = code.co_filename
+        seen = self.called.get(file, _NOT_SEEN)
+        if line in seen:
+            return None
+        if seen is _NOT_SEEN and not file.startswith(self.package):
+            return sys.monitoring.DISABLE
+        if id(code) not in self.called_codes:
+            self.called_codes[id(code)] = code
+            self.tally.called_enter(file, CodeWays(code).lines)
+        self.tally.called_line(file, line)
         return None
 
     def _on_branch(self, code: types.CodeType, test: int, target: int) -> object:

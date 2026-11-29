@@ -5,6 +5,7 @@ import dataclasses
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +17,7 @@ from pyct.results.coverage import Progress, Reach, Scope
 from pyct.results.graphs import LONGEST_STRETCH
 from pyct.results.record import InputRecord, Stop, StopKind
 from pyct.run.bounds import Bounds
-from pyct.run.stuck import CAUSE_SECONDS, Handled, Kind, Moment, Outcome, Stuck, owner
+from pyct.run.stuck import CAUSE_SECONDS, MOMENTS, Handled, Kind, Moment, Outcome, Stuck, owner
 
 FILE = "m.py"
 
@@ -367,3 +368,48 @@ def test_the_inputs_a_turn_used_run_again_after_it() -> None:
     Stuck([], between=tool).between(run, missing(5))
 
     assert tool.calls == [("between", run), ("run again", run)]
+
+
+CALLEE = """\
+def callee(x):
+    if x:
+        return 1
+    return 0
+"""
+
+
+def full_with_a_called_line_missed(folder: Path) -> Progress:
+    """The progress of a run that covered every line of `FILE`, and ran lines 2 and 3 of a
+    function in another file of its package, whose line 4 stays missed."""
+    callee = folder / "callee.py"
+    callee.write_text(CALLEE, encoding="utf-8")
+    progress = Progress(Scope(FILE, frozenset({4})), frozenset())
+    progress.add(frozenset({4}), Reach(function_lines=frozenset({4})))
+    progress.add_called({str(callee): frozenset({2, 3})}, {str(callee): frozenset({2, 3, 4})})
+    return progress
+
+
+@pytest.mark.parametrize(
+    ("kinds", "can_ask", "asked", "comes"),
+    [
+        pytest.param((Kind.GUESSES,), True, 0, True, id="guesses that can ask"),
+        pytest.param((Kind.GUESSES,), False, 0, False, id="guesses that can ask no more"),
+        pytest.param((Kind.SUMMARIES, Kind.REWRITES), True, 0, False, id="no guesses"),
+        pytest.param(tuple(Kind), True, MOMENTS, False, id="three moments asked"),
+    ],
+)
+def test_the_moment_before_the_full_coverage_stop_needs_guesses_that_can_ask(
+    kinds: tuple[Kind, ...], can_ask: bool, asked: int, comes: bool, tmp_path: Path
+) -> None:
+    # Given a run whose file is full while a function it ran in another file has a line missed
+    progress = full_with_a_called_line_missed(tmp_path)
+    stuck = Stuck([FakeTool(kind, can_ask=can_ask) for kind in kinds])
+    # and the moments that asked so far
+    for _ in range(asked):
+        stuck.hold(FakeRun())
+
+    # When the loop asks whether the moment before the full-coverage stop comes
+    held_now = stuck.before_full(FakeRun(), progress)
+
+    # Then it comes only with guesses on and able to ask, and fewer than three moments asked
+    assert held_now is comes
