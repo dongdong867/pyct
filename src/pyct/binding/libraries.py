@@ -1,7 +1,8 @@
 """Whether a class is the user's own or a library's: Python's standard library's, or an installed
 distribution's other than the package of the code whose hint names it. A hint builds only the
 user's own classes (``hints``). A module is told from its name alone (``library_module``), with
-no package excepted, so a class an LLM seed names is refused before its module is imported."""
+no package excepted, so a class an LLM seed names is told before its module is imported; the LLM
+seeds except the target's own package in ``pyct.run.class_listing.user_module``."""
 
 from __future__ import annotations
 

@@ -17,6 +17,7 @@ from pyct.run.class_listing import (
     class_listing,
 )
 from pyct.run.target import load_target
+from tests.unit.run.test_class_gate import library_reads, site_packages  # noqa: F401
 
 GREET = "targets.llm.shop.greet"
 MODELS = "targets.llm.shop.models"
@@ -260,11 +261,49 @@ def test_a_module_the_gate_refuses_is_not_listed(
     assert headings(class_listing("solo")) == ["# solo::S"]
 
 
-@pytest.mark.parametrize("name", ["os", "subprocess", "pluggy._manager", "pyct.run.setup"])
-def test_a_target_in_a_library_or_in_pyct_gets_no_classes(name: str) -> None:
-    importlib.import_module(name)
+def test_a_target_in_pyct_gets_no_classes() -> None:
+    importlib.import_module("pyct.run.setup")
 
-    assert class_listing(name) == ClassListing()
+    assert class_listing("pyct.run.setup") == ClassListing()
+
+
+def test_an_installed_or_standard_package_s_target_lists_its_package_s_folder() -> None:
+    importlib.import_module("json")
+    importlib.import_module("pluggy._manager")
+
+    assert "# json.decoder::JSONDecoder\n" in class_listing("json").text
+    listed = class_listing("pluggy._manager").modules
+    assert len(listed) > 1
+    assert all(name.startswith("pluggy.") for name in listed), listed
+
+
+def test_a_single_file_target_lists_only_its_own_module() -> None:
+    importlib.import_module("subprocess")
+
+    assert class_listing("subprocess").modules == {"subprocess"}
+
+
+def test_an_alias_s_folder_is_named_under_its_real_module() -> None:
+    importlib.import_module("os.path")
+
+    assert class_listing("os.path").modules <= {"os.path", "os"}
+
+
+@pytest.mark.usefixtures("library_reads")
+def test_a_module_placed_directly_in_a_namespace_package_lists_only_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site_packages(
+        tmp_path,
+        monkeypatch,
+        {
+            "acmens/_helpers.py": "class Helper:\n    pass\n",
+            "acmens/other.py": "class Other:\n    pass\n",
+        },
+    )
+    importlib.import_module("acmens._helpers")
+
+    assert class_listing("acmens._helpers").modules == {"acmens._helpers"}
 
 
 def test_a_module_that_is_not_loaded_or_has_no_file_lists_nothing(
