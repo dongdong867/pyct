@@ -119,7 +119,7 @@ class Guesses:
 
     @functools.cached_property
     def _gate(self) -> ClassGate:
-        return ClassGate(self.target.home, self._listing.modules)
+        return ClassGate.of(self.target, self._listing.modules)
 
     def _cause(self, entry: WhyEntry) -> str:
         """The entry's cause in the request's words: the tool before guesses that gave up on

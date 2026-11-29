@@ -1,8 +1,8 @@
 """The seeds ask: the request ``run()`` sends before its first input, and what it does with the
 reply. Each seed is read and checked as a ``--seeds`` line is, then kept, or dropped and said.
 Before the checks, which import the module a ``"__class__"`` names in pyct's process, each class
-it names must be of the user's own code, in a module the request listed or one already imported
-(``ClassGate``).
+it names must be of the target's own package or the user's own code, in a module the request
+listed or one already imported (``ClassGate``).
 
 ``SeedProvider`` is declared here, at its consumer, and implemented in ``pyct.llm.seeds``.
 """
@@ -27,6 +27,7 @@ from pyct.binding.classes import (
     plain_attribute,
     written,
 )
+from pyct.binding.libraries import package_of
 from pyct.binding.places import step_in
 from pyct.binding.seed_keys import CLASS_KEY
 from pyct.config.command_line import UsageError
@@ -131,7 +132,7 @@ def ask_seeds(
         ignored = answer.ignored or NO_SEED
         told.note(ReplyIgnored(SEEDS_TOOL, ignored))
         return _none_left(own, ignored, waited)
-    gate = ClassGate(target.home, listing.modules)
+    gate = ClassGate.of(target, listing.modules)
     kept = _kept(SeedCheck.of(target), gate, own, answer.items, told)
     if kept:
         told.note(SeedsKept(tuple(number for number, _ in kept)))
@@ -231,17 +232,25 @@ def checked_seed(
 
 @dataclass(frozen=True)
 class ClassGate:
-    """The classes an LLM seed may name with ``"__class__"``: a class of the user's own code, in
-    a module the request listed or one already imported.
+    """The classes an LLM seed may name with ``"__class__"``: a class of the target's own package
+    or of the user's own code, in a module the request listed or one already imported.
 
     ``home`` is the module a bare name is read in. ``listed`` is the
-    modules whose classes the request listed. A module is the user's code
-    as ``user_module`` tells it, the rule the listing follows too, so a
-    library's module is refused also when the target is inside it.
+    modules whose classes the request listed. ``package`` is the target's
+    own package. A module is the user's code as ``user_module`` tells it
+    for that package, the rule the listing follows too, so a library's
+    module passes only when it is in the target's package.
     """
 
     home: str
     listed: frozenset[str]
+    package: str
+
+    @classmethod
+    def of(cls, target: Target, listed: frozenset[str]) -> ClassGate:
+        """The gate for ``target``, whose package is its spec's module's (``package_of``), the
+        module the listing reads."""
+        return cls(target.home, listed, package_of(target.spec.partition("::")[0]))
 
     def refusals(self, seed: Mapping[str, object]) -> list[str]:
         """A line for each ``"__class__"`` str at any depth of ``seed`` that names a class an LLM
@@ -270,12 +279,12 @@ class ClassGate:
             module_name, qualname = class_parts(text, self.home)
         except ClassFormError:
             return []
-        if not user_module(module_name):
+        if not user_module(module_name, self.package):
             reason: str | None = NOT_THE_USER_S
         elif module_name not in sys.modules and module_name not in self.listed:
             reason = NOT_LISTED
         else:
-            reason = _step_reason(module_name, qualname)
+            reason = _step_reason(module_name, qualname, self.package)
         if reason is None:
             return []
         if reason in QUOTING:
@@ -283,9 +292,10 @@ class ClassGate:
         return [f"{step_in(place, CLASS_KEY)}: {reason}"]
 
 
-def _step_reason(module_name: str, qualname: str) -> str | None:
+def _step_reason(module_name: str, qualname: str, package: str) -> str | None:
     """Why a step of ``qualname``, read in the module with ``plain_attribute``, reaches no class
-    of the user's code, or None when each does or the module fails to import."""
+    of the user's code for a target in ``package``, or None when each does or the module fails
+    to import."""
     try:
         owner: object = importlib.import_module(module_name)
     except (Exception, SystemExit):
@@ -295,16 +305,16 @@ def _step_reason(module_name: str, qualname: str) -> str | None:
         found = plain_attribute(owner, part)
         if found is Unread.ABSENT:
             return f"{module_name} has no class {qualname}"
-        reason = _not_a_user_s_class(found, f"{module_name}::{'.'.join(parts[:at])}")
+        reason = _not_a_user_s_class(found, f"{module_name}::{'.'.join(parts[:at])}", package)
         if reason is not None:
             return reason
         owner = found
     return None
 
 
-def _not_a_user_s_class(found: object, reached: str) -> str | None:
-    """Why the step that read ``found`` as ``reached`` is not a class of the user's code, or
-    None when it is one."""
+def _not_a_user_s_class(found: object, reached: str, package: str) -> str | None:
+    """Why the step that read ``found`` as ``reached`` is not a class of the user's code for a
+    target in ``package``, or None when it is one."""
     if found is Unread.CODE:
         return f"{reached} cannot be read without running code"
     if issubclass(type(found), types.ModuleType):
@@ -312,7 +322,7 @@ def _not_a_user_s_class(found: object, reached: str) -> str | None:
     if not is_a_class(found):
         return f"{reached} is not a class"
     module = module_of(found)
-    return None if isinstance(module, str) and user_module(module) else NOT_THE_USER_S
+    return None if isinstance(module, str) and user_module(module, package) else NOT_THE_USER_S
 
 
 def _class_names(seed: Mapping[str, object]) -> list[tuple[str, str]]:
