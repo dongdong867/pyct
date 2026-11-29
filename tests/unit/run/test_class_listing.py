@@ -283,6 +283,12 @@ def test_a_single_file_target_lists_only_its_own_module() -> None:
     assert class_listing("subprocess").modules == {"subprocess"}
 
 
+def test_an_alias_s_folder_is_named_under_its_real_module() -> None:
+    importlib.import_module("os.path")
+
+    assert class_listing("os.path").modules <= {"os.path"}
+
+
 @pytest.mark.usefixtures("library_reads")
 def test_a_module_placed_directly_in_a_namespace_package_lists_only_itself(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
