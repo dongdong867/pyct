@@ -2,6 +2,7 @@
 dict's order, until one holds. An index read on a plain list, tuple or str with a tracked int."""
 
 from collections import defaultdict
+from collections.abc import Callable
 
 import pytest
 
@@ -44,21 +45,23 @@ def test_a_tracked_key_forks_on_each_key_until_one_holds() -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "value", "table"),
+    ("made", "value", "table"),
     [
-        (ConcolicInt, 7, {3: "a", 7: "b"}),
-        (ConcolicBool, True, {0: "a", 1: "b"}),
-        (ConcolicFloat, 1.0, {0: "a", 1: "b"}),
+        (ConcolicInt.made, 7, {3: "a", 7: "b"}),
+        (ConcolicBool.made, True, {0: "a", 1: "b"}),
+        (ConcolicFloat.made, 1.0, {0: "a", 1: "b"}),
     ],
 )
 def test_a_tracked_int_bool_or_float_key_forks_on_each_key_until_one_holds(
-    kind: type[ConcolicInt | ConcolicBool | ConcolicFloat], value: object, table: dict[int, str]
+    made: Callable[..., ConcolicInt | ConcolicBool | ConcolicFloat],
+    value: float,
+    table: dict[float, str],
 ) -> None:
     first, second = table
     for read in (lambda key: item(table, key), lambda key: routed(table.get)(key)):
         sink: list[SinkItem] = []
 
-        assert read(kind.made(value, expression="k", sink=sink)) == table[value]
+        assert read(made(value, expression="k", sink=sink)) == table[value]
         assert expressions(sink) == [(["==", "k", first], False), (["==", "k", second], True)]
 
 

@@ -12,7 +12,8 @@ from tests.unit.intercept.lines_up import layout
 def substituted(source: str) -> str:
     """The substituted module written back as Python, without the import of pyct's names."""
     tree = substitute(ast.parse(source))
-    return ast.unparse([each for each in tree.body if not isinstance(each, ast.ImportFrom)])
+    kept = [each for each in tree.body if not isinstance(each, ast.ImportFrom)]
+    return ast.unparse(ast.Module(body=kept, type_ignores=[]))
 
 
 def read_spans(tree: ast.AST) -> set[tuple[int, int, int | None, int | None]]:
