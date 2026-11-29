@@ -10,6 +10,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 
 from pyct.llm.guesses import CAUSES
+from pyct.llm.seeds import SEED_FORM
 from tests.acceptance.harness import run_pyct
 from tests.acceptance.llm_guesses import line_of
 from tests.acceptance.llm_stub import (
@@ -27,6 +28,49 @@ SWITCH = "PYCT_GUESSES_WITHOUT_CAUSES"
 HANDLER = "targets.guesses.handler::parse"
 EXPONENT = "targets.guesses.text::exponent"
 SEED = '{"s": "0"}'
+
+# the guesses request the base, eb54ddff, built for HANDLER with SEED; the seed form is the seeds
+# tool's own text, which this request only repeats
+HANDLER_REQUEST = (
+    "pyct tests one Python function by running it on inputs, which a solver finds by flipping the"
+    " branches each input took. Some lines are still missed, and the solver cannot reach them."
+    " Guess inputs that reach them. pyct runs each guess on the real code, so a guess that misses"
+    " costs only time.\n\n"
+    "Function: targets.guesses.handler::parse\n"
+    "Signature: (s: str) -> int\n\n"
+    "The function's code, then the code of the functions it calls in its package:\n"
+    "```python\n"
+    "# targets.guesses.handler.parse\n"
+    "def parse(s: str) -> int:\n"
+    "    try:\n"
+    "        value = int(s, 16)\n"
+    "    except ValueError:\n"
+    "        return -1\n"
+    "    return value\n"
+    "```\n\n"
+    "The classes of the function's folder, each under a heading that writes its name as a seed's"
+    ' "__class__" writes it:\n'
+    "```python\n"
+    "# targets.guesses.boxed::Box\n"
+    "class Box:\n"
+    "    def __init__(self, x: int) -> None:\n"
+    '        self.size = bin(x).count("1")\n'
+    "```\n\n"
+    "Why each group of lines was missed: `handler` is an `except` block no raise reached; `ended"
+    " before` is a line every input that went its way crashed or ended before; `no fork` is a line"
+    " behind a condition pyct cannot follow, `no source found` when it found no value the condition"
+    " reads; `summary gave up` and `rewrite gave up` are lines whose condition a model's formula or"
+    " easier condition did not help; `not taken` is a line whose condition the solver gave no"
+    " answer to.\n\n"
+    "The missed lines:\n\n"
+    "Lines 8, 9 of targets.guesses.handler: handler\n"
+    "pyct found no condition on the way to line 8.\n"
+    "The input that got furthest along that way, which ended returned:\n"
+    '{"s": "0"}\n\n'
+    f"{SEED_FORM}\n\n"
+    "Answer with a JSON array of at most 5 seed objects, which together reach as many of the"
+    " missed lines as they can, and nothing else."
+)
 
 
 def switched_on(port: int, cache: Path, target: str, *argv: str) -> CompletedProcess[str]:
@@ -56,6 +100,16 @@ def both_requests(stub: Stub, tmp_path: Path, target: str, *argv: str) -> tuple[
     on = switched_on(stub.port, without, target, *argv, "--llm", "guesses")
     assert on.returncode == 0, on.stderr
     return guesses_request(plain), guesses_request(without)
+
+
+# llm-guesses-without-causes, as the switch left off keeps the base's request
+def test_a_request_without_the_switch_is_byte_for_byte_the_base_s(
+    stub: Stub, tmp_path: Path
+) -> None:
+    ran = llm_run(stub.port, tmp_path, SEED, "--llm", "guesses", target=HANDLER)
+
+    assert ran.returncode == 0, ran.stderr
+    assert guesses_request(tmp_path) == HANDLER_REQUEST
 
 
 # llm-guesses-without-causes, for a `handler` line
