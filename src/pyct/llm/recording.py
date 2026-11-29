@@ -4,7 +4,8 @@
 are made with mode 0700 and used only while they are this user's alone, as that cache's are, and
 the file with mode 0600: a recording holds the target's code and the model's replies.
 
-The first line names the recording: ``{"pyct_llm_recording": 1, "provider", "model", "tools"}``.
+The first line names the recording: ``{"pyct_llm_recording": 1, "provider", "model", "tools"}``,
+and ``"guesses_causes": false`` when its guesses requests name no missed line's cause.
 Each later line is one reply: ``tool``, ``place``, ``try``, ``request`` (the exact text the
 tool asked with), ``reply``, ``tokens`` as ``{"in", "out"}``, and ``seconds``. A replayed
 reply's tokens are the ones its own recording held. Each line is written and flushed as its
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 VERSION = 1
 # the first line's key: it holds the version and marks the file as a recording
 HEAD_KEY = "pyct_llm_recording"
+# the first line's key, present only as false, for guesses requests that name no line's cause
+CAUSES_KEY = "guesses_causes"
 
 
 class Recording:
@@ -45,14 +48,18 @@ class Recording:
         self.failure = failure
 
     @classmethod
-    def start(cls, model: Model, tools: tuple[str, ...]) -> Recording:
-        """A new file under ``<cache>/llm/runs/`` holding its first line. A folder that cannot be
-        made or written, or is not this user's alone, is said once as a warning; the run goes on
-        and records nothing."""
-        head = {HEAD_KEY: VERSION, "provider": model.provider, "model": model.name}
+    def start(cls, model: Model, tools: tuple[str, ...], causes: bool = True) -> Recording:
+        """A new file under ``<cache>/llm/runs/`` holding its first line, which names the guesses
+        requests' form only when they leave the causes out. A folder that cannot be made or
+        written, or is not this user's alone, is said once as a warning; the run goes on and
+        records nothing."""
+        head: dict[str, object] = {HEAD_KEY: VERSION, "provider": model.provider}
+        head |= {"model": model.name, "tools": list(tools)}
+        if not causes:
+            head[CAUSES_KEY] = False
         try:
             path = _new_file(_runs_folder())
-            _append(path, {**head, "tools": list(tools)})
+            _append(path, head)
         except OSError as error:
             return cls._failed(error.strerror or type(error).__name__)
         except _NotOwnError as error:

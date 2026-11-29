@@ -1,8 +1,9 @@
 """The LLM's settings as ``--llm``, ``--llm-model``, ``--llm-replay`` and ``--llm-limit`` write
-them, and the refusal of wrong ones."""
+them, the evaluation switch ``PYCT_GUESSES_WITHOUT_CAUSES``, and the refusal of wrong ones."""
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +23,9 @@ TOOLS = (SEEDS_TOOL, SUMMARIES_TOOL, REWRITES_TOOL, GUESSES_TOOL)
 ALL = "all"
 # the providers ``--llm-model`` takes, each with an adapter of its own
 PROVIDERS = ("anthropic", "openai")
+# the evaluation switch that builds the guesses request with no missed line's cause; the help
+# does not list it
+WITHOUT_CAUSES = "PYCT_GUESSES_WITHOUT_CAUSES"
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,15 @@ def parse_llm(
     replay = None if replay_text is None else Path(replay_text)
     limit = DEFAULT_LIMIT if limit_text is None else _limit(limit_text)
     return LlmSettings(tools, model, replay, limit)
+
+
+def without_causes() -> bool:
+    """Whether ``PYCT_GUESSES_WITHOUT_CAUSES`` is on: ``1`` is on, and unset, empty or ``0`` is
+    off. Any other value is refused, so a misspelled one such as ``true`` is not read as off."""
+    value = os.environ.get(WITHOUT_CAUSES, "")
+    if value not in ("", "0", "1"):
+        raise UsageError(f"{WITHOUT_CAUSES} takes 1 or 0, got {value!r}")
+    return value == "1"
 
 
 def asks_summaries(tools_text: str | None) -> bool:
