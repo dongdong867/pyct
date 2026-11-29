@@ -80,6 +80,15 @@ def test_a_reply_with_no_array_is_ignored() -> None:
     assert reply == SeedReply((), HANDED, ignored="no JSON array pyct can read in the reply")
 
 
+# llm-seeds-reply-literal
+def test_a_reply_in_python_literal_syntax_gives_its_seeds() -> None:
+    connection = Connection(Answering(Reply("[{'x': 1234}, {'x': None},]", COST)), NO_RECORDING)
+
+    reply = LlmSeeds(connection).seeds(REQUEST)
+
+    assert reply == SeedReply(('{"x": 1234}', '{"x": null}'), HANDED)
+
+
 def test_an_ask_with_no_reply_is_handed_back() -> None:
     unanswered = Unanswered(Why.TIMED_OUT, "no reply in 30 s", AskCost(1, seconds=0.5))
 
