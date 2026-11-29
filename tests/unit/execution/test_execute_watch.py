@@ -46,6 +46,12 @@ class Heard:
     def drop(self, drop: FormulaDrop) -> None:
         self.told.append(("drop", drop))
 
+    def called_line(self, file: str, number: int) -> None:
+        self.told.append(("called line", file, number))
+
+    def called_entered(self, file: str, lines: frozenset[int]) -> None:
+        self.told.append(("called entered", file, lines))
+
 
 # compiled under a name of its own, so only its lines are traced, not the watch's
 FORKS_THEN_RAISES = """\
