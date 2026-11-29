@@ -27,6 +27,27 @@ def test_an_object_form_keeps_its_class_and_constructor_parameter_names() -> Non
 
 
 # llm-seeds-user-shape
+def test_an_object_form_s_args_keep_their_positions() -> None:
+    seed = {"p": {"__class__": "m::Point", "__args__": [1, "a", 2, 1]}}
+
+    assert seed_shape(seed, None) == (
+        '{"p": {"__class__": "m::Point", "__args__": [<int>, <str>, <int>, <int>]}}'
+    )
+
+
+# llm-seeds-user-shape
+def test_an_object_form_inside_a_list_shows_the_forms_it_holds() -> None:
+    first = {"__class__": "m::Order", "customer": ANN, "total": 5}
+    second = {"__class__": "m::Order", "customer": None, "total": 1.5}
+
+    customer = '{"__class__": "m::Customer", "name": <str>, "age": <int>}'
+    assert seed_shape({"os": [first, second, first]}, None) == (
+        f'{{"os": [{{"__class__": "m::Order", "customer": {customer}, "total": <int>}}'
+        ' | {"__class__": "m::Order", "customer": <null>, "total": <float>}]}'
+    )
+
+
+# llm-seeds-user-shape
 def test_a_plain_dict_and_a_list_show_only_types() -> None:
     seed = {
         "d": {"secret": 1, "!__class__": "x", "other": 2},

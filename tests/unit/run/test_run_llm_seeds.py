@@ -2,7 +2,6 @@
 after the user's own, with the budget's clock paused while it waits."""
 
 import importlib
-import json
 import os
 import sys
 import time
@@ -106,20 +105,24 @@ def test_the_request_holds_the_code_its_callee_the_signature_the_seeds_and_the_g
     assert "def f(x: int):" in request.code
     assert "def sign(x: int) -> int:" in request.code
     assert request.signature == "(x: int)"
-    assert request.seeds == ('{"x": 0}',)
+    assert request.seeds == ('{"x": <int>}',)
     assert request.goal is Goal.COVERAGE
 
 
 def test_the_request_leaves_out_a_seed_over_its_size_and_holds_at_most_ten() -> None:
     provider = replying({"x": 7})
     target = load_target("targets.flip.no_check::echo")
-    many = [{"x": n} for n in range(12)]
-    big = {"x": "a" * 2_001}
+    # twelve shapes, {"x": <int>}, {"x": [<int>]} and so on, the first one given twice
+    many = [{"x": deep(0, levels)} for levels in range(12)]
+    # a list of 50 shapes, whose shape takes more than 2,000 characters
+    big = {"x": [deep(0, levels) for levels in range(50)]}
     setup = Setup(isolation=Isolation.IN_PROCESS, helpers=Helpers(seeds=provider))
 
-    run(target, [big, *many], setup=setup)
+    run(target, [big, many[0], *many], setup=setup)
 
-    assert provider.requests[0].seeds == tuple(json.dumps(seed) for seed in many[:10])
+    assert provider.requests[0].seeds == tuple(
+        f'{{"x": {"[" * levels}<int>{"]" * levels}}}' for levels in range(10)
+    )
 
 
 # llm-seeds-at-start-wait-is-not-budget-time

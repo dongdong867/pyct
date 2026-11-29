@@ -42,7 +42,8 @@ def test_the_request_holds_the_code_the_signature_the_seeds_the_goal_and_the_for
     assert (
         "The shapes of the user's seeds, which already run, one per line. Each value is written"
         " as its type, such as <int>, a plain dict as {<str>: V} and a list as [V | W], each"
-        ' kind of item once:\n{"x": <int>}\n\n'
+        ' kind of item once; an object\'s "__args__" keeps each item in its place:'
+        '\n{"x": <int>}\n\n'
     ) in text
     assert "Goal: coverage." in text
     assert SEED_FORM in text
