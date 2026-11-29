@@ -102,6 +102,11 @@ class Inputs:
         self.isolation = isolation
         self.ran: list[Isolation] = []
         self._switched: Isolation | None = None
+        if called:
+            # a DISABLE outlives the tracer that answered it (`execution.line_events`), so the
+            # package's code the target's import or an earlier run disabled is enabled again,
+            # once a run, before any input runs here or in a child forked from here
+            sys.monitoring.restart_events()
         alone = execution_context(target, alone=True, losses=losses, called=called)
         self._calls: dict[Isolation, Call] = {
             # random's state as the run finds it after the target's import, taken once

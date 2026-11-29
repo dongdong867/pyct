@@ -50,7 +50,8 @@ class ExecutionContext:
 
     ``package`` is the folders of the target's package. ``called`` says each call also keeps
     the lines it runs in the package's other files, and the functions it enters there, as a
-    run with a tool that takes missed lines asks.
+    run with a tool that takes missed lines asks. A line an earlier tracer disabled stays
+    unseen, so the caller enables the events again first, as ``pyct.run.isolation`` does.
     """
 
     fn: Callable[..., object]
@@ -319,10 +320,6 @@ class _LineTracer:
         self.read: set[tuple[int, int, int]] = set()
 
     def start(self) -> None:
-        if self.package:
-            # a DISABLE outlives the tracer that answered it (`execution.line_events`), so the
-            # package's code that an earlier tracer or the target's import disabled is enabled
-            sys.monitoring.restart_events()
         self.tool_id = line_events.listen(self._on_line, self._on_branch)
 
     def stop(self) -> None:
