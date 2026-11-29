@@ -12,8 +12,9 @@ from pyct.llm.tool import Tool
 from pyct.results.llm_asks import Unanswered
 from pyct.run.llm_seeds import MOST_SEEDS, SeedReply, SeedRequest
 
-# most of a seeds reply's output tokens are the model's reasoning; 4,000 cut replies off at 5 seeds
-SEEDS = Tool(SEEDS_TOOL, 8000)
+# most of a seeds reply's output tokens are the model's reasoning; 4,000 cut replies off at 5 seeds,
+# and a reply of 8,000 tokens takes about 60 s, so the seeds ask waits that long
+SEEDS = Tool(SEEDS_TOOL, 8000, seconds=60.0)
 
 # how one seed is written, which a later tool's request quotes word for word
 SEED_FORM = (

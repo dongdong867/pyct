@@ -13,8 +13,6 @@ from pyct.config.llm import Model
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 
-# the seconds one ask may wait for its reply, the worker's start included
-WAIT_SECONDS = 30.0
 # the worker's command after the interpreter: isolated, so no file in the target's folder,
 # such as one named openai.py, is imported in its place
 WORKER = ("-I", "-m", "pyct.llm.worker")
@@ -28,14 +26,13 @@ class Caller(Protocol):
 
 @dataclass(frozen=True)
 class WorkerCaller:
-    """Asks ``model`` through one worker process per ask, killed after ``seconds``.
+    """Asks ``model`` through one worker process per ask, killed after its tool's ``seconds``.
 
     The worker inherits pyct's environment, so the key reaches the SDK only through the
     variable the SDK reads; pyct never reads it.
     """
 
     model: Model
-    seconds: float = WAIT_SECONDS
 
     def call(self, tool: Tool, place: str, attempt: int, text: str) -> Reply | Unanswered:
         request = {
@@ -51,12 +48,12 @@ class WorkerCaller:
                 input=json.dumps(request),
                 capture_output=True,
                 text=True,
-                timeout=self.seconds,
+                timeout=tool.seconds,
                 check=False,
             )
         except subprocess.TimeoutExpired:
             cost = AskCost(attempt, seconds=time.monotonic() - started)
-            return Unanswered(Why.TIMED_OUT, f"no reply in {self.seconds:g} s", cost)
+            return Unanswered(Why.TIMED_OUT, f"no reply in {tool.seconds:g} s", cost)
         except OSError as error:
             cost = AskCost(attempt, seconds=time.monotonic() - started)
             reason = f"the worker could not start ({type(error).__name__})"
