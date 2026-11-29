@@ -32,13 +32,16 @@ CAUSES = (
 
 
 class LlmGuesses:
-    """Asks the connection for guesses and reads the reply's array, one item per guess."""
+    """Asks the connection for guesses and reads the reply's array, one item per guess. Without
+    ``causes`` its requests name no missed line's cause."""
 
-    def __init__(self, connection: Connection) -> None:
+    def __init__(self, connection: Connection, causes: bool = True) -> None:
         self.connection = connection
+        self.causes = causes
 
     def guesses(self, request: GuessRequest) -> GuessReply | Unanswered:
-        answer = self.connection.ask(GUESSES, request.place, request_text(request))
+        text = request_text(request, causes=self.causes)
+        answer = self.connection.ask(GUESSES, request.place, text)
         if isinstance(answer, Unanswered):
             return answer
         items = json_items(answer.text)
@@ -47,11 +50,11 @@ class LlmGuesses:
         return GuessReply(items, answer.cost)
 
 
-def request_text(request: GuessRequest) -> str:
+def request_text(request: GuessRequest, *, causes: bool = True) -> str:
     """The exact text a guesses ask sends: what the guesses are for, the target and its code, the
     classes of its folder when there are any, each group of missed lines with its cause, the
     conditions on its way and the input that got furthest along it, the seed form, and the
-    answer's form."""
+    answer's form. Without ``causes`` it leaves out ``CAUSES`` and each group's cause."""
     parts = [
         "pyct tests one Python function by running it on inputs, which a solver finds by flipping"
         " the branches each input took. Some lines are still missed, and the solver cannot reach"
@@ -66,8 +69,10 @@ def request_text(request: GuessRequest) -> str:
             "The classes of the function's folder, each under a heading that writes its name as"
             f' a seed\'s "__class__" writes it:\n```python\n{request.classes}\n```'
         )
-    parts.append(CAUSES)
-    parts.append("The missed lines:\n\n" + "\n\n".join(_asked(each) for each in request.lines))
+    if causes:
+        parts.append(CAUSES)
+    asked = (_asked(each, causes) for each in request.lines)
+    parts.append("The missed lines:\n\n" + "\n\n".join(asked))
     parts.append(SEED_FORM)
     parts.append(
         f"Answer with a JSON array of at most {MOST_GUESSES} seed objects, which together reach"
@@ -76,12 +81,13 @@ def request_text(request: GuessRequest) -> str:
     return "\n\n".join(parts)
 
 
-def _asked(line: AskedLine) -> str:
-    """One group of missed lines: its lines and cause, then the conditions on the way to its
-    first line, then the input that got furthest."""
+def _asked(line: AskedLine, causes: bool) -> str:
+    """One group of missed lines: its lines and, with ``causes``, its cause, then the conditions
+    on the way to its first line, then the input that got furthest."""
     numbers = ", ".join(str(each) for each in line.lines)
     word = "Line" if len(line.lines) == 1 else "Lines"
-    shown = [f"{word} {numbers} of {line.module}: {line.cause}"]
+    group = f"{word} {numbers} of {line.module}"
+    shown = [f"{group}: {line.cause}" if causes else group]
     if line.conditions:
         way = "\n".join(f"- {_condition(each)}" for each in line.conditions)
         shown.append(

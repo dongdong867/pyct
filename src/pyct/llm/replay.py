@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pyct.config.command_line import UsageError
 from pyct.config.llm import PROVIDERS, Model
-from pyct.llm.recording import HEAD_KEY, VERSION
+from pyct.llm.recording import CAUSES_KEY, HEAD_KEY, VERSION
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 
@@ -36,24 +36,25 @@ class Recorded:
 
 @dataclass(frozen=True)
 class Replay:
-    """A recording as read: the model it names, and each reply by its tool, place and try."""
+    """A recording as read: the model it names, each reply by its tool, place and try, and
+    whether its guesses requests named each missed line's cause."""
 
     model: Model
     replies: Mapping[Key, Recorded]
+    causes: bool = True
 
 
 def read_replay(path: Path) -> Replay:
     """The recording at ``path``, or a UsageError naming the file and the line or lines at fault:
-    a file that cannot be read, a first line that names no provider and model, a later line
-    that is not a recorded reply, or two lines that hold the same tool, place and try."""
+    a file that cannot be read, a first line that names no provider and model or whose
+    ``guesses_causes`` is not true or false, a later line that is not a recorded reply, or two
+    lines that hold the same tool, place and try."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as error:
         reason = getattr(error, "strerror", None) or type(error).__name__
         raise UsageError(f"--llm-replay cannot read {path}: {reason}") from error
-    model = _model(_json(lines[0]) if lines else None)
-    if model is None:
-        raise UsageError(f"--llm-replay: {path}:1 does not name a recording's provider and model")
+    model, causes = _head(path, lines[0] if lines else "")
     replies: dict[Key, Recorded] = {}
     first_line: dict[Key, int] = {}
     for number, text in enumerate(lines[1:], start=2):
@@ -67,7 +68,20 @@ def read_replay(path: Path) -> Replay:
                 " place and try"
             )
         first_line[key], replies[key] = number, recorded
-    return Replay(model, replies)
+    return Replay(model, replies, causes)
+
+
+def _head(path: Path, text: str) -> tuple[Model, bool]:
+    """The model the first line names, and whether the guesses requests named the causes,
+    absent read as true."""
+    head = _json(text)
+    model = _model(head)
+    if model is None or not isinstance(head, dict):
+        raise UsageError(f"--llm-replay: {path}:1 does not name a recording's provider and model")
+    causes = head.get(CAUSES_KEY, True)
+    if not isinstance(causes, bool):
+        raise UsageError(f"--llm-replay: {path}:1 holds a {CAUSES_KEY} that is not true or false")
+    return model, causes
 
 
 def _json(text: str) -> object:

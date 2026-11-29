@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from subprocess import CompletedProcess
 
+from pyct.config.llm import WITHOUT_CAUSES
 from pyct.llm.recording import Recording
 from tests.acceptance.harness import input_lines, run_pyct
 
@@ -218,9 +219,11 @@ def llm_run(
     timeout: float = 30,
 ) -> CompletedProcess[str]:
     """``pyct run TARGET ARGV`` with neither real key, the dummy key under ``key``, both base
-    URLs at ``port`` on localhost, and ``cache`` as the cache folder."""
+    URLs at ``port`` on localhost, ``cache`` as the cache folder, and the guesses requests'
+    evaluation switch off whatever the shell holds."""
     env = llm_env(cache, port, key)
-    return run_pyct(target, *argv, unset=KEY_VARIABLES, env=env, timeout=timeout)
+    unset = (*KEY_VARIABLES, WITHOUT_CAUSES)
+    return run_pyct(target, *argv, unset=unset, env=env, timeout=timeout)
 
 
 def llm_lines(stderr: str) -> list[str]:
