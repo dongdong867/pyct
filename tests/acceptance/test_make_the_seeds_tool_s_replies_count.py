@@ -95,7 +95,9 @@ def test_a_seeds_reply_after_35_s_is_still_used(stub: Stub, tmp_path: Path) -> N
     stub.reply = json.dumps([{"x": 1234}])
     stub.delay = 35
 
-    result = llm_run(stub.port, tmp_path, '{"x": 0}', "--llm", "seeds", timeout=SLOW_RUN)
+    result = llm_run(
+        stub.port, tmp_path, '{"x": 0}', "--llm", "seeds", "--budget", "none", timeout=SLOW_RUN
+    )
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
