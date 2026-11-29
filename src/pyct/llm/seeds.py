@@ -27,6 +27,13 @@ SEED_FORM = (
     " a type its annotation does not name, when the code shows it uses one."
 )
 
+# the line above the shapes of the user's seeds, which ``seed_shape`` writes
+SHAPES_HEADING = (
+    "The shapes of the user's seeds, which already run, one per line. Each value is written as"
+    " its type, such as <int>, a plain dict as {<str>: V} and a list as [V | W], each kind of"
+    " item once:"
+)
+
 # the reason a reply with no seeds pyct can read is ignored
 NO_ARRAY = "no JSON array pyct can read in the reply"
 
@@ -49,8 +56,8 @@ class LlmSeeds:
 
 def request_text(request: SeedRequest) -> str:
     """The exact text a seeds ask sends: what the seeds are for, the target, its code, the
-    classes of its folder and the user's seeds when there are any, the seed form, and the
-    answer's form."""
+    classes of its folder and the shapes of the user's seeds when there are any, the seed form,
+    and the answer's form."""
     parts = [
         "pyct tests one Python function by running it on starting inputs, called seeds, then on"
         " inputs a solver finds by flipping the branches each input took. Suggest seeds that"
@@ -67,8 +74,8 @@ def request_text(request: SeedRequest) -> str:
             f' a seed\'s "__class__" writes it:\n```python\n{request.classes}\n```'
         )
     if request.seeds:
-        quoted = "\n".join(request.seeds)
-        parts.append(f"The user's seeds, which already run, one per line:\n{quoted}")
+        shapes = "\n".join(request.seeds)
+        parts.append(f"{SHAPES_HEADING}\n{shapes}")
     parts.append(SEED_FORM)
     parts.append(
         f"Answer with a JSON array of at most {MOST_SEEDS} seed objects, and nothing else."
