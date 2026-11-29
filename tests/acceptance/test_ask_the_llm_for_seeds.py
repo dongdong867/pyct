@@ -52,11 +52,11 @@ def test_the_model_is_asked_once(stub: Stub, tmp_path: Path) -> None:
     assert len(stub.received) == 1
 
 
-# llm-seeds-at-start-sends-the-code-and-the-seeds
+# llm-seeds-at-start-sends-the-code-and-the-seeds, llm-seeds-user-shape
 def test_the_request_holds_the_code_its_callee_the_signature_the_seed_and_the_goal(
     stub: Stub, tmp_path: Path
 ) -> None:
-    llm_run(replying(stub, {"x": 7}), tmp_path, '{"x": 0}', "--llm", "seeds")
+    llm_run(replying(stub, {"x": 7}), tmp_path, '{"x": 98765}', "--llm", "seeds")
 
     [received] = stub.received
     sent = received.body["input"]
@@ -66,7 +66,8 @@ def test_the_request_holds_the_code_its_callee_the_signature_the_seed_and_the_go
     assert "def f(x: int):\n    if x == 1234:\n        return 1" in text
     assert "def sign(x: int) -> int:\n    if x < 0:" in text
     assert "\nSignature: (x: int)\n" in text
-    assert '{"x": 0}' in text
+    assert '\n{"x": <int>}\n' in text
+    assert "98765" not in text
     assert "coverage" in text
 
 

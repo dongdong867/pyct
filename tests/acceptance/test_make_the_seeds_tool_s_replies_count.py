@@ -1,10 +1,12 @@
 """The seeds tool's replies count: pyct reads a seeds reply written in Python literal syntax as
-data, as it reads a JSON array.
+data, as it reads a JSON array, and the request shows the user's seeds by shape, so the model
+cannot copy their values.
 
 Each run's base URLs point at a stub on localhost, and neither real key reaches pyct, so no
 request leaves the machine; the worker and the adapter run for real.
 """
 
+import json
 from pathlib import Path
 
 from tests.acceptance.harness import input_lines, run_pyct
@@ -12,6 +14,42 @@ from tests.acceptance.llm_stub import SEEDS_F, Stub, heads, llm_run
 
 # `f(x: int)`: `if x == 1234:` guards `return 1`, and it calls `sign` in targets.llm.helpers
 F = SEEDS_F
+M = "targets.llm.shop.models"
+ANN = {"__class__": f"{M}::Customer", "name": "ann", "age": 30}
+BOB = {"__class__": f"{M}::Customer", "name": "bob", "age": 70}
+
+
+def request_sent(stub: Stub, tmp_path: Path, seed: object, target: str) -> str:
+    """The text of the one seeds request a run of ``target`` from ``seed`` sent the stub."""
+    result = llm_run(stub.port, tmp_path, json.dumps(seed), "--llm", "seeds", target=target)
+    assert result.returncode == 0, result.stderr
+    [received] = stub.received
+    [message] = received.body["input"]  # type: ignore[misc]
+    return message["content"]
+
+
+# llm-seeds-user-shape
+def test_the_request_shows_an_object_seed_by_shape_with_its_class(
+    stub: Stub, tmp_path: Path
+) -> None:
+    text = request_sent(stub, tmp_path, {"cs": [ANN, BOB]}, "targets.llm.shop.greet::seniors")
+
+    customer = f'{{"__class__": "{M}::Customer", "name": <str>, "age": <int>}}'
+    assert f'\n{{"cs": [{customer}]}}\n' in text
+    assert '"ann"' not in text
+    assert '"bob"' not in text
+
+
+# llm-seeds-user-shape
+def test_the_request_shows_a_method_s_self_by_its_constructor_parameters(
+    stub: Stub, tmp_path: Path
+) -> None:
+    seed = {"self": {"owner": "zed"}, "discount": 4}
+
+    text = request_sent(stub, tmp_path, seed, f"{M}::Till.total")
+
+    assert '\n{"self": {"owner": <str>}, "discount": <int>}\n' in text
+    assert '"zed"' not in text
 
 
 # llm-seeds-reply-literal

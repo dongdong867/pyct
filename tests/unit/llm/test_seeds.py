@@ -17,7 +17,7 @@ REQUEST = SeedRequest(
     code="# targets.llm.seeds.f\ndef f(x: int):\n    return sign(x)\n\n# targets.llm.helpers.sign\n"
     "def sign(x: int) -> int:\n    return 0",
     signature="(x: int)",
-    seeds=('{"x": 0}',),
+    seeds=('{"x": <int>}',),
 )
 COST = AskCost(1, 10, 2, 0.5)
 # the cost as the connection hands it on, with the tokens the run has left
@@ -39,7 +39,11 @@ def test_the_request_holds_the_code_the_signature_the_seeds_the_goal_and_the_for
 
     assert REQUEST.code in text
     assert "Signature: (x: int)" in text
-    assert '\n{"x": 0}' in text
+    assert (
+        "The shapes of the user's seeds, which already run, one per line. Each value is written"
+        " as its type, such as <int>, a plain dict as {<str>: V} and a list as [V | W], each"
+        ' kind of item once:\n{"x": <int>}\n\n'
+    ) in text
     assert "Goal: coverage." in text
     assert SEED_FORM in text
     assert "JSON array of at most 5 seed objects" in text
