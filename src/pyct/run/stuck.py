@@ -248,8 +248,7 @@ class Stuck:
             return False
         if not _live(run, self._clock()):
             return False
-        self._before_full = progress.full() and progress.missed_called()
-        return self._before_full
+        return progress.full() and progress.missed_called()
 
     def between(self, run: Running, progress: Progress) -> None:
         """Give the tool that asks between passes its turn, while it can still ask and the run
@@ -271,12 +270,14 @@ class Stuck:
         for tool in self._tools.values():
             tool.heard(record, number)
 
-    def hold(self, run: Running) -> None:
+    def hold(self, run: Running, *, before_full: bool = False) -> None:
         """Hold one moment: work out the causes, within ``CAUSE_SECONDS`` of now and the run's
         deadline, then hand each tool its entries in turn, until a tool meets the run's stop.
         The moment counts toward ``MOMENTS`` when a tool asked, and doubles a wait when none
-        did (``_double``)."""
+        did (``_double``). ``before_full`` marks it as the moment before the full-coverage stop,
+        which comes once in a run."""
         self._held += 1
+        self._before_full = self._before_full or before_full
         started = len(run.records)
         moment = Moment(self._held, run.causes(cause_stop(run.bounds.until)), run)
         outcomes: dict[_Key, Outcome] = {}

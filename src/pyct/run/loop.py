@@ -285,7 +285,7 @@ class Loop:
         """Hold a stuck moment, the one before the full-coverage stop when ``before_full``; the
         pass stops the run when an input the moment ran met a stop."""
         self._before_full = before_full
-        self._stuck.hold(self)
+        self._stuck.hold(self, before_full=before_full)
         self._before_full = False
         return Attempt(stop=self._stopped)
 
