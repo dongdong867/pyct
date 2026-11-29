@@ -212,18 +212,15 @@ class Guesses:
             if isinstance(ran, Stop):
                 break
             _known(inputs, ran.args, len(run.records))
-            covered = tuple(each for each in about if each[1] in self._ran_in(ran, each[0]))
+            covered = tuple(
+                (file, line)
+                for file, line in about
+                if line in ran.lines_in(file, in_callee=file != self.target.file)
+            )
             if covered:
                 self.told.note(GuessReached(number, covered))
                 reached.update(covered)
         return reached
-
-    def _ran_in(self, record: InputRecord, file: str) -> frozenset[int]:
-        """The lines the input ran in ``file``: its ``covered_lines`` in the target's file, and
-        what ``called`` keeps for another file of its package."""
-        if file == self.target.file:
-            return record.covered_lines
-        return record.called.get(file, frozenset())
 
     def _judged(self, number: int, text: str, inputs: dict[str, int]) -> Seed | None:
         """The input the guess at ``number`` gives, or None when it is dropped, said with why:

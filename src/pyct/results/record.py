@@ -116,6 +116,11 @@ class InputRecord:
     called: Mapping[str, frozenset[int]] = field(default_factory=dict)
     called_entered: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
+    def lines_in(self, file: str, *, in_callee: bool) -> frozenset[int]:
+        """The lines it ran in ``file``: its ``covered_lines`` in the target's file, and what
+        ``called`` keeps when ``in_callee`` says ``file`` is another file of its package."""
+        return self.called.get(file, frozenset()) if in_callee else self.covered_lines
+
 
 class StopKind(StrEnum):
     """Why a run ended. ``Stop.reason`` turns a kind into the words on the
@@ -356,14 +361,14 @@ def called_files(records: Sequence[InputRecord]) -> frozenset[str]:
 
 
 def walked_in(records: Sequence[InputRecord], file: str, in_callee: bool) -> list[Walked]:
-    """Each input as the causes read it in ``file``: its lines there are its ``covered_lines``
-    for the target's file, and what ``called`` keeps when ``in_callee`` says ``file`` is
-    another file of its package, one that holds a function the target calls."""
+    """Each input as the causes read it in ``file``, its lines there as ``lines_in`` reads
+    them when ``in_callee`` says ``file`` is another file of its package, one that holds a
+    function the target calls."""
     return [
         Walked(
             record.forks,
             record.failure is not None,
-            record.called.get(file, frozenset()) if in_callee else record.covered_lines,
+            record.lines_in(file, in_callee=in_callee),
             record.facts,
         )
         for record in records
