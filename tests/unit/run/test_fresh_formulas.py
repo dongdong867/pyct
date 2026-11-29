@@ -26,7 +26,7 @@ from pyct.run.formula_runner import (
     handed_formulas,
     install,
 )
-from pyct.run.fresh import _request
+from pyct.run.fresh import _request, fresh_for
 from pyct.run.isolation import Isolation
 from pyct.run.loops_in_use import LoopsInUse
 from pyct.run.run import run
@@ -71,7 +71,7 @@ def test_a_fresh_interpreter_s_request_carries_the_formulas_in_use() -> None:
     LoopsInUse().use(*formula_at(FEW_Z))
 
     with (
-        _request(target.spec, target.file, {"s": "ab"}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"s": "ab"}, None) as request,
         os.fdopen(os.dup(request), "rb") as handed,
     ):
         pickle.load(handed)
@@ -205,7 +205,7 @@ def test_a_loss_site_in_use_is_handed_as_text_with_its_name_and_positions(
 
     target = load_target("targets.summaries.loops::few_z")
     with (
-        _request(target.spec, target.file, {"s": "ab"}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"s": "ab"}, None) as request,
         os.fdopen(os.dup(request), "rb") as handed,
     ):
         pickle.load(handed)
