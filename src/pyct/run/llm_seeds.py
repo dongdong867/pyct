@@ -44,8 +44,8 @@ from pyct.run.tell import Told
 # the most seeds one reply may give; the request asks for at most this many
 MOST_SEEDS = 10
 # the shapes of the user's seeds a request shows at most, and the characters each may take
-QUOTED_SEEDS = 10
-QUOTED_SEED_SIZE = 2_000
+MOST_SHAPES = 10
+MOST_SHAPE_SIZE = 2_000
 # why an LLM seed's class is refused, in the lines that quote the name: a library's, one in a
 # module the request did not list and that was not imported, or a name with a module among its
 # steps after ::
@@ -151,18 +151,18 @@ def _none_left(own: Sequence[Mapping[str, object]], reason: str, waited: float) 
 def seed_request(
     target: Target, own: Sequence[Mapping[str, object]], goal: Goal, classes: str
 ) -> SeedRequest:
-    """The request for ``target``, showing at most ``QUOTED_SEEDS`` distinct shapes of the
-    user's seeds (``seed_shape``) and none longer than ``QUOTED_SEED_SIZE`` or of a seed JSON
+    """The request for ``target``, showing at most ``MOST_SHAPES`` distinct shapes of the
+    user's seeds (``seed_shape``) and none longer than ``MOST_SHAPE_SIZE`` or of a seed JSON
     cannot write, with the classes ``class_listing`` wrote."""
     shapes = (seed_shape(seed, target.self_name) for seed in own if seed_json(seed) is not None)
-    quoted = tuple(shape for shape in dict.fromkeys(shapes) if len(shape) <= QUOTED_SEED_SIZE)[
-        :QUOTED_SEEDS
+    shown = tuple(shape for shape in dict.fromkeys(shapes) if len(shape) <= MOST_SHAPE_SIZE)[
+        :MOST_SHAPES
     ]
     return SeedRequest(
         place=target.spec,
         code=code_context(target),
         signature=str(target.signature),
-        seeds=quoted,
+        seeds=shown,
         goal=goal,
         classes=classes,
     )
