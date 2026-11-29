@@ -79,11 +79,15 @@ def _folder_modules(module_name: str) -> list[tuple[str, Path]]:
     """Each module of the folder that holds ``module_name``'s file, with its file: that module
     first, then the others by file name. For a package's ``__init__.py``, the folder is the
     package's, so the modules are the package's own."""
-    file = getattr(sys.modules.get(module_name), "__file__", None)
+    module = sys.modules.get(module_name)
+    file = getattr(module, "__file__", None)
     if not isinstance(file, str):
         return []
     own = Path(file)
-    package = module_name if own.stem == "__init__" else module_name.rpartition(".")[0]
+    # An alias in sys.modules, such as os.path for posixpath, has its file's folder under the
+    # module's own name, so the folder's other files are named under that.
+    real = getattr(module, "__name__", module_name)
+    package = real if own.stem == "__init__" else real.rpartition(".")[0]
     others: list[tuple[str, Path]] = []
     for path in sorted(own.parent.glob("*.py")):
         name = _module_name(package, path.stem)
