@@ -162,6 +162,30 @@ def test_the_moment_before_the_stop_comes_once() -> None:
     assert ran.result.stopped.kind is StopKind.FULL
 
 
+# llm-guess-before-the-full-coverage-stop, after a waiting seed finds the file full
+def test_a_seed_that_finds_the_file_full_still_brings_the_moment_before_the_stop() -> None:
+    # Given three seeds, the first two of which cover every line and branch of the target's file
+    provider = FakeGuesses([[]])
+    said: list[str] = []
+
+    def noted(note: Note) -> None:
+        line = note_line(note)
+        if line is not None:
+            said.append(line)
+
+    setup = Setup(isolation=Isolation.IN_PROCESS, helpers=Helpers(guesses=provider))
+    seeds = [{"n": 12}, {"n": 5}, {"n": 3}]
+
+    # When the run reaches the third seed with the file already full
+    with interception(COVERED, pieces=False):
+        result = run(load_target(COVERED), seeds, setup=setup, tell=Tell(noted=noted))
+
+    # Then guesses ask about the wrapper's line once before the run stops on full coverage
+    assert ASKED in said
+    assert len(provider.requests) == 1
+    assert result.stopped.kind is StopKind.FULL
+
+
 # llm-guess-before-the-full-coverage-stop, a plain run holds no moment
 def test_a_plain_run_stops_at_full_coverage_with_no_moment() -> None:
     records: list[InputRecord] = []
