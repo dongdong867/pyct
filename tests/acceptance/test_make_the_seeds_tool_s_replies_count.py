@@ -52,6 +52,17 @@ def test_the_request_shows_a_method_s_self_by_its_constructor_parameters(
     assert '"zed"' not in text
 
 
+# llm-seeds-count
+def test_a_seeds_reply_may_spend_8000_output_tokens(stub: Stub, tmp_path: Path) -> None:
+    stub.reply = json.dumps([{"x": 7}])
+
+    result = llm_run(stub.port, tmp_path, '{"x": 0}', "--llm", "seeds")
+
+    assert result.returncode == 0, result.stderr
+    [received] = stub.received
+    assert received.body["max_output_tokens"] == 8000
+
+
 # llm-seeds-reply-literal
 def test_a_seeds_reply_in_python_literal_syntax_runs_its_seeds(stub: Stub, tmp_path: Path) -> None:
     stub.reply = "[{'x': 1234}, {'x': None}, {'x': 7,},]"

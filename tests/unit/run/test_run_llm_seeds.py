@@ -292,16 +292,16 @@ def test_a_class_named_through_a_module_a_listed_module_imports_is_refused() -> 
     assert heard.notes == [SeedDropped(1, said), SeedsKept((2,))]
 
 
-# llm-seed-dropped-past-the-fifth
-def test_the_seeds_past_the_fifth_are_dropped() -> None:
-    records, heard = run_f(replying(*({"x": n} for n in range(10, 17))))
+# llm-seed-dropped-past-the-fifth, llm-seeds-count
+def test_the_seeds_past_the_tenth_are_dropped() -> None:
+    records, heard = run_f(replying(*({"x": n} for n in range(10, 22))))
 
     assert heard.notes == [
-        SeedDropped(6, "more than 5 seeds"),
-        SeedDropped(7, "more than 5 seeds"),
-        SeedsKept((1, 2, 3, 4, 5)),
+        SeedDropped(11, "more than 10 seeds"),
+        SeedDropped(12, "more than 10 seeds"),
+        SeedsKept(tuple(range(1, 11))),
     ]
-    assert [record.args["x"] for record in records[1:6]] == [10, 11, 12, 13, 14]
+    assert [record.args["x"] for record in records[1:11]] == list(range(10, 20))
 
 
 def test_an_ask_with_no_reply_is_said_and_the_run_goes_on_from_the_user_s_seeds() -> None:

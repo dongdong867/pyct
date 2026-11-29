@@ -47,7 +47,7 @@ def test_the_request_holds_the_code_the_signature_the_seeds_the_goal_and_the_for
     ) in text
     assert "Goal: coverage." in text
     assert SEED_FORM in text
-    assert "JSON array of at most 5 seed objects" in text
+    assert "JSON array of at most 10 seed objects" in text
 
 
 def test_the_classes_section_says_a_class_is_written_as_its_heading_writes_it() -> None:
