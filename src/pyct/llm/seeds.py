@@ -25,8 +25,9 @@ SEED_FORM = (
     " parameter; such an object may sit inside a list or dict, or be a constructor argument of"
     " another such object or of a method's self. Any other JSON object stays a dict."
     ' A dict the code uses as a dict, at any depth, writes a key "__class__" it holds as'
-    ' "!__class__". pyct builds only the classes of the user\'s own code. An argument may take'
-    " a type its annotation does not name, when the code shows it uses one."
+    ' "!__class__". pyct builds only the classes of the user\'s own code and of the package'
+    " the target is in. An argument may take a type its annotation does not name, when the code"
+    " shows it uses one."
 )
 
 # the line above the shapes of the user's seeds, which ``seed_shape`` writes
