@@ -61,12 +61,12 @@ def _along(
     file: str,
     lines: Sequence[int],
     records: Sequence[InputRecord],
-    other: bool,
+    in_callee: bool,
     stop_at: float | None,
 ) -> tuple[Along, ...]:
     """How far the inputs got along the way to each of ``lines`` of ``file``, each input's lines
     read in that file as ``walked_in`` reads them."""
-    run = Run(walked_in(records, file, other), {}, stop_at=stop_at)
+    run = Run(walked_in(records, file, in_callee), {}, stop_at=stop_at)
     return along(file, lines, run)
 
 

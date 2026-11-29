@@ -355,15 +355,15 @@ def called_files(records: Sequence[InputRecord]) -> frozenset[str]:
     return frozenset(file for record in records for file in record.called_entered)
 
 
-def walked_in(records: Sequence[InputRecord], file: str, other: bool) -> list[Walked]:
+def walked_in(records: Sequence[InputRecord], file: str, in_callee: bool) -> list[Walked]:
     """Each input as the causes read it in ``file``: its lines there are its ``covered_lines``
-    for the target's file, and what ``called`` keeps for another file of its package, as
-    ``other`` says ``file`` is."""
+    for the target's file, and what ``called`` keeps when ``in_callee`` says ``file`` is
+    another file of its package, one that holds a function the target calls."""
     return [
         Walked(
             record.forks,
             record.failure is not None,
-            record.called.get(file, frozenset()) if other else record.covered_lines,
+            record.called.get(file, frozenset()) if in_callee else record.covered_lines,
             record.facts,
         )
         for record in records
