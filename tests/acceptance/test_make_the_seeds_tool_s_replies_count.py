@@ -9,6 +9,8 @@ request leaves the machine; the worker and the adapter run for real.
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.acceptance.harness import input_lines, run_pyct
 from tests.acceptance.llm_stub import SEEDS_F, Stub, heads, llm_run
 
@@ -17,6 +19,8 @@ F = SEEDS_F
 M = "targets.llm.shop.models"
 ANN = {"__class__": f"{M}::Customer", "name": "ann", "age": 30}
 BOB = {"__class__": f"{M}::Customer", "name": "bob", "age": 70}
+# the longest a run whose seeds reply comes after 35 s may take, its own short run included
+SLOW_RUN = 85
 
 
 def request_sent(stub: Stub, tmp_path: Path, seed: object, target: str) -> str:
@@ -82,4 +86,20 @@ def test_a_seeds_reply_in_python_literal_syntax_runs_its_seeds(stub: Stub, tmp_p
         ({"x": 0}, "seed"),
         ({"x": 1234}, "llm_seed"),
         ({"x": 7}, "llm_seed"),
+    ]
+
+
+# llm-seeds-wait
+@pytest.mark.timeout(120)
+def test_a_seeds_reply_after_35_s_is_still_used(stub: Stub, tmp_path: Path) -> None:
+    stub.reply = json.dumps([{"x": 1234}])
+    stub.delay = 35
+
+    result = llm_run(stub.port, tmp_path, '{"x": 0}', "--llm", "seeds", timeout=SLOW_RUN)
+
+    assert result.returncode == 0, result.stderr
+    lines = input_lines(result.stdout)
+    assert [(line["args"], line["source"]) for line in lines[:2]] == [
+        ({"x": 0}, "seed"),
+        ({"x": 1234}, "llm_seed"),
     ]

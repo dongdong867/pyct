@@ -26,8 +26,8 @@ from tests.acceptance.llm_stub import (
 
 # `f(x: int)`: `if x == 1234:` guards `return 1`, and it calls `sign` in targets.llm.helpers
 F = SEEDS_F
-# the longest a run waiting out the 30 s ask may take, its own short run included
-SLOW_RUN = 55
+# the longest a run waiting out the 60 s seeds ask may take, its own short run included
+SLOW_RUN = 85
 
 
 # llm-failure-never-stops-a-run-no-package
@@ -76,18 +76,19 @@ def test_a_provider_that_cannot_be_reached_is_skipped(tmp_path: Path) -> None:
     assert sources(result.stdout)[:2] == ["seed", "solver"]
 
 
-# llm-failure-never-stops-a-run-slow, llm-tokens-reported-skipped
-def test_an_ask_with_no_reply_in_30_s_is_skipped(stub: Stub, tmp_path: Path) -> None:
-    stub.delay = 40
+# llm-failure-never-stops-a-run-slow, llm-tokens-reported-skipped, llm-seeds-wait
+@pytest.mark.timeout(120)
+def test_an_ask_with_no_reply_in_60_s_is_skipped(stub: Stub, tmp_path: Path) -> None:
+    stub.delay = 70
     started = time.monotonic()
 
     result = llm_run(
         stub.port, tmp_path, '{"x": 0}', "--llm", "seeds", "--budget", "none", timeout=SLOW_RUN
     )
 
-    assert 30 <= time.monotonic() - started < SLOW_RUN
+    assert 60 <= time.monotonic() - started < SLOW_RUN
     assert result.returncode == 0
-    assert "llm: seeds ask skipped: no reply in 30 s" in result.stderr.splitlines()
+    assert "llm: seeds ask skipped: no reply in 60 s" in result.stderr.splitlines()
     assert sources(result.stdout)[:2] == ["seed", "solver"]
     llm = summary_line(result.stdout)["llm"]
     assert isinstance(llm, dict)
@@ -162,13 +163,14 @@ def test_a_run_with_no_seed_and_no_key_is_refused_without_an_ask(
     assert stub.received == []
 
 
-# llm-seeds-no-seed-refused-skipped
+# llm-seeds-no-seed-refused-skipped, llm-seeds-wait
+@pytest.mark.timeout(120)
 def test_a_run_with_no_seed_whose_ask_gets_no_reply_is_refused(stub: Stub, tmp_path: Path) -> None:
-    stub.delay = 40
+    stub.delay = 70
 
     result = llm_run(stub.port, tmp_path, "--llm", "seeds", "--budget", "none", timeout=SLOW_RUN)
 
-    assert result.stderr.splitlines()[-1] == "no seed: the LLM gave none (no reply in 30 s)"
+    assert result.stderr.splitlines()[-1] == "no seed: the LLM gave none (no reply in 60 s)"
     assert result.returncode == 1
     assert result.stdout == ""
 
