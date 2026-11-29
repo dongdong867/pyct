@@ -343,6 +343,8 @@ def ending(reading: Reading, waited: Waited) -> ExecutionResult:
         pieces=reading.pieces,
         drops=reading.drops,
         losses=reading.losses,
+        called=reading.called,
+        called_entered=reading.called_entered,
     )
 
 

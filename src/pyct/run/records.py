@@ -55,6 +55,8 @@ def record_of(
         pieces=executed.pieces,
         drops=executed.drops,
         losses=executed.losses,
+        called=executed.called,
+        called_entered=executed.called_entered,
     )
 
 

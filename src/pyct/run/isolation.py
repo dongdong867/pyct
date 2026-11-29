@@ -86,10 +86,13 @@ class Inputs:
     fresh interpreters is said once on stderr; so is the switch to pyct's
     own process, for a target pyct cannot tell its spec names, which a fresh
     interpreter might not load. With ``losses`` each input records the runs of its loss sites
-    (``ExecutionContext.losses``).
+    (``ExecutionContext.losses``), and with ``called`` the lines it runs in the other files of
+    the target's package (``ExecutionContext.called``).
     """
 
-    def __init__(self, target: Target, isolation: Isolation, *, losses: bool = False) -> None:
+    def __init__(
+        self, target: Target, isolation: Isolation, *, losses: bool = False, called: bool = False
+    ) -> None:
         if isolation is Isolation.FRESH and not _named(target):
             raise ValueError(
                 "a fresh interpreter loads the target by its name, and"
@@ -99,12 +102,13 @@ class Inputs:
         self.isolation = isolation
         self.ran: list[Isolation] = []
         self._switched: Isolation | None = None
-        alone = execution_context(target, alone=True, losses=losses)
+        alone = execution_context(target, alone=True, losses=losses, called=called)
         self._calls: dict[Isolation, Call] = {
             # random's state as the run finds it after the target's import, taken once
             Isolation.FORK: functools.partial(in_a_child, alone, random.getstate()),
             Isolation.FRESH: functools.partial(
-                in_a_fresh_interpreter, fresh_for(target.spec, target.file, losses=losses)
+                in_a_fresh_interpreter,
+                fresh_for(target.spec, target.file, losses=losses, called=called),
             ),
             Isolation.IN_PROCESS: functools.partial(
                 execute, dataclasses.replace(alone, alone=False)

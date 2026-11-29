@@ -26,6 +26,10 @@ kind) and its payload, padded to 8 bytes:
   ways lead to.
 - went: two i64, a branch's line and the line it led to, the first time the
   call goes that way.
+- called line: JSON ``[file, line]``, a line of another file of the target's
+  package, the first time the call reaches it.
+- called entered: JSON ``[file, lines]``, a function of such a file the call
+  entered, and its lines (see ``journal_called``).
 - part: one list of an expression, as JSON ``[n, head, ...]``: its number,
   then its items. A leaf is a JSON scalar and a list inside it is ``[n]``,
   the part numbered n. An expression is a graph in which one list can sit
@@ -145,7 +149,7 @@ WAY = struct.Struct("<qq")
 # a downgrade's count, then its site's line and column
 COUNTED = struct.Struct("=Qqq")
 LINE, PART, FORK, DOWNGRADE, END, START, CARRY_ON, FACT, ENTERED, WENT, PIECE, DROP = range(1, 13)
-LOSS = 13
+LOSS, CALLED_LINE, CALLED_ENTERED = 13, 14, 15
 # the kinds whose records take the room the recorded runs have of their own
 RUNS = (PIECE, LOSS)
 OPEN, FULL, UNENCODABLE, BOUNDED = 0, 1, 2, 3
@@ -230,6 +234,16 @@ class JournalWriter:
     def went(self, line: int, to: int) -> None:
         """Write a way a branch went, the first time the call goes it."""
         self._record(WENT, WAY.pack(line, to))
+
+    def called_line(self, file: str, number: int) -> None:
+        """Write a line of another file of the target's package, the first time the call
+        reaches it."""
+        self._json(CALLED_LINE, [file, number])
+
+    def called_entered(self, file: str, lines: frozenset[int]) -> None:
+        """Write a function of another file of the target's package the call entered, and its
+        lines."""
+        self._json(CALLED_ENTERED, [file, sorted(lines)])
 
     def downgrade(self, name: str, site: Site, count: int) -> None:
         """Grow the last entry in place when it counts ``name`` at ``site``, or write a new one."""

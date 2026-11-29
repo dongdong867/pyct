@@ -94,7 +94,7 @@ def run(
         raise ValueError("a run needs at least one seed")
     scope = Scope.of_module(target.file)
     walk_keys.forget()
-    inputs = Inputs(target, setup.isolation, losses=setup.helpers.summaries is not None)
+    inputs = _inputs(target, setup)
     # before the deadline starts: the probe is the run's setup, not its time
     cvc5 = version(locate())
     bounds = Bounds.of(limits, len(seeds))
@@ -119,6 +119,16 @@ def run(
         goal=limits.goal,
         summaries=() if tools.summaries is None else tools.summaries.states(),
     )
+
+
+def _inputs(target: Target, setup: Setup) -> Inputs:
+    """How the run calls its target: each input records the runs of its loss sites with
+    summaries on, and the lines it runs in the other files of the target's package with any
+    tool that takes missed lines on."""
+    helpers = setup.helpers
+    moments = (helpers.summaries, helpers.rewrites, helpers.guesses)
+    called = any(tool is not None for tool in moments)
+    return Inputs(target, setup.isolation, losses=helpers.summaries is not None, called=called)
 
 
 def _went(loop: Loop, starts: Sequence[Start], summaries: Summaries | None) -> Looped:

@@ -92,7 +92,10 @@ class InputRecord:
     pieces switch on (`pyct.core.entry.pieces`), which no line prints, and
     ``drops`` each loop's formula dropped in the input (`pyct.core.entry.in_use`),
     which no line prints either, and ``losses`` the recorded runs of its loss sites, with
-    summaries switched on (`pyct.core.entry.losses`), which no line prints.
+    summaries switched on (`pyct.core.entry.losses`), which no line prints. ``called`` is the
+    lines it ran in each other file of the target's package and ``called_entered`` the lines
+    of the functions it entered there, by file, kept only in a run with a tool that takes
+    missed lines; ``covered_lines`` stays the target's file alone.
     """
 
     args: Mapping[str, object]
@@ -110,6 +113,8 @@ class InputRecord:
     pieces: tuple[PieceRun, ...] = ()
     drops: tuple[FormulaDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
+    called: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    called_entered: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 class StopKind(StrEnum):

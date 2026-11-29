@@ -8,7 +8,7 @@ import inspect
 import os
 import sys
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from types import ModuleType
 
@@ -23,7 +23,7 @@ from pyct.execution.execute import ExecutionContext
 from pyct.intercept.cache import cache_folder
 from pyct.intercept.hook import Interception, intercepting
 from pyct.run.import_lines import import_lines
-from pyct.run.namespaces import file_of
+from pyct.run.namespaces import file_of, namespace
 from pyct.run.own_imports import keep_own_imports
 from pyct.run.watch_page import WatchPage
 
@@ -148,21 +148,35 @@ def load_target(
 
 
 def execution_context(
-    target: Target, *, alone: bool = False, losses: bool = False
+    target: Target, *, alone: bool = False, losses: bool = False, called: bool = False
 ) -> ExecutionContext:
     """What each input of ``target`` calls: its callable and file, the parameters passed by
-    position, what their annotations check, and how it builds the instance a method runs on.
-    ``alone`` and ``losses`` as ``ExecutionContext`` says."""
+    position, what their annotations check, how it builds the instance a method runs on, and
+    the folders of its package. ``alone``, ``losses`` and ``called`` as ``ExecutionContext``
+    says."""
     return ExecutionContext(
         target.fn,
         target.file,
         alone=alone,
         losses=losses,
+        called=called,
+        package=package_folders(target.spec),
         positional=positional_only(target.signature),
         checks=argument_checks(target),
         self_build=_self_build(target),
         home=target.home,
     )
+
+
+def package_folders(spec: str) -> tuple[str, ...]:
+    """The folders of the top-level package the spec's module is in, as that package's
+    ``__path__`` names them, read by its type as ``file_of`` reads a file; none for a module in
+    no package."""
+    top = spec.partition("::")[0].partition(".")[0]
+    path = namespace(sys.modules.get(top)).get("__path__")
+    if isinstance(path, str) or not isinstance(path, Iterable):
+        return ()
+    return tuple(folder for folder in path if isinstance(folder, str))
 
 
 def argument_checks(target: Target) -> dict[str, Check]:
