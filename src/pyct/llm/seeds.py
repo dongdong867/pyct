@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pyct.config.llm import SEEDS_TOOL
 from pyct.llm.connection import Connection
-from pyct.llm.replies import json_items
+from pyct.llm.replies import array_items
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import Unanswered
 from pyct.run.llm_seeds import MOST_SEEDS, SeedReply, SeedRequest
@@ -41,7 +41,7 @@ class LlmSeeds:
         answer = self.connection.ask(SEEDS, request.place, request_text(request))
         if isinstance(answer, Unanswered):
             return answer
-        items = json_items(answer.text)
+        items = array_items(answer.text)
         if items is None:
             return SeedReply((), answer.cost, ignored=NO_ARRAY)
         return SeedReply(items, answer.cost)
