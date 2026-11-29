@@ -301,6 +301,7 @@
     {"set": "v2", "module": "targets.guesses.both", "left_out": "its lines are meant for an LLM guess to reach, which a plain run of either side never makes"},
     {"set": "v2", "module": "targets.guesses.boxed", "left_out": "its lines are meant for an LLM guess to reach, which a plain run of either side never makes"},
     {"set": "v2", "module": "targets.guesses.counted", "left_out": "its lines are meant for an LLM guess to reach, which a plain run of either side never makes"},
+    {"set": "v2", "module": "targets.guesses.covered", "left_out": "its wrapper's line is meant for an LLM guess to reach, which a plain run of either side never makes"},
     {"set": "v2", "module": "targets.guesses.ended", "left_out": "its lines are meant for an LLM guess to reach, which a plain run of either side never makes"},
     {"set": "v2", "module": "targets.guesses.guard", "left_out": "a decorator targets.guesses.guarded imports, not a target"},
     {"set": "v2", "module": "targets.guesses.guarded", "left_out": "its lines are meant for an LLM guess to reach, which a plain run of either side never makes"},
