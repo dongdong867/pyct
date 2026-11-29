@@ -264,13 +264,16 @@ class Loop:
         flip`` comes before the pick spends a fork, so the next pass picks
         from what the moment's inputs added. The moment before the
         full-coverage stop comes before the pick too (``Stuck.before_full``),
-        so it spends no fork, and the next pass stops by the usual order.
+        so it spends no fork, and the next pass stops by the usual order. It
+        comes in place of a full-coverage stop an input between two passes met
+        too, a waiting seed's or a moment's (``_kept``).
         """
         if self._stopped is not None:
-            return Attempt(stop=self._stopped)
+            return self._kept(self._stopped)
         if waiting:
             start = waiting.popleft()
-            return _stopped_by(self.run_input(start.copy, start.source))
+            self.run_input(start.copy, start.source)
+            return Attempt()
         self._stuck.between(self, self.progress)
         if self._stuck.before_full(self, self.progress):
             return self._moment(before_full=True)
@@ -283,11 +286,24 @@ class Loop:
 
     def _moment(self, before_full: bool = False) -> Attempt:
         """Hold a stuck moment, the one before the full-coverage stop when ``before_full``; the
-        pass stops the run when an input the moment ran met a stop."""
+        next pass hands out a stop an input the moment ran met."""
         self._before_full = before_full
         self._stuck.hold(self, before_full=before_full)
         self._before_full = False
-        return Attempt(stop=self._stopped)
+        return Attempt()
+
+    def _kept(self, stop: Stop) -> Attempt:
+        """The pass for the stop an input between two passes met: the moment before the
+        full-coverage stop in its place, when the stop is full coverage and that moment comes
+        (``Stuck.before_full``), and the stop otherwise."""
+        if stop.kind is StopKind.FULL:
+            # the moment's tools and its inputs stop on a kept stop, so none is kept while it
+            # is held
+            self._stopped = None
+            if self._stuck.before_full(self, self.progress):
+                return self._moment(before_full=True)
+            self._stopped = stop
+        return Attempt(stop=stop)
 
     def _keep(self, record: InputRecord, seed: Seed, turn: bool = True) -> InputRecord:
         """Measure an input, hand it out, add its path, keep its copy under its number, and tell
@@ -307,11 +323,6 @@ class Loop:
         if attempt.unrun is not None:
             counts[attempt.unrun] = counts.get(attempt.unrun, 0) + 1
         return counts
-
-
-def _stopped_by(ran: InputRecord | Stop) -> Attempt:
-    """The pass of an input already kept: nothing more, or the stop it met."""
-    return Attempt(stop=ran) if isinstance(ran, Stop) else Attempt()
 
 
 def _from(start: Start, executed: ExecutionResult) -> InputRecord:
