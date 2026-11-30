@@ -55,9 +55,10 @@ enforces this. `cli/` sits above the stack, `config` and `utils` below it.
 │   │                 read and checked, the ask of the expression alone, the tries, the rewrites
 │   │                 kept. run passes in the run as the tries see it, through `Around`
 │   ├── intercept/    builtin interception, one import hook: the target's package loads with
-│   │                 a fixed set of operations, `is True`, `in`, conversions and literal
-│   │                 operands, substituted by calls into core, kept in `.pyct_cache/` or
-│   │                 `$PYCT_CACHE_DIR`, and runs with `len`, `ord` and `chr` bound to core's own.
+│   │                 a fixed set of operations, `is True`, `in`, index reads `x[k]`,
+│   │                 conversions and literal operands, substituted by calls into core, kept
+│   │                 in `.pyct_cache/` or `$PYCT_CACHE_DIR`, and runs with `len`, `ord` and
+│   │                 `chr` bound to core's own.
 │   │                 model_code.py compiles model-written code the same way, and runs none of it.
 │   ├── solver/       solve(prefix, leaves, timeout) -> Answer. The cvc5 subprocess.
 │   │                 The only place the word solve appears

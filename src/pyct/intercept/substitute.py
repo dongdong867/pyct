@@ -29,7 +29,8 @@ link there becomes an `in` on ``__pyct_identity__`` whatever its right,
 and a compare runs on the operand the call holds
 (interception-chain-links-searched-through-a-container).
 
-The module binds those names itself, in an import placed before its first
+The module binds those names itself, in an import of each module that
+defines some (`FROM`), placed before its first
 statement that runs code, after its docstring and its ``__future__``
 imports and at that statement's first instruction
 (`positions.statement_start`), so it adds no line and the code has them in
@@ -54,8 +55,9 @@ The operators a plain number on the left may hand to a tracked value are
 `operators`', a `%` or `%=` that formats is `percents`', the calls of a
 conversion or of a method str has are `calls`', the `return` of a
 `__bool__` method is `bool_returns`', which the walk hands each class it
-meets, and an unpack into a fixed count is `unpacks`', which the walk hands
-each assignment it meets before it goes inside. Each rule takes the node
+meets, an unpack into a fixed count is `unpacks`', which the walk hands
+each assignment it meets before it goes inside, and an index read
+``x[k]`` is `subscripts`'. Each rule takes the node
 the walk meets, and a node no rule takes stays as written. A call no rule
 takes is then `watch`'s, which watches it for an answer that lost a
 tracked value.
@@ -69,7 +71,15 @@ from __future__ import annotations
 import ast
 
 from pyct.core.entry.hashed import SEARCHED_MOST
-from pyct.intercept import bool_returns, calls, operators, percents, unpacks, watch
+from pyct.intercept import (
+    bool_returns,
+    calls,
+    operators,
+    percents,
+    subscripts,
+    unpacks,
+    watch,
+)
 from pyct.intercept.positions import Parts, constants, statement_start
 
 # the name each operator calls
@@ -82,7 +92,7 @@ _NAMES: dict[type[ast.cmpop], str] = {
 # the name a chain's `in` link searches through, and the one an `is` link's right side becomes
 _SEARCHED = "__pyct_searched__"
 _IDENTITY = "__pyct_identity__"
-# the function of pyct.core.entry.substitutes each name any rule calls is bound to
+# the function each name any rule calls is bound to, of the module `FROM` names
 BOUND: dict[str, str] = {
     "__pyct_is__": "is_",
     "__pyct_is_not__": "is_not",
@@ -96,6 +106,7 @@ BOUND: dict[str, str] = {
     **bool_returns.BOUND,
     **unpacks.BOUND,
     **watch.BOUND,
+    **subscripts.BOUND,
 }
 # every name pyct binds, which no rule takes a call of
 _RESERVED = frozenset(BOUND)
@@ -108,7 +119,11 @@ _NEGATED: dict[type[ast.cmpop], type[ast.cmpop]] = {
     ast.NotIn: ast.In,
 }
 
+# the module each bound name comes from: pyct.core.entry.substitutes, but for the index read
 _SUBSTITUTES = "pyct.core.entry.substitutes"
+FROM: dict[str, str] = {name: _SUBSTITUTES for name in BOUND} | dict.fromkeys(
+    subscripts.BOUND, subscripts.LOOKUPS
+)
 
 # the fields that hold an annotation, by the node that holds them
 _ANNOTATIONS: dict[type[ast.AST], str] = {
@@ -182,6 +197,7 @@ def _visited(node: object, pending: list[ast.AST], parts: Parts) -> object:
         or percents.replaced(node, parts)
         or operators.replaced(node, parts)
         or calls.replaced(node, parts)
+        or subscripts.replaced(node, parts)
     )
     if replacement is None and isinstance(node, ast.Call):
         watching = watch.watched(node, parts, _RESERVED)
@@ -363,7 +379,7 @@ def _bind(tree: ast.Module, classes: list[ast.ClassDef], names: list[str]) -> No
     for index in range(start, len(body)):
         found = statement_start(body[:start], body[index])
         if found is not None:
-            body.insert(index, _imported(names, *found))
+            body[index:index] = _imported(names, *found)
             break
     for owner in classes:
         place = _after_preamble(owner.body, module=False)
@@ -372,10 +388,17 @@ def _bind(tree: ast.Module, classes: list[ast.ClassDef], names: list[str]) -> No
         owner.body.insert(place, _at(declared, where.lineno, where.col_offset))
 
 
-def _imported(names: list[str], line: int, column: int) -> ast.ImportFrom:
-    """``from pyct.core.entry.substitutes import in_ as __pyct_in__, ...``, placed at one spot."""
-    aliases = [_at(ast.alias(name=BOUND[name], asname=name), line, column) for name in names]
-    return _at(ast.ImportFrom(module=_SUBSTITUTES, names=aliases, level=0), line, column)
+def _imported(names: list[str], line: int, column: int) -> list[ast.stmt]:
+    """``from pyct.core.entry.substitutes import in_ as __pyct_in__, ...``, one for each module
+    the names come from, in the order first named, each placed at one spot."""
+    aliases: dict[str, list[ast.alias]] = {}
+    for name in names:
+        alias = _at(ast.alias(name=BOUND[name], asname=name), line, column)
+        aliases.setdefault(FROM[name], []).append(alias)
+    return [
+        _at(ast.ImportFrom(module=module, names=held, level=0), line, column)
+        for module, held in aliases.items()
+    ]
 
 
 def _after_preamble(body: list[ast.stmt], *, module: bool) -> int:
