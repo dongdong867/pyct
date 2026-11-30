@@ -166,3 +166,24 @@ def test_a_no_fork_request_says_pyct_does_not_follow_the_value_and_asks_for_anot
     assert "An input that ran the condition, each value as JSON" in text
     assert OTHER_PATH in text
     assert NOT_FOLLOWED not in request_text(REQUEST)
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_an_unsat_request_opens_with_what_the_solver_found() -> None:
+    never = RewriteRequest(
+        place="targets.rewrites.never:3:11",
+        condition=Side("x > 0", True),
+        earlier=(Side("x < 0", True),),
+        code="def never(x):\n    if x < 0:\n        if x > 0:\n            return 1\n    return 0",
+        args=(("x", "-1"),),
+        answer="unsat",
+    )
+    could_not_answer = "The solver could not answer for the condition below."
+
+    opening = request_text(never).split("Write an expression", 1)[0]
+
+    assert "no input on the path to the condition below takes its wanted side" in opening
+    assert "could not answer" not in opening
+    for answer in ("timeout", "unknown"):
+        asked = request_text(dataclasses.replace(never, answer=answer))
+        assert could_not_answer in asked.split("Write an expression", 1)[0]
