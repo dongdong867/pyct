@@ -16,6 +16,7 @@ from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.config.solver_timeout import SolverTimeout
+from pyct.llm.rewrites import request_text
 from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
@@ -82,6 +83,7 @@ def test_a_condition_whose_flip_is_unsat_is_asked_about_and_each_failed_try_says
     ran = run_rewrites("targets.rewrites.never::never", {"x": 1}, provider)
 
     assert provider.requests[0].answer == "unsat"
+    assert "could not answer" not in request_text(provider.requests[0])
     at = f"llm: rewrite for {file_of('never')}:3:11"
     assert f"{at}, try 1: the solver answered unsat" in llm_said(ran.said)
     assert 4 in ran.result.coverage.uncovered[file_of("never")]
