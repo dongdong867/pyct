@@ -43,8 +43,6 @@ OTHER_PATH = (
     "The input's path cannot reach the wanted side as it stands. Write an expression whose"
     " inputs reach it along another path, one you read from the code."
 )
-# what a request asks for until the solver answered timeout or unknown on an earlier try's
-# expression at this moment
 WIDEST = (
     "Write an expression on the parameters that is equivalent to the condition or narrower, so"
     " that each input meeting it reaches the condition and takes the wanted side. Make it the"
@@ -52,8 +50,6 @@ WIDEST = (
     " condition allows more than one, such as `n > 10 and n % 2 == 0` over `n == 12`, so that"
     " later inputs can still flip the branches that read it."
 )
-# what a request asks for once the solver answered timeout or unknown on an earlier try's
-# expression at this moment
 CONCRETE = (
     "Write an expression on the parameters that is equivalent to the condition or narrower, so"
     " that each input meeting it reaches the condition and takes the wanted side. The solver"
@@ -116,8 +112,6 @@ def _opening(answer: str, no_fork: bool) -> str:
 
 
 def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
-    """The sentence that asks for the expression, by whether the solver gave up on an earlier
-    try's."""
     return CONCRETE if any(each.solver_gave_up for each in tries) else WIDEST
 
 
