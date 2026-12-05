@@ -23,10 +23,12 @@ class Side:
 @dataclass(frozen=True)
 class EarlierTry:
     """A try at this moment that failed: the rewrite it gave, or the reply's text when it held
-    none, and why it failed."""
+    none, why it failed, and whether the solver answered ``timeout`` or ``unknown`` on its
+    expression."""
 
     rewrite: str
     reason: str
+    solver_gave_up: bool = False
 
 
 @dataclass(frozen=True)

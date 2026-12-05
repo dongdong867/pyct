@@ -56,7 +56,7 @@ from pyct.rewrite.notes import (
 )
 from pyct.rewrite.provider import EarlierTry, RewriteProvider, RewriteReply
 from pyct.rewrite.request import About, args_text, request_for
-from pyct.solver.answer import Answer, Error, Sat
+from pyct.solver.answer import Answer, Error, Sat, Timeout, Unknown
 
 # the asks about one condition at one moment: the first and 3 more
 ASKS = 4
@@ -259,7 +259,9 @@ class Asking:
         if isinstance(answer, Error):
             return EarlierTry(expression, f"the solver failed: {answer.detail}")
         if not isinstance(answer, Sat):
-            return EarlierTry(expression, f"the solver answered {type(answer).__name__.lower()}")
+            said = f"the solver answered {type(answer).__name__.lower()}"
+            gave_up = isinstance(answer, Timeout | Unknown)
+            return EarlierTry(expression, said, solver_gave_up=gave_up)
         record = around.run_input(apply(given.origin, answer.model), given.plan)
         if isinstance(record, Stop):
             return _Ended(record.reason)
