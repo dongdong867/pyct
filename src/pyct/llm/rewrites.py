@@ -33,6 +33,10 @@ NOT_FOLLOWED = (
     "pyct does not follow the value the condition below reads, so it recorded no branch there"
     " for the solver to flip."
 )
+# what a request says of a condition the solver answered unsat for
+UNSAT_FOUND = (
+    "The solver found that no input on the path to the condition below takes its wanted side."
+)
 # what a request asks once the solver answered unsat for the condition on the input's path, or
 # the condition recorded no fork
 OTHER_PATH = (
@@ -57,7 +61,7 @@ class LlmRewrites:
 def request_text(request: RewriteRequest) -> str:
     """The exact text a rewrites ask sends."""
     no_fork = request.answer == Reason.NO_FORK
-    opening = NOT_FOLLOWED if no_fork else "The solver could not answer for the condition below."
+    opening = _opening(request.answer, no_fork)
     parts = [
         "pyct tests one Python function by running it on inputs a solver finds by flipping the"
         f" branches each input took. {opening}"
@@ -86,6 +90,15 @@ def request_text(request: RewriteRequest) -> str:
         parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
     parts.append(FORM)
     return "\n\n".join(parts)
+
+
+def _opening(answer: str, no_fork: bool) -> str:
+    """The sentence a request opens with, by what the solver answered."""
+    if no_fork:
+        return NOT_FOLLOWED
+    if answer == MissWhy.UNSAT:
+        return UNSAT_FOUND
+    return "The solver could not answer for the condition below."
 
 
 def _answer(answer: str, no_fork: bool) -> tuple[str, ...]:
