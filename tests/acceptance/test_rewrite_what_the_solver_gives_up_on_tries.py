@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from pyct.core.foundation.branch import Site
+from pyct.llm.rewrites import CONCRETE, WIDEST, request_text
 from pyct.results.causes import Condition
 from pyct.results.record import Source, StopKind
 from pyct.rewrite.condition import Rewrite, rewrite_code
@@ -64,6 +65,43 @@ def test_a_try_the_solver_cannot_answer_is_asked_again_with_its_answer() -> None
     [earlier] = provider.requests[1].tries
     assert earlier.rewrite == "float(s) == 1e-30"
     assert earlier.reason == line.partition("try 1: ")[2]
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_a_try_the_solver_cannot_answer_is_asked_again_for_concrete_values() -> None:
+    provider = FakeRewrites(["float(s) == 1e-30", 's == "1e-30"'])
+
+    run_rewrites(TEXT, {"s": "0"}, provider)
+
+    [earlier] = provider.requests[1].tries
+    assert earlier.solver_gave_up is True
+    text = request_text(provider.requests[1])
+    assert CONCRETE in text
+    assert WIDEST not in text
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_a_try_whose_input_took_the_other_side_is_asked_again_for_the_widest_expression() -> None:
+    provider = FakeRewrites(['s == "1e-29"', 's == "1e-30"'])
+
+    run_rewrites(TEXT, {"s": "0"}, provider)
+
+    [earlier] = provider.requests[1].tries
+    assert earlier.solver_gave_up is False
+    text = request_text(provider.requests[1])
+    assert WIDEST in text
+    assert "concrete" not in text
+
+
+def test_a_try_the_solver_answered_unsat_on_is_asked_again_for_the_widest_expression() -> None:
+    provider = FakeRewrites(["x < 0 and x > 0"])
+
+    run_rewrites("targets.rewrites.never::never", {"x": 1}, provider)
+
+    [earlier] = provider.requests[1].tries
+    assert earlier.reason == "the solver answered unsat"
+    assert earlier.solver_gave_up is False
+    assert WIDEST in request_text(provider.requests[1])
 
 
 # llm-rewrite-retried-stops-after-three
