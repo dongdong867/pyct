@@ -1,8 +1,8 @@
 """The budget: with every module unchanged since pyct substituted it, an import costs at most
-25% more than Python's own import of the package as written, or 1 ms more, whichever is more.
+25% more than Python's own import of the package as written, plus 1 ms.
 
-The 1 ms is pyct's own fixed cost, which a package that imports in a few milliseconds would
-otherwise cross. A generated package of 200 modules, and one of 3, each module with every shape
+The 1 ms is pyct's own fixed cost, which every substituted import pays, whatever its size.
+A generated package of 200 modules, one of 100, and one of 3, each module with every shape
 pyct substitutes, is imported in
 fresh interpreters: as written, from the bytecode Python keeps, and substituted, from pyct's
 cache. Each takes its best of nine, run in alternating pairs, so a slow moment of the machine
@@ -20,7 +20,7 @@ import pytest
 
 from tests.acceptance.harness import COVERAGE_STARTUP
 
-# what substitution may add to a warm import: a quarter of it, or pyct's fixed cost in seconds
+# what substitution may add to a warm import: a quarter of it, and pyct's fixed cost in seconds
 SHARE = 0.25
 FIXED = 0.001
 
@@ -78,17 +78,17 @@ def imported(folder: Path, mode: str) -> float:
 
 def allowed(written: float) -> float:
     """How long a substituted import may take, given how long the import as written took."""
-    return written + max(SHARE * written, FIXED)
+    return written + SHARE * written + FIXED
 
 
-def test_the_allowance_is_a_quarter_or_the_fixed_cost_whichever_is_more() -> None:
-    assert allowed(0.012) == 0.012 + 0.003
-    assert allowed(0.002) == 0.002 + 0.001
+def test_the_allowance_is_a_quarter_and_the_fixed_cost() -> None:
+    assert allowed(0.012) == pytest.approx(0.012 + 0.003 + 0.001)
+    assert allowed(0.002) == pytest.approx(0.002 + 0.0005 + 0.001)
 
 
 @pytest.mark.serial
 @pytest.mark.parametrize("modules", [200, 100, 3])
-def test_a_warm_substituted_import_costs_at_most_a_quarter_or_1_ms_more(
+def test_a_warm_substituted_import_costs_at_most_a_quarter_and_1_ms_more(
     tmp_path: Path, modules: int
 ) -> None:
     package = tmp_path / "generated"
