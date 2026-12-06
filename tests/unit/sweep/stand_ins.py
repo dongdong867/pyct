@@ -37,6 +37,10 @@ if name == "silent":
     sys.exit(0)
 if name == "crashes":
     print(json.dumps(summary)[:20], flush=True)
+    if sys.platform.startswith("linux"):
+        # 530Lab's crash reporter takes 1 s a crash, one at a time; a process not dumpable skips it
+        import ctypes
+        ctypes.CDLL(None).prctl(4, 0)
     os.kill(os.getpid(), 11)
 if name == "prints":
     # the line the test hands over, as the target's own or pyct run's
