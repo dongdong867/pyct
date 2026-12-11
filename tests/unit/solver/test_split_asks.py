@@ -298,7 +298,8 @@ def test_the_last_line_is_read_at_the_count_the_forks_allow_nearest_the_input_s(
     )
     seed = Seed.of({"s": "a\n" * 11 + "x"})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    # about 4 s on a quiet 530Lab, past 10 s at a third of a thread
+    answer = solve(path, seed.leaves, 30.0, seed.lists, seed.values)
 
     # twelve lines, moved to ten or kept, where a count walked beside the last line ran past
     # the limit
