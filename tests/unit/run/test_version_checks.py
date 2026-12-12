@@ -1,0 +1,89 @@
+"""A version's two checks in forked children: on the recorded calls in plain Python, by position
+and by the answer's JSON text, then on the latest call with its tracked values as leaves."""
+
+import json
+import time
+import types
+
+import pytest
+
+from pyct.core.foundation.branch import Changed, GoingIn
+from pyct.run import model_runs
+from pyct.run.summary_checks import AskedRun, CompleteRun, Ended
+from pyct.run.version_checks import check_version
+from pyct.run.version_form import compiled_version
+
+
+@pytest.fixture(autouse=True)
+def one_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+
+
+def call(number: int, answer: object, *going_in: tuple[object, bool]) -> CompleteRun:
+    values = tuple(
+        GoingIn(f"arg{at}", json.dumps(value), tracked)
+        for at, (value, tracked) in enumerate(going_in, 1)
+    )
+    return CompleteRun(number, AskedRun(values, (Changed("answer", json.dumps(answer)),)))
+
+
+def checked(
+    code: str, runs: tuple[CompleteRun, ...], name: str, until: float | None = None
+) -> str | Ended | None:
+    found = compiled_version(code, f"<version {name}>")
+    assert isinstance(found, types.CodeType), found
+    return check_version(found, runs, name, until)
+
+
+def test_a_version_is_called_by_position_with_the_receiver_first() -> None:
+    # Given calls of str.index, each recorded with its receiver first
+    runs = (call(1, 2, ("banana", True), ("n", False)), call(2, 0, ("abc", True), ("a", False)))
+
+    # When a version whose first parameter is the receiver is checked on them
+    reason = checked("def index(self, sub):\n    return self.find(sub)", runs, "index")
+
+    # Then each call reaches it in that order, and it passes
+    assert reason is None
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("return n", None),
+        ("return n == 1", "abs(1) was 1, the version gave True"),
+        ("return n * 1.0", "abs(1) was 1, the version gave 1.0"),
+    ],
+)
+def test_a_version_s_answer_is_compared_by_its_json_text(body: str, reason: str | None) -> None:
+    # Given a recorded call whose answer is the int 1
+    runs = (call(1, 1, (1, True)),)
+
+    # When a version answers with a value Python finds equal to it
+    found = checked(f"def abs(n):\n    {body}", runs, "abs")
+
+    # Then it passes only when its JSON text is the recorded one, and the refusal says the call
+    assert found == reason
+
+
+def test_a_version_whose_answer_on_the_latest_run_is_not_tracked_is_refused() -> None:
+    # Given a recorded call whose value going in was tracked
+    runs = (call(1, "0b101", (5, True)),)
+
+    # When a version gives the recorded answer as a constant
+    reason = checked("def bin(number):\n    return '0b101'", runs, "bin")
+
+    # Then it passes on the recorded call, and is refused since its answer is not tracked
+    assert reason == "its answer on bin(5) is not tracked"
+
+
+def test_a_check_the_run_s_deadline_ends_is_ended_and_not_refused() -> None:
+    # Given a run whose deadline comes before the check's own limit
+    until = time.monotonic() + 0.2
+
+    # When the version is still in one long call at that deadline
+    ended = checked(
+        "def f(n):\n    return math.factorial(10 ** 7)", (call(1, 1, (1, True)),), "f", until
+    )
+
+    # Then the check ended, and the version is not refused
+    assert ended == Ended("the run's budget ran out")
