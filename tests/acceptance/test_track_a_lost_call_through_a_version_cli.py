@@ -42,6 +42,7 @@ from tests.acceptance.lost_calls import (
     DEEP,
     POW,
     POW_CODE,
+    POW_WRONG,
     QUARTER,
     SHIFTED,
     at,
@@ -173,20 +174,27 @@ def test_the_summary_line_names_the_state_of_each_function(
 
 # llm-version-shown, the nulls
 def test_checked_on_and_version_are_null_when_no_version_passed(stub: Stub, tmp_path: Path) -> None:
-    # Given a run whose reply holds no code block, and one whose ask got no answer
+    # Given a run whose reply holds no code block, one whose ask got no answer, and one whose
+    # version a check refused
     stub.reply = "I cannot write one."
     no_code = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    stub.reply = POW_WRONG
+    refused = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
     stub.status = 400
     no_answer = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
 
     # When each summary line is read
     [empty] = entries(no_code.stdout)
-    [refused] = entries(no_answer.stdout)
+    [failed] = entries(refused.stdout)
+    [unanswered] = entries(no_answer.stdout)
 
     # Then each entry has neither the runs it was checked on nor a version
-    assert empty["state"] == "failed"
-    assert refused["state"] == "unanswered"
-    for entry in (empty, refused):
+    assert [empty["state"], failed["state"], unanswered["state"]] == [
+        "failed",
+        "failed",
+        "unanswered",
+    ]
+    for entry in (empty, failed, unanswered):
         assert (entry["checked_on"], entry["version"]) == (None, None)
 
 

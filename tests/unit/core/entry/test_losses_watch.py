@@ -2,7 +2,9 @@
 its run: each argument the watch was given, as it was given, the answer, and the callee's names."""
 
 import contextlib
+import re
 import sys
+import types
 from collections.abc import Iterator
 
 import pytest
@@ -163,3 +165,23 @@ def test_an_operation_and_a_function_are_each_named_once() -> None:
         ConcolicInt, "__pow__"
     )
     assert losses.callee_of(counted) is losses.callee_of(counted)
+
+
+def test_a_method_of_a_c_type_that_names_its_class_keeps_its_receiver() -> None:
+    pattern = re.compile(" ")
+
+    # Python's own type of the method is the one every such method has, or a subtype of it
+    assert isinstance(pattern.sub, types.BuiltinMethodType)
+    assert losses.receivers_of(pattern.sub) == [pattern]
+
+
+def test_a_regex_method_whose_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:
+    pattern = re.compile(" ")
+    with live() as sink:
+        s = ConcolicStr.made("a b", "s", sink)
+        written = answer(called(pattern.sub)(given("-"), given(s)), "sub")
+
+    assert written == "a-b"
+    [run] = runs(sink)
+    assert run.going_in == ()
+    assert run.callee == Callee("re", "Pattern.sub")
