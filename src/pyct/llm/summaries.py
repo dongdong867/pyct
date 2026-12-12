@@ -1,9 +1,9 @@
 """The summaries tool: the request text a summaries ask sends, and its reply's last code block.
 
 It implements ``pyct.run.summaries.SummaryProvider`` on top of ``Connection.ask``. The place is
-the first site that called the function, ``module:line:col``, so the connection numbers each
-place's tries across the run; the request text names the function by its module and qualified
-name, never by its file's path.
+the function's module and qualified name, such as ``builtins.bin``, so the connection numbers
+each function's tries across the run and a recording keys its reply by the name; the request text
+names the function the same way, never by its file's path.
 """
 
 from __future__ import annotations

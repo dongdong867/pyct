@@ -22,8 +22,8 @@ that recorded a call of its function runs again, labeled ``summary``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
 run's deadline ended, leaves the version unchecked, said.
 
-The summary line lists each function an ask was sent for, at its first site,
-with what came of its last ask sent (``SummaryState``): its version in use,
+The summary line lists each function an ask was sent for, once, with its sites
+and what came of its last ask sent (``SummaryState``): its version in use,
 checked, or dropped by an input; failed, by a check or a reply with no code
 block; unanswered; or unchecked, when the check could not run or the
 deadline ended it. An ask the token limit refused sent nothing and leaves
@@ -39,11 +39,10 @@ from collections.abc import Callable
 
 from pyct.binding.bind import Seed
 from pyct.config.llm import SUMMARIES_TOOL
-from pyct.core.entry.losses import ANSWER
 from pyct.core.foundation.branch import Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
-from pyct.results.llm_asks import AskCost, SiteSummary, SummaryState, Unanswered, Why
+from pyct.results.llm_asks import AskCost, SummaryState, Unanswered, VersionSummary, Why
 from pyct.results.record import InputRecord, Source, Stop
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import AskedFunction
@@ -200,9 +199,6 @@ class Summaries:
         state.last = SummaryState.FAILED
         self.told.note(VersionRefused(state.name, reason))
 
-    def place(self, site: Site) -> str:
-        return f"{self.target.module_of(site.file)}:{site.line}:{site.col}"
-
     def _unanswered(self, state: FunctionState, answer: Unanswered) -> None:
         """An ask that got no answer, said and kept for its function; one the token limit refused
         left no request, and once the limit is reached no tool asks again."""
@@ -214,34 +210,29 @@ class Summaries:
         self.told.note(AskSkipped(SUMMARIES_TOOL, answer.reason))
 
     def _sent(self, state: FunctionState, cost: AskCost) -> None:
-        """The function's state kept once an ask for it was sent, with the connection's try
-        number, and no version checked until its answer is; an answer that leaves no token under
-        the limit reaches the run's limit."""
+        """The function's state kept once an ask for it was sent, and no version checked until its
+        answer is; an answer that leaves no token under the limit reaches the run's limit."""
         self.functions[state.name] = state
-        state.attempts = cost.attempt
         state.checked_on = None
         self.limit.heard(cost)
 
-    def states(self) -> tuple[SiteSummary, ...]:
-        """Each function an ask was sent for, at its first site, in code order, as the summary
-        line lists it, with what came of its last ask sent."""
-        listed = []
-        for name, state in self.functions.items():
-            site = self.calls.functions.sites[name][0]
-            listed.append(
-                SiteSummary(
-                    name,
-                    site.file,
-                    site.line,
-                    site.col,
-                    (ANSWER,),
-                    state.version,
-                    state.last,
-                    state.attempts,
-                    state.checked_on,
-                )
+    def states(self) -> tuple[VersionSummary, ...]:
+        """Each function an ask was sent for, in the order recorded, as the summary line lists
+        it: with its sites in code order and what came of its last ask sent."""
+        return tuple(
+            VersionSummary(
+                name,
+                tuple(sorted(self.calls.functions.sites[name], key=_in_code_order)),
+                state.last,
+                state.checked_on,
+                state.version,
             )
-        return tuple(sorted(listed, key=lambda each: (each.file, each.line, each.col)))
+            for name, state in self.functions.items()
+        )
+
+
+def _in_code_order(site: Site) -> tuple[str, int, int]:
+    return (site.file, site.line, site.col)
 
 
 def _run_again(run: Running, numbers: list[int], target: Target) -> None:

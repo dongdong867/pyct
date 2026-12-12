@@ -312,7 +312,7 @@ def test_a_checked_version_takes_the_entry_and_comes_into_use_for_its_function()
     assert notes == [VersionRead(POW_NAME, POW), VersionChecked(POW_NAME, 2, 1)]
     in_use = SummaryState.IN_USE
     assert tool.functions[POW_NAME] == FunctionState(
-        POW_NAME, attempts=1, version=POW, checked_on=2, last=in_use
+        POW_NAME, version=POW, checked_on=2, last=in_use
     )
     assert tool.states() == listed(POW, in_use, 2)
     assert set(VERSIONS_IN_USE) == {POW_NAME}

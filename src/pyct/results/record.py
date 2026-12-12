@@ -20,7 +20,7 @@ from pyct.core.foundation.branch import (
 from pyct.results.coverage import Coverage, Reach
 from pyct.results.failure import Failure
 from pyct.results.graphs import LONGEST_STRETCH, OutOfTimeError, Pace
-from pyct.results.llm_asks import SiteSummary
+from pyct.results.llm_asks import VersionSummary
 from pyct.results.why import Run, Tries, Walked, WhyEntry, explain
 
 # how long past a run's deadline pyct goes on working out why lines were missed
@@ -240,7 +240,7 @@ class RunResult:
     untried: Mapping[ForkSite, int] = field(default_factory=dict)
     deadline: float | None = None
     goal: Goal = Goal.COVERAGE
-    summaries: tuple[SiteSummary, ...] = ()
+    summaries: tuple[VersionSummary, ...] = ()
 
     @property
     def inputs(self) -> int:

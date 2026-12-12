@@ -15,12 +15,11 @@ from pyct.run.stuck import Outcome
 @dataclass
 class FunctionState:
     """One called function an ask was sent for, across the run: its module and qualified name,
-    the connection's last try number, the version the last reply held, the runs the version was
-    checked on once it is, and what came of the last ask sent for it, unanswered until its answer
-    is read. An ask the token limit refused sent nothing and changes none of these."""
+    the version the last reply held, the runs the version was checked on once it is, and what
+    came of the last ask sent for it, unanswered until its answer is read. An ask the token limit
+    refused sent nothing and changes none of these."""
 
     name: str
-    attempts: int = 0
     version: str | None = None
     checked_on: int | None = None
     last: SummaryState = SummaryState.UNANSWERED

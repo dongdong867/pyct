@@ -17,9 +17,8 @@ from pyct.results.llm_asks import AskCost, Unanswered
 class SummaryRequest:
     """What a summaries ask is about.
 
-    ``place`` is the first site that called the function, as the request and the recording name
-    it, ``module:line:col`` with the module's dotted name. ``function`` is the function's module
-    and qualified name. ``source`` is its source, None when it has no file that reads. ``calls``
+    ``place`` is where the ask is recorded, the function's module and qualified name, which
+    ``function`` holds too. ``source`` is its source, None when it has no file that reads. ``calls``
     are the recorded calls shown, each written ``bin(5) -> '0b101'``, and ``not_shown`` counts
     the recorded runs whose values going in no call shown has.
     """

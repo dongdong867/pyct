@@ -68,7 +68,7 @@ class Asking(Protocol):
     """What a function's turn uses of the summaries tool: each state an ask was sent for, where
     its notes are said, the run's token limit, the files the asks read code from, whether the
     run's inputs run in a process of their own, the inputs to run again after the turn, a note
-    said once, the ask itself, and a site's place as an ask names it."""
+    said once, and the ask itself."""
 
     functions: dict[str, FunctionState]
     told: Told
@@ -82,8 +82,6 @@ class Asking(Protocol):
     def asked(
         self, function: AskedFunction, state: FunctionState, request: SummaryRequest, run: Running
     ) -> None: ...
-
-    def place(self, site: Site) -> str: ...
 
 
 class VersionsInUse:
@@ -143,7 +141,7 @@ class CallTurns:
         if function is None or reason is not None or not can_fork():
             tool.say_once(VersionSkipped(name, reason or CANNOT_FORK))
             return
-        request = call_request(function, tool.place(function.sites[0]), tool.files)
+        request = call_request(function, function.name, tool.files)
         tool.asked(function, FunctionState(name), request, run)
 
     def kept(
