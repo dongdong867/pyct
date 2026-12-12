@@ -240,7 +240,10 @@ def test_keeps_a_non_ascii_digit_honest() -> None:
 
 # intercept-builtin-functions-reads-float-text-as-python-does
 def test_reads_float_text_as_python_does() -> None:
-    result = run_pyct(f"{TEXT_NUMBERS}::read_as_float", '{"s": "1"}')
+    # The ask for `float(s) == 100000.0` takes about 4.5 s of the run's 5 s on a quiet 530Lab.
+    result = run_pyct(
+        f"{TEXT_NUMBERS}::read_as_float", "--solver-timeout", "30", '{"s": "1"}', timeout=40
+    )
 
     assert result.returncode == 0, result.stderr
     solved = [line for line in input_lines(result.stdout)[1:] if line["mismatch_at"] is None]
