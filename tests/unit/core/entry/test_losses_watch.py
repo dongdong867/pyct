@@ -110,6 +110,17 @@ def test_a_bound_method_s_run_records_its_receiver_first() -> None:
     assert run.callee == Callee("builtins", "str.index")
 
 
+def test_a_class_receiver_s_run_leaves_the_class_out() -> None:
+    with live() as sink:
+        text = ConcolicStr.made("0x1p3", expression="text", sink=sink)
+        number = answer(called(float.fromhex)(given(text)), "fromhex")
+
+    assert number == 8.0
+    [run] = runs(sink)
+    assert run.going_in == (GoingIn("arg1", '"0x1p3"', tracked=True),)
+    assert run.callee == Callee("builtins", "float.fromhex")
+
+
 def test_a_call_site_writes_its_arguments_for_its_first_calls_alone() -> None:
     with live() as sink:
         for each in range(MOST_RUNS + 2):
