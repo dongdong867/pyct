@@ -7,7 +7,7 @@ first and constants included: its answer's JSON text must be the one
 recorded, which the child compares, so that its answer stays small. Then, in
 a second child, on the latest recorded call with the values that were
 tracked bound as leaves and the others plain: its answer must come back
-tracked. Each call of the version is held to ``VERSION_SECONDS`` by the time
+tracked, or it must have forked on a tracked value. Each call of the version is held to ``VERSION_SECONDS`` by the time
 check pyct writes into it (`pyct.run.version_form`), and each child ends
 within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
 """
@@ -135,7 +135,9 @@ def _followed(
     answer = _answer(ran, f"on {call}")
     if isinstance(answer, str):
         return answer
-    if answer["tracked"]:
+    # a fork on a tracked value means the version read it, though its answer on this path is a
+    # constant, as bin's on 0
+    if answer["tracked"] or ran.result.branches:
         return None
     # pyct's own driver hands the version's plain answer back, which the watch records too
     downgrades = list(
