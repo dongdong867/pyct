@@ -145,3 +145,21 @@ def test_with_the_recording_off_a_watched_loss_records_no_run() -> None:
 
     assert runs(sink) == []
     assert len(sink) == 1
+
+
+def test_a_bound_method_of_a_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:
+    with live() as sink:
+        x = ConcolicInt.made(3, expression="x", sink=sink)
+        held = answer(called({1, 2}.__contains__)(given(x)), "__contains__")
+
+    assert held is False
+    [run] = runs(sink)
+    assert run.going_in == ()
+    assert run.callee == Callee("builtins", "set.__contains__")
+
+
+def test_an_operation_and_a_function_are_each_named_once() -> None:
+    assert losses.operation_callee(ConcolicInt, "__pow__") is losses.operation_callee(
+        ConcolicInt, "__pow__"
+    )
+    assert losses.callee_of(counted) is losses.callee_of(counted)

@@ -169,3 +169,45 @@ def test_a_watched_call_of_a_function_in_use_runs_no_import_once_it_recorded_its
 
     assert type(t) is ConcolicStr
     assert imported == []
+
+
+class Ended(BaseException):
+    """What the input's deadline raises, which no handler of a version's own stops."""
+
+
+def ended(s: str) -> object:
+    raise Ended
+
+
+def test_a_deadline_inside_a_version_far_short_of_its_time_limit_is_no_drop() -> None:
+    with using(DEDENT, ended) as sink:
+        s = ConcolicStr.made("  ab", "s", sink)
+        with pytest.raises(Ended):
+            answer(called(textwrap.dedent)(given(s)), "textwrap.dedent")
+
+        assert [item for item in sink if type(item) is VersionDrop] == []
+
+
+def test_an_operation_with_no_method_on_its_base_type_still_reaches_the_target_s_result() -> None:
+    with using(DEDENT, stripped) as sink:
+        s = ConcolicStr.made("ab", "s", sink)
+        joined = "\U00030000" + s
+
+    assert joined == "\U00030000ab"
+    [run] = [item for item in sink if type(item) is LossRun]
+    assert (run.name, run.callee) == ("__radd__", None)
+
+
+def test_a_bound_method_s_version_is_called_with_its_receiver_first() -> None:
+    seen: list[tuple[object, str]] = []
+
+    def found(receiver: str, sub: str) -> object:
+        seen.append((receiver, str(sub)))
+        return receiver.find(sub)
+
+    with using("builtins.str.find", found) as sink:
+        c = ConcolicStr.made("b", "c", sink)
+        at = answer(called("abc".find)(given(c)), "find")
+
+    assert (at, seen) == (1, [("abc", "b")])
+    assert [item for item in sink if type(item) is VersionDrop] == []

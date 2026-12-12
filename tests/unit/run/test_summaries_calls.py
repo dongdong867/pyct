@@ -155,6 +155,19 @@ def test_a_version_in_use_is_listed_with_its_function_and_every_site_in_code_ord
             "the answer is a list",
             id="a list",
         ),
+        pytest.param(
+            LossRun(
+                Site(FILE, 37, 8),
+                "__contains__",
+                LossKind.CALL,
+                (),
+                (Changed("answer", "false"),),
+                Callee("builtins", "set.__contains__"),
+            ),
+            "builtins.set.__contains__",
+            "no recorded run",
+            id="no values kept",
+        ),
     ],
 )
 def test_a_function_a_version_cannot_stand_for_is_skipped_and_said_once(
