@@ -15,7 +15,7 @@ from pyct.core.entry.in_use import VERSIONS_IN_USE
 from pyct.core.foundation.branch import Callee, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.results.causes import Condition, Reason, Source, SourceKind, WhyEntry
 from pyct.results.coverage import Scope
-from pyct.results.llm_asks import AskCost, SiteSummary, SummaryState, Unanswered, Why
+from pyct.results.llm_asks import AskCost, SummaryState, Unanswered, VersionSummary, Why
 from pyct.results.record import InputRecord, Stop
 from pyct.results.record import Source as RecordSource
 from pyct.run import call_summaries, model_runs, summaries
@@ -179,10 +179,10 @@ def taken(tool: Summaries, run: Run, *entries: WhyEntry) -> Handled:
 
 
 def listed(
-    version: str | None, state: SummaryState, tries: int, checked_on: int | None = None
-) -> tuple[SiteSummary, ...]:
+    version: str | None, state: SummaryState, checked_on: int | None = None
+) -> tuple[VersionSummary, ...]:
     """Int's `__pow__`, at the site `SITE`, as the summary line lists it."""
-    return (SiteSummary(POW_NAME, FILE, 11, 11, ("answer",), version, state, tries, checked_on),)
+    return (VersionSummary(POW_NAME, (SITE,), state, checked_on, version),)
 
 
 def test_the_clock_pauses_for_the_model_s_wait_alone(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,13 +253,13 @@ def test_a_function_whose_ask_got_no_answer_is_listed_with_no_version() -> None:
 
     tool, _ = turned(Fake(failed), Run([record(quartered(3))]))
 
-    assert tool.states() == listed(None, SummaryState.UNANSWERED, 2)
+    assert tool.states() == listed(None, SummaryState.UNANSWERED)
 
 
 def test_a_function_whose_reply_held_no_code_block_is_listed_as_failed() -> None:
     tool, _ = turned(Fake(), Run([record(quartered(3))]))
 
-    assert tool.states() == listed(None, SummaryState.FAILED, 1)
+    assert tool.states() == listed(None, SummaryState.FAILED)
 
 
 def test_the_token_limit_ends_the_asks_unsaid() -> None:
@@ -314,7 +314,7 @@ def test_a_checked_version_takes_the_entry_and_comes_into_use_for_its_function()
     assert tool.functions[POW_NAME] == FunctionState(
         POW_NAME, attempts=1, version=POW, checked_on=2, last=in_use
     )
-    assert tool.states() == listed(POW, in_use, 1, 2)
+    assert tool.states() == listed(POW, in_use, 2)
     assert set(VERSIONS_IN_USE) == {POW_NAME}
     assert taken(tool, run, LOST) == Handled((Outcome.TOOK,), asked=False)
 
@@ -327,7 +327,7 @@ def test_a_refused_version_gives_the_entry_up_and_is_said_with_its_reason() -> N
     reason = "int.__pow__(3, 1, 4) was 3, the version gave 9"
     assert notes[-1] == VersionRefused(POW_NAME, reason)
     assert tool.functions[POW_NAME].checked_on is None
-    assert tool.states() == listed(WRONG, SummaryState.FAILED, 3)
+    assert tool.states() == listed(WRONG, SummaryState.FAILED)
     assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)
 
 
@@ -342,7 +342,7 @@ def test_a_check_that_cannot_run_skips_the_function_at_its_turn(
     tool, notes = turned(Thread(SummaryReply(POW, AskCost(1))), Run([record(quartered(3))]))
 
     assert notes[-1] == VersionSkipped(POW_NAME, "cannot fork")
-    assert tool.states() == listed(POW, SummaryState.UNCHECKED, 1)
+    assert tool.states() == listed(POW, SummaryState.UNCHECKED)
 
 
 def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
@@ -352,7 +352,7 @@ def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
     tool, notes = turned(Fake(SummaryReply(slow, AskCost(1))), run)
 
     assert notes[-1] == VersionSkipped(POW_NAME, "the run's budget ran out")
-    assert tool.states() == listed(slow, SummaryState.UNCHECKED, 1)
+    assert tool.states() == listed(slow, SummaryState.UNCHECKED)
 
 
 # llm-stuck-moment-needs-a-tool-that-can-ask-token-limit

@@ -17,7 +17,7 @@ from tests.acceptance.llm_stub import (
     read_recording,
     recordings,
 )
-from tests.acceptance.lost_calls import BOTH, POW, SHIFTED, place
+from tests.acceptance.lost_calls import BOTH, POW, SHIFTED
 
 SEED = '{"n": 3}'
 
@@ -92,7 +92,7 @@ def test_a_recorded_ask_about_a_loss_site_is_answered_from_the_file(
     assert recorded.returncode == 0, recorded.stderr
     [recording] = recordings(tmp_path)
     [_, reply] = read_recording(recording)
-    assert (reply["tool"], reply["place"], reply["try"]) == ("summaries", place(11, 11), 1)
+    assert (reply["tool"], reply["place"], reply["try"]) == ("summaries", "builtins.int.__pow__", 1)
     replay = ("--llm", "summaries", "--llm-replay", str(recording))
 
     replayed = llm_run(closed_port(), tmp_path, SEED, *replay, target=SHIFTED)

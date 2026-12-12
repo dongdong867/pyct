@@ -1,12 +1,13 @@
 """The summary line's ``llm`` entry: what the run's LLM tools asked, replayed, skipped, spent and
-waited, and each loss site summaries asked about, or null for a run with no ``--llm``."""
+waited, and each called function summaries asked about, or null for a run with no ``--llm``."""
 
 import dataclasses
 import json
 
+from pyct.core.foundation.branch import Site
 from pyct.results.coverage import Coverage
 from pyct.results.jsonl import render_summary
-from pyct.results.llm_asks import LlmUse, SiteSummary, SummaryState
+from pyct.results.llm_asks import LlmUse, SummaryState, VersionSummary
 from pyct.results.record import InputRecord, RunResult, Stop, StopKind
 from tests.unit.environment import ENVIRONMENT
 
@@ -49,33 +50,36 @@ def test_the_entry_writes_its_seconds_to_the_millisecond() -> None:
     assert json.loads(render_summary(RESULT, use))["llm"]["seconds"] == 0.123
 
 
-# llm-summary-for-a-call-pyct-cannot-follow-checked-state
-def test_the_entry_lists_each_loss_site_summaries_asked_about_with_its_state() -> None:
-    formula = 'def summary(n):\n    return {"answer": n}\n'
-    answer = ("answer",)
-    checked = SiteSummary("__pow__", "m.py", 3, 4, answer, formula, SummaryState.CHECKED, 1, 5)
-    failed = SiteSummary("bin", "m.py", 9, 8, answer, None, SummaryState.FAILED, 2)
-    unanswered = SiteSummary("f", "m.py", 20, 4, answer, formula, SummaryState.UNANSWERED, 3)
-    unchecked = SiteSummary("g", "m.py", 30, 4, answer, formula, SummaryState.UNCHECKED, 1)
-    sites = (checked, failed, unanswered, unchecked)
-    result = dataclasses.replace(RESULT, summaries=sites)
+def written(
+    function: str, sites: list[str], state: str, checked_on: int | None, version: str | None
+) -> dict[str, object]:
+    """One function's entry as the summary line writes it."""
+    return {
+        "function": function,
+        "sites": sites,
+        "state": state,
+        "checked_on": checked_on,
+        "version": version,
+    }
+
+
+# llm-version-shown
+def test_the_entry_lists_each_function_summaries_asked_about_once_with_its_sites_and_state() -> (
+    None
+):
+    version = "def bin(x):\n    return str(x)\n"
+    pow_sites = (Site("m.py", 3, 4), Site("m.py", 8, 4))
+    pow_ = VersionSummary("builtins.int.__pow__", pow_sites, SummaryState.CHECKED, 5, version)
+    failed = VersionSummary("builtins.bin", (Site("m.py", 9, 8),), SummaryState.FAILED, None, None)
+    unanswered = VersionSummary("m.f", (Site("n.py", 20, 4),), SummaryState.UNANSWERED, None, None)
+    unchecked = VersionSummary("m.g", (Site("n.py", 30, 4),), SummaryState.UNCHECKED, None, version)
+    result = dataclasses.replace(RESULT, summaries=(pow_, failed, unanswered, unchecked))
 
     payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("summaries",))))
 
-    def where(name: str) -> dict[str, object]:
-        return {"kind": "call", "name": name, "file": "m.py"}
-
     assert payload["llm"]["summaries"] == [
-        where("__pow__")
-        | {"line": 3, "col": 4, "changes": ["answer"], "formula": formula}
-        | {"condition": None, "state": "checked", "tries": 1, "checked_on": 5},
-        where("bin")
-        | {"line": 9, "col": 8, "changes": ["answer"], "formula": None}
-        | {"condition": None, "state": "failed", "tries": 2, "checked_on": None},
-        where("f")
-        | {"line": 20, "col": 4, "changes": ["answer"], "formula": formula}
-        | {"condition": None, "state": "unanswered", "tries": 3, "checked_on": None},
-        where("g")
-        | {"line": 30, "col": 4, "changes": ["answer"], "formula": formula}
-        | {"condition": None, "state": "unchecked", "tries": 1, "checked_on": None},
+        written("builtins.int.__pow__", ["m.py:3:4", "m.py:8:4"], "checked", 5, version),
+        written("builtins.bin", ["m.py:9:8"], "failed", None, None),
+        written("m.f", ["n.py:20:4"], "unanswered", None, None),
+        written("m.g", ["n.py:30:4"], "unchecked", None, version),
     ]
