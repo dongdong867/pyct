@@ -86,8 +86,7 @@ class InputRecord:
     ``first_covered`` is the lines this input covered that no earlier input
     and not the import did, keyed by file as coverage is. ``drops`` are each called
     function's version dropped in the input (`pyct.core.entry.calls_in_use`), which no line
-    prints, and
-    ``losses`` the recorded runs of its loss sites, with summaries switched on
+    prints, and ``losses`` the recorded runs of its loss sites, with summaries switched on
     (`pyct.core.entry.losses`), which no line prints either.
     """
 
