@@ -30,10 +30,8 @@ from pyct.core.foundation.branch import Changed, GoingIn
 from pyct.results.failure import FailureKind
 from pyct.run.model_runs import CANNOT_FORK, CannotFork, ModelCall, ModelRun, run_model
 from pyct.run.process import InputStartError
-from pyct.run.version_form import FOLLOW, PAST, RUNS, TICK, TRACKED
+from pyct.run.version_form import FOLLOW, PAST, RUNS, TICK, TRACKED, VersionClock
 
-# the seconds each call of a version in a child may take
-VERSION_SECONDS = 0.5
 # the seconds each check's child may take at most
 CHECK_SECONDS = 2.0
 # why a check did not finish: the run's deadline ended its child before the check's limit did
@@ -98,7 +96,7 @@ def _past(
 ) -> str | Ended | None:
     """The version on every run in one child, in plain Python, which compares each answer it
     gives to the one recorded: the first call it got wrong, or how the child failed."""
-    clock = _Clock()
+    clock = VersionClock()
     cases = [(_values(each.run), each.run.answer) for each in runs]
     names = {"math": math, TICK: clock, RUNS: _runner(cases, clock)}
     ran = _child(ModelCall(code, PAST, {}, names), until)
@@ -124,7 +122,7 @@ def _followed(
 ) -> str | Ended | None:
     """The version on the latest run in a second child, its tracked values bound as leaves: why
     its answer is not tracked, or how it failed."""
-    clock = _Clock()
+    clock = VersionClock()
     leaves = {each.name: json.loads(each.value) for each in latest.going_in if each.tracked}
     names = {"math": math, TICK: clock, TRACKED: _tracker(latest.going_in, clock)}
     call = written_call(name, latest.going_in)
@@ -184,23 +182,8 @@ def _answer(ran: ModelRun, where: str) -> dict[str, Any] | str:
     return answer
 
 
-class _Clock:
-    """The time check a child binds to ``TICK``: it raises `VersionTimeLimitError` once the
-    call of the version it last started has run ``VERSION_SECONDS``."""
-
-    def __init__(self) -> None:
-        self.until = math.inf
-
-    def start(self) -> None:
-        self.until = time.monotonic() + VERSION_SECONDS
-
-    def __call__(self) -> None:
-        if time.monotonic() > self.until:
-            raise VersionTimeLimitError(f"a call ran past {VERSION_SECONDS} s")
-
-
 def _runner(
-    cases: list[tuple[list[object], str]], clock: _Clock
+    cases: list[tuple[list[object], str]], clock: VersionClock
 ) -> Callable[[Callable[..., Any]], object]:
     """What the past-run check's child calls with the version: on each run's values in turn, its
     answer's JSON text compared to the recorded one. Its answer stays small: the count of runs
@@ -224,7 +207,7 @@ def _runner(
 
 
 def _tracker(
-    going_in: Sequence[GoingIn], clock: _Clock
+    going_in: Sequence[GoingIn], clock: VersionClock
 ) -> Callable[[Callable[..., Any], Mapping[str, object]], object]:
     """What the tracked check's child calls with the version and its leaves: whether the answer
     it gives on the values going in, the leaves in place of the tracked ones, is tracked."""

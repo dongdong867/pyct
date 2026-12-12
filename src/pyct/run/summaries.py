@@ -1,10 +1,8 @@
 """The summaries tool in a run: the stuck moment's summaries slot, what a summaries ask is about
 and gives back, and the provider that answers it.
 
-Before each pass picks a fork, the tool asks for a version of each called
-function an input recorded a run of, once per run, in the order recorded,
-with no stuck moment (``pyct.run.call_turns``). Decision
-llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it.
+The tool asks for a version of each called function an input recorded a run
+of, between passes and with no stuck moment (``pyct.run.call_turns``).
 At a stuck moment it asks nothing: it takes each ``no fork`` entry and hands
 back what came of the functions the loss sites the entry names called
 (``pyct.run.summary_outcomes``). An ask that got no answer is said; once an
@@ -115,9 +113,7 @@ class Summaries:
         return False
 
     def between(self, run: Running) -> None:
-        """Ask about each function an input recorded a run of that had no turn this run, one at
-        a time, in the order recorded, until the token limit is reached or the run is no longer
-        going (``pyct.run.call_turns``)."""
+        """Give each function due its turn before the next pass (``CallTurns.between``)."""
         self.calls.between(run)
 
     def asked(
@@ -150,11 +146,11 @@ class Summaries:
         state: FunctionState,
         reply: SummaryReply,
         run: Running,
-        hidden: int,
+        not_shown: int,
     ) -> None:
         """The reply's version read, its form checked, then checked on the function's runs,
-        those its request showed and the ``hidden`` it did not, and for an answer pyct follows:
-        kept when it passes, said with ``hidden``, else refused, said with its reason. A check
+        those its request showed and the ``not_shown`` it did not, and for an answer pyct follows:
+        kept when it passes, said with ``not_shown``, else refused, said with its reason. A check
         that could not run, or that the run's deadline ended, leaves the version unchecked."""
         state.version = reply.code
         name = function.name
@@ -164,7 +160,7 @@ class Summaries:
             self._refused(state, code.reason)
             return
         self.told.note(VersionRead(name, reply.code))
-        failed = check_version(code, function.runs, function.called, run.bounds.until)
+        failed = check_version(code, function.runs, function.written_name, run.bounds.until)
         if isinstance(failed, Ended):
             state.last = SummaryState.UNCHECKED
             self.told.note(VersionSkipped(name, failed.reason))
@@ -173,7 +169,7 @@ class Summaries:
             self._refused(state, failed)
             return
         state.checked_on = len(function.runs)
-        self.told.note(VersionChecked(name, len(function.runs), hidden))
+        self.told.note(VersionChecked(name, len(function.runs), not_shown))
         state.last = self.calls.kept(function, reply.code, file, code)
 
     def run_again(self, run: Running) -> None:

@@ -51,11 +51,9 @@ from pyct.run.summary_asks import SummaryRequest
 from pyct.run.summary_outcomes import FunctionState
 from pyct.run.tell import Told
 from pyct.run.token_limit import TokenLimit
-from pyct.run.version_checks import VERSION_SECONDS, CompleteRun, written_call
+from pyct.run.version_checks import CompleteRun, written_call
 from pyct.run.version_runner import VersionRunner, VersionText
 
-# why a function is not asked about: no run of it is recorded
-NO_RECORDED_RUN = "no recorded run"
 # why a version is not used: the run's inputs run in pyct's own process
 IN_PYCT_S_PROCESS = "inputs run in pyct's own process"
 # the states of a function whose version is kept
@@ -89,26 +87,26 @@ class VersionsInUse:
     with the name a call of each function is written by, such as ``int.__pow__``."""
 
     def __init__(self) -> None:
-        self.called: dict[str, str] = {}
+        self.written: dict[str, str] = {}
 
-    def use(self, text: VersionText, code: types.CodeType, called: str) -> None:
+    def use(self, text: VersionText, code: types.CodeType, written: str) -> None:
         """Put the version in use from the next input on: its text, which names its function, and
         its code as pyct's process compiled it."""
         # loaded here, in pyct's own process, so that each forked input has it
         losses.load_calls_in_use()
-        self.called[text.name] = called
+        self.written[text.name] = written
         VERSIONS_IN_USE[text.name] = VersionInUse(VersionRunner(code, text, os.getpid()))
 
     def stop(self, name: str) -> None:
         """Take the version of the function ``name`` out of use from the next input on."""
-        self.called.pop(name, None)
+        self.written.pop(name, None)
         VERSIONS_IN_USE.pop(name, None)
 
     def close(self) -> None:
         """Take each of the run's versions out of core's table, as the run ends."""
-        for name in self.called:
+        for name in self.written:
             VERSIONS_IN_USE.pop(name, None)
-        self.called.clear()
+        self.written.clear()
 
 
 class CallTurns:
@@ -136,12 +134,12 @@ class CallTurns:
         if not tool.isolated():
             tool.say_once(VersionNotUsed(name, IN_PYCT_S_PROCESS))
             return
-        function = asked_function(name, self.functions.sites[name], run.records)
-        reason = NO_RECORDED_RUN if function is None else skipped_because(function)
-        if function is None or reason is not None or not can_fork():
+        function = asked_function(name, run.records)
+        reason = skipped_because(function)
+        if reason is not None or not can_fork():
             tool.say_once(VersionSkipped(name, reason or CANNOT_FORK))
             return
-        request = call_request(function, function.name, tool.files)
+        request = call_request(function, tool.files)
         tool.asked(function, FunctionState(name), request, run)
 
     def kept(
@@ -155,8 +153,8 @@ class CallTurns:
         if reason is not None:
             tool.say_once(VersionNotUsed(function.name, reason))
             return SummaryState.CHECKED
-        version = VersionText(text, function.name, file, VERSION_SECONDS)
-        self.in_use.use(version, code, function.called)
+        version = VersionText(text, function.name, file)
+        self.in_use.use(version, code, function.written_name)
         tool.again.append(function.runs[-1].number)
         return SummaryState.IN_USE
 
@@ -167,14 +165,14 @@ class CallTurns:
         goes out of use, kept as checked."""
         self.functions.heard(record)
         for drop in record.drops:
-            if drop.name in self.in_use.called:
+            if drop.name in self.in_use.written:
                 self._dropped(drop, record, number)
         self.fell_back()
 
     def _dropped(self, drop: VersionDrop, record: InputRecord, number: int) -> None:
         """The version the input ``number`` dropped: out of use at every call site of its
         function, said with why."""
-        called = self.in_use.called[drop.name]
+        called = self.in_use.written[drop.name]
         self.in_use.stop(drop.name)
         self.tool.functions[drop.name].last = SummaryState.DROPPED
         reason = dropped_because(drop, record, called)
@@ -183,9 +181,9 @@ class CallTurns:
     def fell_back(self) -> None:
         """Once the run's inputs run in pyct's own process, each version still in use goes out of
         use, kept as checked, said once for each function."""
-        if not self.in_use.called or self.tool.isolated():
+        if not self.in_use.written or self.tool.isolated():
             return
-        for name in sorted(self.in_use.called):
+        for name in sorted(self.in_use.written):
             self.in_use.stop(name)
             self.tool.functions[name].last = SummaryState.CHECKED
             self.tool.say_once(VersionNotUsed(name, IN_PYCT_S_PROCESS))

@@ -23,8 +23,11 @@ from __future__ import annotations
 
 import ast
 import builtins
+import math
+import time
 import types
 
+from pyct.core.entry.in_use import VersionTimeLimitError
 from pyct.intercept.model_code import Refused, compile_model_code
 from pyct.rewrite.condition import CALLS, LITERALS, ExpressionRules, refusal
 
@@ -46,22 +49,24 @@ _LITERALS = (*LITERALS, bytes)
 
 # the time check pyct writes at the start of the version's body and of each loop turn
 TICK = "__pyct_tick__"
+# the seconds each call of a version may take
+VERSION_SECONDS = 0.5
 # pyct's driver functions after the version: each calls back into pyct with the version
 _PYCT = "__pyct_"
-_CALL = "__pyct_call__"
+CALL = "__pyct_call__"
 PAST, FOLLOW = "__pyct_past__", "__pyct_follow__"
 RUNS, TRACKED = "__pyct_runs__", "__pyct_tracked__"
 _DRIVERS = f"""
-def {_CALL}(*values):
+def {CALL}(*values):
     return {{name}}(*values)
 
 
 def {PAST}():
-    return {RUNS}({_CALL})
+    return {RUNS}({CALL})
 
 
 def {FOLLOW}(**leaves):
-    return {TRACKED}({_CALL}, leaves)
+    return {TRACKED}({CALL}, leaves)
 """
 # the fields of each node of the module and its statements that the check reads; a node with a
 # field not named here, as a later Python may add, is refused until the check reads it
@@ -116,6 +121,21 @@ _STATEMENTS_REFUSED: dict[type[ast.AST], str] = {
     ast.Global: "a global statement",
     ast.Nonlocal: "a nonlocal statement",
 }
+
+
+class VersionClock:
+    """The time check bound to ``TICK``: it raises `VersionTimeLimitError` once the call of the
+    version it last started has run ``VERSION_SECONDS``."""
+
+    def __init__(self) -> None:
+        self.until = math.inf
+
+    def start(self) -> None:
+        self.until = time.monotonic() + VERSION_SECONDS
+
+    def __call__(self) -> None:
+        if time.monotonic() > self.until:
+            raise VersionTimeLimitError(f"a call ran past {VERSION_SECONDS} s")
 
 
 class VersionForm:

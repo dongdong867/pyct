@@ -5,11 +5,9 @@ A called function is the function a loss site called (`pyct.core.entry.losses`):
 operation's receiver's base type runs, a `math` function, or a watched call's callee, named by its
 module and qualified name, such as ``builtins.bin`` or ``builtins.int.__pow__``. The summaries
 tool hears each input the run keeps and notes each function whose first recorded run the input
-holds, with each site that called it, in the order recorded (``CalledFunctions``). Before each
-pass picks a fork, and before the run would stop on ``no fork to flip``, the tool asks about each
-noted function that had no turn this run, one at a time, in the order noted
-(`pyct.run.call_turns`); each function has one turn per run, whatever came of it, whichever of
-its sites recorded runs.
+holds, with each site that called it, in the order recorded (``CalledFunctions``). Each function has
+one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
+runs.
 
 A function is skipped with no ask when Python converts its answer to a plain int or bool before
 the target sees it (``CONVERTS``), or when its first recorded answer is no int, float, str or
@@ -47,7 +45,7 @@ def function_name(run: LossRun) -> str:
     """The function a loss run called, by its module and qualified name; the downgrade's name for
     a run that names no callee."""
     callee = run.callee
-    return run.name if callee is None else f"{callee.module}.{callee.qualname}"
+    return run.name if callee is None else callee.name
 
 
 @dataclass
@@ -77,39 +75,32 @@ class CalledFunctions:
 
 @dataclass(frozen=True)
 class AskedFunction:
-    """A called function as an ask sees it: its module and qualified name, the sites that called
-    it, in the order first recorded, its recorded runs from every site, oldest first, and the
-    latest run's callee."""
+    """A called function as an ask sees it: its module and qualified name, its recorded runs from
+    every site, oldest first, and the latest run's callee."""
 
     name: str
-    sites: tuple[Site, ...]
     runs: tuple[CompleteRun, ...]
     callee: Callee | None
 
     @property
-    def called(self) -> str:
+    def written_name(self) -> str:
         """The function's name as a call of it is written: its qualified name, such as ``bin`` or
         ``int.__pow__``."""
         return self.name if self.callee is None else self.callee.qualname
 
 
-def asked_function(
-    name: str, sites: Sequence[Site], records: Sequence[InputRecord]
-) -> AskedFunction | None:
-    """The function ``name``, called at ``sites``, with its runs in the records, oldest first;
-    None when no run of it is recorded."""
+def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
+    """The function ``name`` with its runs in the records, oldest first."""
     found = [
         (number, each)
         for number, record in enumerate(records, start=1)
         for each in record.losses
         if function_name(each) == name
     ]
-    if not found:
-        return None
     runs = tuple(
         CompleteRun(number, AskedRun(each.going_in, each.changed)) for number, each in found
     )
-    return AskedFunction(name, tuple(sites), runs, found[-1][1].callee)
+    return AskedFunction(name, runs, found[-1][1].callee)
 
 
 def skipped_because(function: AskedFunction) -> str | None:
@@ -123,16 +114,15 @@ def skipped_because(function: AskedFunction) -> str | None:
     return "the answer is None" if answer is None else f"the answer is a {type(answer).__name__}"
 
 
-def call_request(function: AskedFunction, place: str, files: SourceFiles) -> SummaryRequest:
-    """The ask about a function at its first site's ``place``, its source read through the run's
-    ``files``."""
+def call_request(function: AskedFunction, files: SourceFiles) -> SummaryRequest:
+    """The ask about a function, its source read through the run's ``files``."""
     shown = shown_runs(function.runs)
     calls = tuple(
-        f"{written_call(function.called, run.going_in)} -> {written_value(run.answer)}"
+        f"{written_call(function.written_name, run.going_in)} -> {written_value(run.answer)}"
         for run in shown
     )
     return SummaryRequest(
-        place=place,
+        place=function.name,
         function=function.name,
         source=_source(function, files),
         calls=calls,
