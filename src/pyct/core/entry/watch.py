@@ -27,11 +27,12 @@ a list, tuple, set, frozenset or dict holding only those. The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
 runs, a judged call keeps its callee and writes each argument as JSON text
-as it is given, while the call has started fewer than 3 times in the input,
-and a loss records its run (`pyct.core.entry.losses`). In a file that holds
-a loss site in use, a judged call also keeps each argument as it is given,
-a list or dict as a copy, and at a site in use its answer may come back
-tracked, with no downgrade (`pyct.core.entry.calls_in_use`).
+as it is given, its receiver first when its callee is a bound method or a
+method written in C that belongs to an object, while the call has started
+fewer than 3 times in the input, and a loss records its run
+(`pyct.core.entry.losses`). In a file that holds a loss site in use, a judged call also keeps
+each argument as it is given, a list or dict as a copy, and at a site in use its answer may
+come back tracked, with no downgrade (`pyct.core.entry.calls_in_use`).
 
 The calls start and answer in the order Python runs them, so the calls
 that started and have not answered are a stack, one per thread, and each
@@ -145,11 +146,11 @@ def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_fi
     frame = sys._getframe(1)
     call = _Open(frame, _judged(callee), escapes.RECORDED[0])
     if call.judged:
-        call.values = losses.watching(frame)
+        call.values = losses.watching(frame, callee)
         call.callee = callee
         code = frame.f_code
         if losses.watched_in(code.co_filename) and losses.keeps_given(code, call.at):
-            call.given = []
+            call.given = [as_it_went_in(each) for each in losses.receivers_of(callee)]
     _drop_left_at(calls, call)
     if _len(calls) == MOST_OPEN:
         del calls[0]

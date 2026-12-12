@@ -63,6 +63,7 @@ def test_an_operation_pyct_has_not_taught_records_its_values_going_in_and_its_an
         LossKind.OPERATION,
         (value("2", True, 1), value("13", False, 2)),
         (Changed("answer", "3"),),
+        Callee("builtins", "int.__rrshift__"),
     )
 
 

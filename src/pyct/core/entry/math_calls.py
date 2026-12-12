@@ -195,7 +195,7 @@ def _tracked_call(
     lost_as = Downgrade(name=function.__name__, site=caller_site())
     given = (*args, *kwargs.values())
     # at a loss site in use, the answer tracked, which records no downgrade
-    got = losses.math_lost(lost_as, given, answer)
+    got = losses.math_lost(lost_as, given, answer, function)
     if got is not answer:
         escape_keys(sink, given)
         return got

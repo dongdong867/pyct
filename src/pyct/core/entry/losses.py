@@ -9,12 +9,15 @@ any code, which `pyct.core.foundation.values` hands on through the slot
 `start` to `forget`, each of the first `MOST_RUNS` runs of each site in
 that input is recorded into the sink `start` was given, as a `LossRun`:
 each value going in, by its position, as JSON text and whether it was a
-tracked value, and the answer the target got. An operation's values going
-in are its receiver, then its other operands and arguments, read after the
-operation; a watched call's are the arguments the watch was given, each
-written as JSON text when it was given, while its call has started fewer
-than `MOST_RUNS` times in the input. A run is kept only when each value is
-plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
+tracked value, the answer the target got, and the function it called
+(`Callee`): an operation's is the method its receiver's base type runs, a
+`math` call's the `math` function, a watched call's its callee. An operation's
+values going in are its receiver, then its other operands and arguments, read
+after the operation; a watched call's are the arguments the watch was given,
+each written as JSON text when it was given, while its call has started fewer
+than `MOST_RUNS` times in the input, and, for a bound method or a method
+written in C that belongs to an object, its receiver first. A run is kept only when each value
+is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
 while it fits in what the input's recorded runs may count together,
 `MOST_TEXT` by `size`. When two downgrade names
 share a site, the first one recorded there is the site's. Nothing here
@@ -51,6 +54,7 @@ from pyct.core.foundation.branch import (
     Site,
 )
 from pyct.core.foundation.heard_losses import HEARS
+from pyct.core.foundation.values import BASES
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.floats import ConcolicFloat
 from pyct.core.numbers.ints import ConcolicInt
@@ -147,23 +151,49 @@ def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) ->
     """An operation's loss, on a tracked receiver, ``operands[0]``: what the target gets."""
     if not operands or _type(operands[0]) not in _SCALARS:
         return answer
+    return _heard(lost, operands, answer, lambda: _operation_run(lost, operands, answer))
+
+
+def _operation_run(lost: Downgrade, operands: tuple[object, ...], answer: object) -> LossRun | None:
+    """An operation's run, naming the method its receiver's base type runs."""
+    callee = operation_callee(_type(operands[0]), lost.name)
+    return _run(lost, LossKind.OPERATION, _values(operands), answer, callee)
+
+
+def operation_callee(receiver: type, name: str) -> Callee | None:
+    """The method that ``receiver``'s base type runs for the operation ``name``, by the module and
+    qualified name of the class that holds it, so a bool's `__lshift__` is int's."""
+    return callee_of(getattr(BASES[receiver], name))
+
+
+def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee: object) -> object:
+    """A `math` call's loss, given its arguments, by position then by keyword, and the `math`
+    function it called: what the target gets."""
+    if _LOSSES.sink is None:
+        return answer
     return _heard(
-        lost, operands, answer, lambda: _run(lost, LossKind.OPERATION, _values(operands), answer)
+        lost,
+        args,
+        answer,
+        lambda: _run(lost, LossKind.MATH, _values(args), answer, callee_of(callee)),
     )
 
 
-def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object) -> object:
-    """A `math` call's loss, given its arguments, by position then by keyword: what the target
-    gets."""
-    if _LOSSES.sink is None:
-        return answer
-    return _heard(lost, args, answer, lambda: _run(lost, LossKind.MATH, _values(args), answer))
+def receivers_of(callee: object) -> list[object]:
+    """The object a bound method or a method written in C belongs to, as a list of one; none for
+    any other callee, a function of a module and a static method included."""
+    kind = _type(callee)
+    if kind is not types.MethodType and kind is not types.BuiltinMethodType:
+        return []
+    owner = callee.__self__  # pyrefly: ignore[missing-attribute]
+    return [] if owner is None or _type(owner) is types.ModuleType else [owner]
 
 
-def watching(frame: types.FrameType) -> list[GoingIn] | None:
-    """A watched call starts in ``frame``: the list its arguments are written into as the watch
-    is given them, while the call has started fewer than `MOST_RUNS` times in the live input;
-    else None."""
+def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
+    """A watched call of ``callee`` starts in ``frame``: the list its arguments are written into
+    as the watch is given them, its receiver in first, while the call has started fewer than
+    `MOST_RUNS` times in the live input; else None, which is also the answer when its receiver
+    is not kept."""
     if _LOSSES.sink is None:
         return None
     with contextlib.suppress(Exception):
@@ -175,7 +205,8 @@ def watching(frame: types.FrameType) -> list[GoingIn] | None:
         if not started:
             _LOSSES.codes.append(code)
         _LOSSES.calls[key] = started + 1
-        return []
+        receivers = receivers_of(callee)
+        return written([], receivers[0]) if receivers else []
     return None
 
 
