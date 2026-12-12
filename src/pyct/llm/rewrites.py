@@ -16,7 +16,7 @@ from pyct.results.causes import Reason
 from pyct.results.llm_asks import Unanswered
 from pyct.results.record import MissWhy
 from pyct.rewrite.condition import FORM
-from pyct.rewrite.provider import RewriteReply, RewriteRequest, Side
+from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 
 REWRITES = Tool(REWRITES_TOOL, 6000)
 
@@ -43,6 +43,19 @@ OTHER_PATH = (
     "The input's path cannot reach the wanted side as it stands. Write an expression whose"
     " inputs reach it along another path, one you read from the code."
 )
+WIDEST = (
+    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
+    " that each input meeting it reaches the condition and takes the wanted side. Make it the"
+    " widest such expression the solver can handle: leave each value it reads free wherever the"
+    " condition allows more than one, such as `n > 10 and n % 2 == 0` over `n == 12`, so that"
+    " later inputs can still flip the branches that read it."
+)
+CONCRETE = (
+    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
+    " that each input meeting it reaches the condition and takes the wanted side. The solver"
+    " could not answer an earlier expression of yours, so fix each value this one reads to a"
+    ' concrete one, such as `s == "1e-30"`.'
+)
 
 
 class LlmRewrites:
@@ -64,10 +77,7 @@ def request_text(request: RewriteRequest) -> str:
     opening = _opening(request.answer, no_fork)
     parts = [
         "pyct tests one Python function by running it on inputs a solver finds by flipping the"
-        f" branches each input took. {opening}"
-        " Write an expression on the parameters that is equivalent to the condition or narrower,"
-        " so that each input meeting it reaches the condition and takes the wanted side, and"
-        ' that fixes each value it reads to a concrete one, such as `s == "1e-30"`. pyct'
+        f" branches each input took. {opening} {_expression_asked(request.tries)} pyct"
         " solves your expression alone, with none of the path's earlier conditions, then runs"
         " its input on the real code, and keeps it only when the input takes the wanted side.",
         f"Condition at {request.place}: {request.condition.text}\n"
@@ -99,6 +109,10 @@ def _opening(answer: str, no_fork: bool) -> str:
     if answer == MissWhy.UNSAT:
         return UNSAT_FOUND
     return "The solver could not answer for the condition below."
+
+
+def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
+    return CONCRETE if any(each.solver_gave_up for each in tries) else WIDEST
 
 
 def _answer(answer: str, no_fork: bool) -> tuple[str, ...]:

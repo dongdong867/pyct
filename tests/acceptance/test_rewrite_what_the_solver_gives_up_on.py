@@ -16,7 +16,7 @@ from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.config.solver_timeout import SolverTimeout
-from pyct.llm.rewrites import request_text
+from pyct.llm.rewrites import WIDEST, request_text
 from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
@@ -59,6 +59,17 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
     assert line_3.source is Source.REWRITE
     assert line_3.args == {"s": "1000000000000000000000000000001"}
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_the_first_digits_request_asks_for_the_widest_expression() -> None:
+    provider = FakeRewrites([ONE_VALUE])
+
+    run_rewrites(DIGITS, {"s": "5"}, provider)
+
+    text = request_text(provider.requests[0])
+    assert WIDEST in text
+    assert "concrete" not in text
 
 
 # llm-rewrite-when-the-solver-gives-up-sends-the-condition-and-its-path

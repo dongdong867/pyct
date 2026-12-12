@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm.connection import Connection
-from pyct.llm.rewrites import REWRITES, LlmRewrites, request_text
+from pyct.llm.rewrites import CONCRETE, REWRITES, LlmRewrites, request_text
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from pyct.rewrite.condition import FORM
@@ -83,20 +83,17 @@ def test_a_retry_s_request_holds_each_earlier_try_and_why_it_failed() -> None:
     assert "before it" not in text
 
 
-# what every request asks for, the first and each retry
-EXPRESSION_ASKED = (
-    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
-    " that each input meeting it reaches the condition and takes the wanted side, and that fixes"
-    ' each value it reads to a concrete one, such as `s == "1e-30"`.'
-)
-OTHER_SIDE = 'the input {"s": "1e-29"} took the other side'
+OTHER_SIDE = 'the input {"s": "-1e-29"} took the other side'
 
 
-def test_every_request_asks_for_an_equivalent_or_narrower_expression_with_concrete_values() -> None:
-    retry = dataclasses.replace(REQUEST, tries=(EarlierTry('s == "1e-29"', OTHER_SIDE),))
+# llm-rewrite-when-the-solver-gives-up
+def test_a_retry_after_the_solver_gave_up_on_an_earlier_try_asks_for_concrete_values() -> None:
+    tried = (
+        EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True),
+        EarlierTry('s == "-1e-29"', OTHER_SIDE),
+    )
 
-    for request in (REQUEST, retry):
-        assert EXPRESSION_ASKED in request_text(request)
+    assert CONCRETE in request_text(dataclasses.replace(REQUEST, tries=tried))
 
 
 # what a request says once the solver answered unsat for the condition on the input's path
