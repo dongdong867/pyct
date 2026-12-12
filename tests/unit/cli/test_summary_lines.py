@@ -5,6 +5,7 @@ import pytest
 
 from pyct.cli.llm import note_line
 from pyct.core.foundation.branch import Site
+from pyct.run import notes
 from pyct.run.notes import (
     SummaryChecked,
     SummaryDropped,
@@ -13,8 +14,6 @@ from pyct.run.notes import (
     SummaryNotUsed,
     SummaryRead,
     SummarySkipped,
-    VersionRead,
-    VersionRefused,
 )
 
 SITE = Site("/t/m.py", 10, 4)
@@ -84,16 +83,14 @@ def test_a_character_a_terminal_reads_is_escaped_on_each_line() -> None:
 # llm-version-shown, escaped
 def test_a_version_line_a_terminal_reads_is_escaped() -> None:
     # Given a version whose code holds an escape, and a refusal whose reason holds one
-    read = VersionRead("builtins.bin", 'def bin(x):\n    return "\x1b[2J"')
-    refused = VersionRefused("builtins.bin", "bin(2) was '0b10', the version gave '\x1b[31m'")
+    read = notes.VersionRead("builtins.bin", 'def bin(x):\n    return "\x1b[2J"')
+    refused = notes.VersionRefused("builtins.bin", "bin(2) was '0b10', the version gave '\x1b[31m'")
 
     # When stderr writes each
     lines = (note_line(read), note_line(refused))
 
     # Then each escape is written as Python escapes it
-    assert lines[0] == (
-        'llm: version of builtins.bin:\n    def bin(x):\n        return "\\x1b[2J"'
-    )
+    assert lines[0] == ('llm: version of builtins.bin:\n    def bin(x):\n        return "\\x1b[2J"')
     assert lines[1] == (
         "llm: version of builtins.bin refused: bin(2) was '0b10', the version gave '\\x1b[31m'"
     )
