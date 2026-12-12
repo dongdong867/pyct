@@ -181,12 +181,13 @@ def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee:
 
 def receivers_of(callee: object) -> list[object]:
     """The object a bound method or a method written in C belongs to, as a list of one; none for
-    any other callee, a function of a module and a static method included."""
+    any other callee, a function of a module, a static method and a class method included, since
+    a class method's name already names its class."""
     kind = _type(callee)
     if kind is not types.MethodType and kind is not types.BuiltinMethodType:
         return []
     owner = callee.__self__  # pyrefly: ignore[missing-attribute]
-    return [] if owner is None or _type(owner) is types.ModuleType else [owner]
+    return [] if owner is None or issubclass(_type(owner), (types.ModuleType, type)) else [owner]
 
 
 def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
