@@ -7,9 +7,9 @@ first and constants included: its answer's JSON text must be the one
 recorded, which the child compares, so that its answer stays small. Then, in
 a second child, on the latest recorded call with the values that were
 tracked bound as leaves and the others plain: its answer must come back
-tracked, or it must have forked on a tracked value. Each call of the version is held to ``VERSION_SECONDS`` by the time
-check pyct writes into it (`pyct.run.version_form`), and each child ends
-within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
+tracked, or it must have forked on a tracked value. Each call of the version is held to
+``VERSION_SECONDS`` by the time check pyct writes into it (`pyct.run.version_form`), and each
+child ends within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
 """
 
 from __future__ import annotations
