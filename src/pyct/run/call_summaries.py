@@ -9,7 +9,8 @@ holds, with each site that called it, in the order recorded (``CalledFunctions``
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
-A function is skipped with no ask when Python converts its answer to a plain int or bool before
+A function is skipped with no ask when no run of it kept its values going in, a receiver or an
+argument pyct cannot write as JSON, when Python converts its answer to a plain int or bool before
 the target sees it (``CONVERTS``), or when its first recorded answer is no int, float, str or
 bool. Its ask shows its source, when it is a Python function whose file reads, and else names it
 by its module and qualified name; then its recorded calls from every site, as
@@ -37,6 +38,8 @@ CONVERTS = frozenset(
 )
 # why a function whose answer Python converts gets no ask
 CONVERTED = "Python converts its answer"
+# why a function gets no ask when each run of it kept no values going in
+NO_RECORDED_RUN = "no recorded run"
 # the answers a version can stand for
 ANSWERS = (int, float, str, bool)
 
@@ -98,14 +101,18 @@ def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
         if function_name(each) == name
     ]
     runs = tuple(
-        CompleteRun(number, AskedRun(each.going_in, each.changed)) for number, each in found
+        CompleteRun(number, AskedRun(each.going_in, each.changed))
+        for number, each in found
+        if each.going_in
     )
     return AskedFunction(name, runs, found[-1][1].callee)
 
 
 def skipped_because(function: AskedFunction) -> str | None:
-    """Why a function gets no ask, or None when it gets one: Python converts its answer, or the
-    first answer it recorded is not an int, float, str or bool."""
+    """Why a function gets no ask, or None when it gets one: no run of it kept its values, Python
+    converts its answer, or the first answer it recorded is not an int, float, str or bool."""
+    if not function.runs:
+        return NO_RECORDED_RUN
     if function.name.rsplit(".", 1)[-1] in CONVERTS:
         return CONVERTED
     answer = json.loads(function.runs[0].run.answer)

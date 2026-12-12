@@ -154,6 +154,19 @@ def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) ->
     )
 
 
+def _named(callee: Callable[[], Callee | None]) -> Callable[[], Callee | None]:
+    """``callee`` as a call that gives None when it raises: a loss never ends in an error of
+    its own in the target."""
+
+    def named() -> Callee | None:
+        with contextlib.suppress(Exception):
+            return callee()
+        return None
+
+    return named
+
+
+@functools.cache
 def operation_callee(receiver: type, name: str) -> Callee | None:
     """The method that ``receiver``'s base type runs for the operation ``name``, by the module and
     qualified name of the class that holds it, so a bool's `__lshift__` is int's."""
@@ -227,17 +240,29 @@ def call_lost(
     """A watched call's loss: the arguments the watch wrote, its answer, its callee, and, for a
     function with a version in use, the arguments as it was given them. What the target gets.
     Past the call's first starts the watch writes none, and its run, recorded only when a
-    version is dropped on it, is written from the arguments as it was given them."""
-    if _LOSSES.sink is None or (values is None and given is None):
+    version is dropped on it, is written from the arguments as it was given them. When the
+    receiver is not kept, the run has no values, which says the function was called and is not
+    asked about."""
+    if _LOSSES.sink is None or (values is None and given is None and not _unkept(lost, callee)):
         return answer
 
     def run(found: Callee | None) -> LossRun | None:
         kept = values if values is not None else _all_written(given or [])
-        if kept is None:
-            return None
-        return _run(lost, LossKind.CALL, tuple(kept), answer, found)
+        return _run(lost, LossKind.CALL, tuple(kept or ()), answer, found)
 
     return _heard(lost, given, answer, lambda: callee_of(callee), run)
+
+
+def _unkept(lost: Downgrade, callee: object) -> bool:
+    """Whether the site is among its first runs and the callee's receiver is not kept."""
+    with contextlib.suppress(Exception):
+        receivers = receivers_of(callee)
+        return (
+            _LOSSES.tried.get(lost.site, 0) < MOST_RUNS
+            and bool(receivers)
+            and written([], receivers[0]) is None
+        )
+    return False
 
 
 def _all_written(given: list[object]) -> list[GoingIn] | None:
@@ -260,7 +285,7 @@ def _heard(
     """A loss heard of a call of ``callee``, found once: what the target gets from the versions in
     use (`calls_in_use.answered`), the run recorded by ``run`` when it gives one, and the
     version's drop after it."""
-    found = functools.cache(callee)
+    found = functools.cache(_named(callee))
     got, drop = answer, None
     if _LOSSES.versions:
         got, drop = load_calls_in_use().answered(lost, found(), given, answer)
@@ -333,20 +358,27 @@ def callee_of(callee: object) -> Callee | None:
     else the callee's own type's names."""
     target = callee.__func__ if _type(callee) is types.MethodType else callee  # pyrefly: ignore[missing-attribute]
     kind = _type(target)
-    if kind is types.FunctionType:
-        code = target.__code__  # pyrefly: ignore[missing-attribute]
-        module = target.__module__  # pyrefly: ignore[missing-attribute]
-        qualname = target.__qualname__  # pyrefly: ignore[missing-attribute]
-        return Callee(str(module), str(qualname), code.co_filename, code.co_firstlineno)
+    if kind is types.FunctionType or kind in _DESCRIPTORS:
+        return _named_by_identity(target)
     if kind is types.BuiltinFunctionType:
         owner = target.__self__  # pyrefly: ignore[missing-attribute]
         module = target.__module__ or _type(owner).__module__  # pyrefly: ignore[missing-attribute]
         return Callee(str(module), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
-    if kind in _DESCRIPTORS:
-        owner = target.__objclass__  # pyrefly: ignore[missing-attribute]
-        return Callee(_TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
     named = target if issubclass(kind, type) else kind
     return Callee(_TYPE_MODULE(named), _TYPE_QUALNAME(named))
+
+
+@functools.lru_cache(maxsize=1024)
+def _named_by_identity(target: object) -> Callee:
+    """The callee of a function or of a method written in C a class holds, found once: each hashes
+    by identity, so that no code of the target's runs to find it."""
+    if _type(target) is types.FunctionType:
+        code = target.__code__  # pyrefly: ignore[missing-attribute]
+        module = target.__module__  # pyrefly: ignore[missing-attribute]
+        qualname = target.__qualname__  # pyrefly: ignore[missing-attribute]
+        return Callee(str(module), str(qualname), code.co_filename, code.co_firstlineno)
+    owner = target.__objclass__  # pyrefly: ignore[missing-attribute]
+    return Callee(_TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
 
 
 # the methods written in C that a class holds, which name the class they belong to
