@@ -13,6 +13,7 @@ from pyct.llm.connection import Connection
 from pyct.llm.replies import last_code_block
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Unanswered
+from pyct.rewrite.condition import READS_FIELDS
 from pyct.run.summary_asks import SummaryReply, SummaryRequest
 from pyct.run.version_form import VERSION_CALLS
 
@@ -48,6 +49,7 @@ FOLLOWS = (
 
 # the functions a version may call by name, less the built-in exception classes it may raise
 _CALLS = ", ".join(sorted(name for name in VERSION_CALLS if name.islower()))
+_NOT_METHODS = " and ".join(sorted(READS_FIELDS))
 
 
 class LlmSummaries:
@@ -122,6 +124,6 @@ def _form(function: str) -> str:
         " built-in exception class. It may read its parameters, the names it assigns, and their"
         ' items, written x[i] or d["k"]; literals; comparisons; and, or, not; arithmetic;'
         f" {_CALLS}; math.<function>; the methods of the values whose names do not start with _,"
-        " other than format and format_map; and itself. It has no import, other function, class,"
+        f" other than {_NOT_METHODS}; and itself. It has no import, other function, class,"
         " lambda, try, with, decorator or annotation."
     )
