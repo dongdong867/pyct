@@ -20,6 +20,7 @@ from pyct.core.foundation.branch import (
     Site,
 )
 from pyct.core.numbers.ints import ConcolicInt
+from pyct.core.strs.strs import ConcolicStr
 
 
 @pytest.fixture(autouse=True)
@@ -92,6 +93,18 @@ def test_a_method_written_in_c_is_named_by_its_class() -> None:
     [run] = runs(sink)
     assert run.callee == Callee("builtins", "str.zfill")
     assert [each.value for each in run.going_in] == ['"7"', "3"]
+
+
+def test_a_bound_method_s_run_records_its_receiver_first() -> None:
+    alphabet = "abcdef"
+    with live() as sink:
+        c = ConcolicStr.made("c", expression="c", sink=sink)
+        found = answer(called(alphabet.index)(given(c)), "index")
+
+    assert found == 2
+    [run] = runs(sink)
+    assert run.going_in == (GoingIn("arg1", '"abcdef"', tracked=False), GoingIn("arg2", '"c"', True))
+    assert run.callee == Callee("builtins", "str.index")
 
 
 def test_a_call_site_writes_its_arguments_for_its_first_calls_alone() -> None:
