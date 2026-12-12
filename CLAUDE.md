@@ -46,10 +46,10 @@ enforces this. `cli/` sits above the stack, `config` and `utils` below it.
 │   │                 input in a throwaway process, and model_runs.py runs each call on
 │   │                 model-written code in a forked child; rewrites.py fills the moment's
 │   │                 rewrites slot, and summaries.py its summaries slot, checking each
-│   │                 formula's form in summary_form.py and its values in summary_checks.py,
-│   │                 and picking the runs a request shows in summary_runs.py. call_turns.py and
-│   │                 call_summaries.py hold the asks between passes, and formula_runner.py runs
-│   │                 a loss site's formula only in an input's own process, forked or fresh.
+│   │                 version's form in version_form.py and its answers in version_checks.py,
+│   │                 and picking the calls a request shows in summary_runs.py. call_turns.py
+│   │                 and call_summaries.py hold the asks between passes, one per called
+│   │                 function, for a Python version of it.
 │   │                 token_limit.py holds the token limit every tool shares
 │   ├── rewrite/      the LLM rewrite of a missed branch's condition: the request, the reply
 │   │                 read and checked, the ask of the expression alone, the tries, the rewrites

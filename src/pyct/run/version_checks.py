@@ -20,20 +20,55 @@ import reprlib
 import time
 import types
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError
 from pyct.core.entry.plain_copy import SCALARS
 from pyct.core.entry.plain_json import json_text
-from pyct.core.foundation.branch import GoingIn
+from pyct.core.foundation.branch import Changed, GoingIn
 from pyct.results.failure import FailureKind
 from pyct.run.model_runs import CANNOT_FORK, CannotFork, ModelCall, ModelRun, run_model
 from pyct.run.process import InputStartError
-from pyct.run.summary_checks import BUDGET_RAN_OUT, CHECK_SECONDS, AskedRun, CompleteRun, Ended
 from pyct.run.version_form import FOLLOW, PAST, RUNS, TICK, TRACKED
 
 # the seconds each call of a version in a child may take
 VERSION_SECONDS = 0.5
+# the seconds each check's child may take at most
+CHECK_SECONDS = 2.0
+# why a check did not finish: the run's deadline ended its child before the check's limit did
+BUDGET_RAN_OUT = "the run's budget ran out"
+
+
+@dataclass(frozen=True)
+class AskedRun:
+    """A recorded call of a function as its checks see it: each value going in, by its position,
+    a method's receiver first, and the answer under ``answer``."""
+
+    going_in: tuple[GoingIn, ...]
+    changed: tuple[Changed, ...]
+
+    @property
+    def answer(self) -> str:
+        """The JSON text of the call's recorded answer."""
+        return next(each.value for each in self.changed if each.name == ANSWER)
+
+
+@dataclass(frozen=True)
+class CompleteRun:
+    """A recorded call of a function, and the input that recorded it, numbered in the run from
+    1."""
+
+    number: int
+    run: AskedRun
+
+
+@dataclass(frozen=True)
+class Ended:
+    """A check that could not run, and why: no child could fork or start, or the run's deadline,
+    which came before the check's own limit, ended its child."""
+
+    reason: str
 
 
 def check_version(
@@ -49,8 +84,13 @@ def check_version(
 
 
 def written_call(name: str, going_in: Sequence[GoingIn]) -> str:
-    """A recorded call as Python writes it, such as ``bin(5)``, each value cut by ``reprlib``."""
-    return f"{name}({', '.join(reprlib.repr(json.loads(each.value)) for each in going_in)})"
+    """A recorded call as Python writes it, such as ``bin(5)``, each value by ``written_value``."""
+    return f"{name}({', '.join(written_value(each.value) for each in going_in)})"
+
+
+def written_value(text: str) -> str:
+    """A recorded value's JSON text as Python writes the value, cut by ``reprlib``."""
+    return reprlib.repr(json.loads(text))
 
 
 def _past(
@@ -59,7 +99,7 @@ def _past(
     """The version on every run in one child, in plain Python, which compares each answer it
     gives to the one recorded: the first call it got wrong, or how the child failed."""
     clock = _Clock()
-    cases = [(_values(each.run), _recorded(each.run)) for each in runs]
+    cases = [(_values(each.run), each.run.answer) for each in runs]
     names = {"math": math, TICK: clock, RUNS: _runner(cases, clock)}
     ran = _child(ModelCall(code, PAST, {}, names), until)
     if not isinstance(ran, ModelRun):
@@ -73,7 +113,7 @@ def _past(
     call = written_call(name, run.going_in)
     if "late" in answer:
         return f"ran past its time limit on {call}"
-    was = reprlib.repr(json.loads(_recorded(run)))
+    was = written_value(run.answer)
     if "raised" in answer:
         return f"{call} was {was}, the version raised {answer['raised']}"
     return f"{call} was {was}, the version gave {answer['gave']}"
@@ -111,11 +151,6 @@ def _followed(
 def _values(run: AskedRun) -> list[object]:
     """The run's values going in, by position, read from their JSON text."""
     return [json.loads(each.value) for each in run.going_in]
-
-
-def _recorded(run: AskedRun) -> str:
-    """The JSON text of the run's recorded answer."""
-    return next(each.value for each in run.changed if each.name == ANSWER)
 
 
 def _child(call: ModelCall, until: float | None) -> ModelRun | Ended:

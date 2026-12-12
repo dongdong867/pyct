@@ -110,7 +110,7 @@ def run_summaries(
     isolation: Isolation = Isolation.AUTO,
 ) -> Summarized:
     """``run()`` on ``spec`` from ``seed`` inside the block that substitutes its package, every
-    input and each formula check in a child forked from this process, with ``provider`` as the
+    input and each version check in a child forked from this process, with ``provider`` as the
     summaries helper. ``isolation`` says where each input runs instead, such as in a fresh
     interpreter."""
     records = provider.records
@@ -158,7 +158,7 @@ def _in_targets(name: str) -> bool:
 @pytest.fixture(autouse=True)
 def one_thread(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """pyct's process as a run has it, one thread: pytest-timeout's watch runs another, and an
-    input's or a formula's child forks beside it safely, since it takes no lock the call needs,
+    input's or a version's child forks beside it safely, since it takes no lock the call needs,
     so no input moves to a fresh interpreter. The target's
     substituted code is kept in a cache folder of the test's own, and each target module is
     imported again under the run's interception (``targets_imported_afresh``)."""

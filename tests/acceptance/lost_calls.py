@@ -1,6 +1,6 @@
-"""The fixtures and replies of the summarize-a-lost-call and track-a-value-through-a-call-summary
-stories' criteria: `C`, its functions, `QUARTER`, `MOD`, `WRONG` and `CAP`, and how a test names a
-loss site's place and its site."""
+"""The fixtures and replies of the summarize-a-lost-call and track-a-lost-call-through-a-version
+stories' criteria: `C`, its functions, the versions and formulas a fake replies with, and how a
+test names a loss site's place and its site."""
 
 from __future__ import annotations
 
@@ -19,25 +19,17 @@ DEDENTED = "targets.summaries.calls::dedented"
 WRAPPED = "targets.summaries.calls::wrapped"
 MATCHED = "targets.summaries.calls::matched"
 BOUNDED = "targets.summaries.calls::bounded"
-DIVIDED = "targets.summaries.calls::divided"
-EACH_DEDENTED = "targets.summaries.calls::each_dedented"
-FORKED = "targets.summaries.calls::forked"
 COMMON = "targets.summaries.calls::common"
+BOTH = "targets.summaries.calls::both"
 # the module `C` is, as a place names it
 MODULE = "targets.summaries.calls"
 
 QUARTER_CODE = 'def summary(n):\n    return {"answer": n % 4}'
-MOD_CODE = 'def summary(n):\n    return {"answer": n * n % 10}'
-# `QUARTER` and `MOD` of the criteria, and a formula that gives `n // 2`
-QUARTER = code_reply(QUARTER_CODE)
-MOD = code_reply(MOD_CODE)
-HALF = code_reply('def summary(n):\n    return {"answer": n // 2}')
 WRONG_CODE = 'def summary(n):\n    return {"answer": n * n}'
-# `WRONG` and `CAP` of track-a-value-through-a-call-summary's criteria
+# formulas of a loss site's answer, as the summaries tool asked for before versions: replies a
+# version's form refuses
+QUARTER = code_reply(QUARTER_CODE)
 WRONG = code_reply(WRONG_CODE)
-CAP = code_reply(
-    'def summary(n):\n    q = n % 4\n    if q > 2:\n        q = 2\n    return {"answer": q}'
-)
 
 # a version of `bin` that gives its answer on every int, and one that leaves out its prefix
 BIN_CODE = (

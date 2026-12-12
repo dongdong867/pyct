@@ -1,9 +1,9 @@
-"""The summaries tool's ask about a loss site and what a stuck moment hands back: the runs an ask
-shows, how its reply is read and checked, what the summary line lists for the site, and the
-outcome of each entry, given records made by hand."""
+"""The summaries tool's ask for a called function's version and what a stuck moment hands back:
+the runs an ask shows, how its reply is read and checked, what the summary line lists for the
+function, and the outcome of each entry, given records made by hand."""
 
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -11,16 +11,7 @@ import pytest
 
 from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
-from pyct.core.entry.in_use import CALLS_IN_USE
-from pyct.core.foundation.branch import (
-    Changed,
-    DropReason,
-    FormulaDrop,
-    GoingIn,
-    LossKind,
-    LossRun,
-    Site,
-)
+from pyct.core.foundation.branch import Callee, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.results.causes import Condition, Reason, Source, SourceKind, WhyEntry
 from pyct.results.coverage import Scope
 from pyct.results.llm_asks import AskCost, SiteSummary, SummaryState, Unanswered, Why
@@ -28,22 +19,21 @@ from pyct.results.record import InputRecord, Stop
 from pyct.results.record import Source as RecordSource
 from pyct.run import call_summaries, model_runs, summaries
 from pyct.run.bounds import Bounds
-from pyct.run.call_summaries import AskedCall
 from pyct.run.notes import (
     AskSkipped,
     Note,
-    SummaryChecked,
-    SummaryFailed,
-    SummaryRead,
-    SummarySkipped,
+    VersionChecked,
+    VersionRead,
+    VersionRefused,
+    VersionSkipped,
 )
 from pyct.run.stuck import Handled, Moment, Outcome
-from pyct.run.summaries import EarlierFormula, Summaries, SummaryReply, SummaryRequest
-from pyct.run.summary_checks import AskedRun, CompleteRun
-from pyct.run.summary_outcomes import SiteState
-from pyct.run.summary_runs import ShownRun, shown_runs
+from pyct.run.summaries import Summaries, SummaryReply, SummaryRequest
+from pyct.run.summary_outcomes import FunctionState
+from pyct.run.summary_runs import shown_runs
 from pyct.run.target import load_target
 from pyct.run.tell import Ask, Tell, Told
+from pyct.run.version_checks import AskedRun, CompleteRun
 from tests.acceptance.harness import REPO_ROOT
 
 FILE = str(REPO_ROOT / "targets" / "summaries" / "calls.py")
@@ -54,12 +44,14 @@ STUCK = str(REPO_ROOT / "targets" / "why" / "stuck.py")
 LOOP = Site(STUCK, 10, 4)
 CALL = Site(STUCK, 26, 7)
 COUNTS = "targets.why.stuck::counts"
-QUARTER = 'def summary(n):\n    return {"answer": n % 4}\n'
-WRONG = 'def summary(n):\n    return {"answer": n * n}\n'
+POW_NAME = "builtins.int.__pow__"
+POW = "def p(self, other, mod=None):\n    return self ** other % mod\n"
+WRONG = "def p(self, other, mod=None):\n    return self * self\n"
 
 
 def shift(line: int, col: int, n: int, by: int, name: str = "__pow__") -> LossRun:
-    """A run of ``pow(n, 1, 2**by)`` at the line and column of ``calls.py``."""
+    """A run of ``pow(n, 1, 2**by)`` at the line and column of ``calls.py``, which runs int's
+    method ``name``."""
     going_in = (
         GoingIn("arg1", str(n), tracked=True),
         GoingIn("arg2", "1", tracked=False),
@@ -71,12 +63,25 @@ def shift(line: int, col: int, n: int, by: int, name: str = "__pow__") -> LossRu
         LossKind.OPERATION,
         going_in,
         (Changed("answer", str(n % 2**by)),),
+        Callee("builtins", f"int.{name}"),
     )
 
 
 def quartered(n: int) -> LossRun:
     """A run of the site `SITE` on ``n``."""
     return shift(SITE.line, SITE.col, n, 2)
+
+
+def binned(line: int, col: int, n: int) -> LossRun:
+    """A run of ``bin(n)`` at the line and column of ``calls.py``."""
+    return LossRun(
+        Site(FILE, line, col),
+        "bin",
+        LossKind.CALL,
+        (GoingIn("arg1", str(n), tracked=True),),
+        (Changed("answer", f'"{bin(n)}"'),),
+        Callee("builtins", "bin"),
+    )
 
 
 def record(*runs: LossRun) -> InputRecord:
@@ -143,17 +148,9 @@ def one_thread(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(model_runs, "running", lambda: 1)
 
 
-@pytest.fixture(autouse=True)
-def no_site_in_use() -> Iterator[None]:
-    """Core's table of loss sites in use, empty after the test, since a formula that passes here
-    comes into use."""
-    yield
-    CALLS_IN_USE.clear()
-
-
 def apart() -> bool:
     """Where a tool built here is told the run's inputs run: each in a process of its own, so
-    that summaries ask about a loss site and a formula that passes comes into use."""
+    that summaries ask about a called function."""
     return True
 
 
@@ -163,7 +160,7 @@ def tool_of(fake: Fake, notes: list[Note], spec: str = SHIFTED) -> Summaries:
 
 
 def turned(fake: Fake, run: Run) -> tuple[Summaries, list[Note]]:
-    """A tool that heard each of the run's records, then gave its loss sites their turn."""
+    """A tool that heard each of the run's records, then gave its functions their turn."""
     notes: list[Note] = []
     tool = tool_of(fake, notes)
     for number, each in enumerate(run.records, start=1):
@@ -177,26 +174,27 @@ def taken(tool: Summaries, run: Run, *entries: WhyEntry) -> Handled:
 
 
 def listed(
-    formula: str | None, state: SummaryState, tries: int, checked_on: int | None = None
+    version: str | None, state: SummaryState, tries: int, checked_on: int | None = None
 ) -> tuple[SiteSummary, ...]:
-    """The site `SITE` as the summary line lists it."""
-    return (SiteSummary("__pow__", FILE, 11, 11, ("answer",), formula, state, tries, checked_on),)
+    """Int's `__pow__`, at the site `SITE`, as the summary line lists it."""
+    return (SiteSummary(POW_NAME, FILE, 11, 11, ("answer",), version, state, tries, checked_on),)
 
 
 def test_the_clock_pauses_for_the_model_s_wait_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     now = [0.0]
     monkeypatch.setattr(summaries, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    picked = call_summaries.shown_runs
 
-    def building(*_args: object, **_kwargs: object) -> str:
+    def picking(runs: Sequence[CompleteRun]) -> tuple[AskedRun, ...]:
         now[0] += 10.0
-        return ""
+        return picked(runs)
 
     class Waits(Fake):
         def summarize(self, request: SummaryRequest) -> SummaryReply | Unanswered:
             now[0] += 3.0
             return super().summarize(request)
 
-    monkeypatch.setattr(call_summaries, "code_with_piece", building)
+    monkeypatch.setattr(call_summaries, "shown_runs", picking)
     run = Run([record(quartered(3))])
 
     turned(Waits(), run)
@@ -245,7 +243,7 @@ def test_a_failed_ask_is_said_and_gives_the_entry_up() -> None:
     assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)
 
 
-def test_a_site_whose_ask_got_no_answer_is_listed_with_no_formula() -> None:
+def test_a_function_whose_ask_got_no_answer_is_listed_with_no_version() -> None:
     failed = Unanswered(Why.TIMED_OUT, "timed out after 30 s", AskCost(2))
 
     tool, _ = turned(Fake(failed), Run([record(quartered(3))]))
@@ -253,59 +251,23 @@ def test_a_site_whose_ask_got_no_answer_is_listed_with_no_formula() -> None:
     assert tool.states() == listed(None, SummaryState.UNANSWERED, 2)
 
 
-def test_a_site_whose_reply_held_no_code_block_is_listed_as_failed() -> None:
+def test_a_function_whose_reply_held_no_code_block_is_listed_as_failed() -> None:
     tool, _ = turned(Fake(), Run([record(quartered(3))]))
 
     assert tool.states() == listed(None, SummaryState.FAILED, 1)
 
 
-def dropped(tool: Summaries, first: InputRecord) -> Run:
-    """The run once its second input, which ran the site, dropped the site's formula in use."""
-    drop = FormulaDrop(SITE, "answer", "1", "2", DropReason.MISMATCH, run=0)
-    second = InputRecord(
-        args={"n": 5},
-        forks=(),
-        covered_lines=frozenset(),
-        losses=(quartered(5),),
-        drops=(drop,),
-    )
-    tool.heard(second, 2)
-    return Run([first, second])
-
-
-def test_a_dropped_site_whose_next_ask_got_no_answer_is_listed_unanswered() -> None:
-    first = record(quartered(3))
-    tool, _ = turned(Fake(SummaryReply(QUARTER, AskCost(1))), Run([first]))
-    run = dropped(tool, first)
-
-    tool.provider = Fake(Unanswered(Why.TIMED_OUT, "timed out after 30 s", AskCost(2)))
-    tool.between(run)
-
-    assert tool.states() == listed(QUARTER, SummaryState.UNANSWERED, 2)
-
-
-def test_a_listed_site_s_ask_the_token_limit_refused_leaves_its_state() -> None:
-    first = record(quartered(3))
-    tool, _ = turned(Fake(SummaryReply(QUARTER, AskCost(1))), Run([first]))
-    run = dropped(tool, first)
-
-    tool.provider = Fake(Unanswered(Why.LIMIT, "token limit reached", AskCost(2)))
-    tool.between(run)
-
-    assert tool.states() == listed(QUARTER, SummaryState.DROPPED, 1, 1)
-
-
 def test_the_token_limit_ends_the_asks_unsaid() -> None:
     limit = Unanswered(Why.LIMIT, "token limit reached", AskCost(1))
 
-    tool, notes = turned(fake := Fake(limit), Run([record(quartered(3), shift(36, 8, 3, 1))]))
+    tool, notes = turned(fake := Fake(limit), Run([record(quartered(3), binned(22, 8, 3))]))
 
     assert len(fake.requests) == 1
     assert notes == []
     assert not tool.can_ask
 
 
-def test_a_site_whose_only_ask_met_the_token_limit_is_not_listed() -> None:
+def test_a_function_whose_only_ask_met_the_token_limit_is_not_listed() -> None:
     limit = Unanswered(Why.LIMIT, "token limit reached", AskCost(1))
 
     tool, _ = turned(Fake(limit), Run([record(quartered(3))]))
@@ -313,78 +275,57 @@ def test_a_site_whose_only_ask_met_the_token_limit_is_not_listed() -> None:
     assert tool.states() == ()
 
 
-def asked_call(runs: Sequence[AskedRun], parameters: tuple[str, ...]) -> AskedCall:
-    """The site `SITE` as an ask sees it, with these complete runs, each of input 1."""
-    complete = tuple(CompleteRun(1, each) for each in runs)
-    return AskedCall(
-        SITE,
-        complete,
-        parameters,
-        (11, 11),
-        "__pow__",
-        LossKind.OPERATION,
-        "pow(n, 1, 4)",
-        None,
-        1,
-        ("n", None, None),
-    )
-
-
 def going(n: str, answer: str = "0") -> AskedRun:
-    return AskedRun((GoingIn("n", n, True),), (Changed("answer", answer),))
+    return AskedRun((GoingIn("arg1", n, True),), (Changed("answer", answer),))
 
 
-def test_the_runs_shown_put_distinct_values_going_in_first_then_distinct_changed_values() -> None:
+def asked(*runs: AskedRun) -> tuple[CompleteRun, ...]:
+    """The runs, each of input 1."""
+    return tuple(CompleteRun(1, each) for each in runs)
+
+
+def test_the_runs_shown_put_distinct_values_going_in_first_then_distinct_answers() -> None:
     # the last run's values going in are held back: its answer is its own
     runs = [going("1"), going("1"), going("1", "1"), going("2"), going("3", "7")]
 
-    assert shown_runs(asked_call(runs, ("n",))) == (
-        ShownRun((("n", "1"),), (("answer", "0"),)),
-        ShownRun((("n", "2"),), (("answer", "0"),)),
-        ShownRun((("n", "1"),), (("answer", "1"),)),
-        ShownRun((("n", "1"),), (("answer", "0"),)),
-    )
+    assert shown_runs(asked(*runs)) == (going("1"), going("2"), going("1", "1"), going("1"))
 
 
 def test_the_runs_shown_are_ten_at_most() -> None:
     runs = [going(str(at)) for at in range(1, 13)]
 
-    shown = shown_runs(asked_call(runs, ("n",)))
+    shown = shown_runs(asked(*runs))
 
-    assert [each.going_in[0][1] for each in shown] == [str(at) for at in range(1, 11)]
+    assert [each.going_in[0].value for each in shown] == [str(at) for at in range(1, 11)]
 
 
-def test_a_checked_formula_takes_the_entry_and_is_kept_for_its_site() -> None:
+def test_a_checked_version_takes_the_entry_and_is_kept_for_its_function() -> None:
     run = Run([record(quartered(3)), record(quartered(13))])
 
-    tool, notes = turned(Fake(SummaryReply(QUARTER, AskCost(1))), run)
+    tool, notes = turned(Fake(SummaryReply(POW, AskCost(1))), run)
 
-    assert notes == [
-        SummaryRead(SITE, "answer = n % 4", call="__pow__"),
-        SummaryChecked(SITE, 2, 1, call="__pow__"),
-    ]
-    in_use = SummaryState.IN_USE
-    assert tool.sites[SITE] == SiteState(
-        ("answer",), "__pow__", attempts=1, formula=QUARTER, checked_on=2, last=in_use
+    assert notes == [VersionRead(POW_NAME, POW), VersionChecked(POW_NAME, 2, 1)]
+    checked = SummaryState.CHECKED
+    assert tool.functions[POW_NAME] == FunctionState(
+        POW_NAME, attempts=1, version=POW, checked_on=2, last=checked
     )
-    assert tool.states() == listed(QUARTER, in_use, 1, 2)
+    assert tool.states() == listed(POW, checked, 1, 2)
     assert taken(tool, run, LOST) == Handled((Outcome.TOOK,), asked=False)
 
 
-def test_a_failed_try_gives_the_entry_up_and_is_kept_with_its_reason() -> None:
+def test_a_refused_version_gives_the_entry_up_and_is_said_with_its_reason() -> None:
     run = Run([record(quartered(3))])
 
     tool, notes = turned(Fake(SummaryReply(WRONG, AskCost(3))), run)
 
-    reason = "at input 1, answer was 3, the formula gave 9"
-    assert notes[-1] == SummaryFailed(SITE, 3, reason, call="__pow__")
-    assert tool.sites[SITE].tries == [EarlierFormula(WRONG, reason)]
-    assert tool.sites[SITE].checked_on is None
+    reason = "int.__pow__(3, 1, 4) was 3, the version gave 9"
+    assert notes[-1] == VersionRefused(POW_NAME, reason)
+    assert tool.functions[POW_NAME].checked_on is None
     assert tool.states() == listed(WRONG, SummaryState.FAILED, 3)
     assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)
 
 
-def test_a_check_that_cannot_run_skips_the_site_at_its_turn(
+def test_a_check_that_cannot_run_skips_the_function_at_its_turn(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class Thread(Fake):
@@ -392,20 +333,19 @@ def test_a_check_that_cannot_run_skips_the_site_at_its_turn(
             monkeypatch.setattr(model_runs, "running", lambda: 2)
             return super().summarize(request)
 
-    tool, notes = turned(Thread(SummaryReply(QUARTER, AskCost(1))), Run([record(quartered(3))]))
+    tool, notes = turned(Thread(SummaryReply(POW, AskCost(1))), Run([record(quartered(3))]))
 
-    assert notes[-1] == SummarySkipped(SITE, "cannot fork", call="__pow__")
-    assert tool.states() == listed(QUARTER, SummaryState.UNCHECKED, 1)
+    assert notes[-1] == VersionSkipped(POW_NAME, "cannot fork")
+    assert tool.states() == listed(POW, SummaryState.UNCHECKED, 1)
 
 
-def test_a_check_the_run_s_deadline_ends_skips_the_site_and_keeps_no_failed_try() -> None:
-    slow = 'def summary(n):\n    return {"answer": math.factorial(10 ** 7)}\n'
+def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
+    slow = "def p(self, other, mod=None):\n    return math.factorial(10 ** 7)\n"
     run = Run([record(quartered(3))], bounds=Bounds(until=time.monotonic() + 0.3))
 
     tool, notes = turned(Fake(SummaryReply(slow, AskCost(1))), run)
 
-    assert notes[-1] == SummarySkipped(SITE, "the run's budget ran out", call="__pow__")
-    assert tool.sites[SITE].tries == []
+    assert notes[-1] == VersionSkipped(POW_NAME, "the run's budget ran out")
     assert tool.states() == listed(slow, SummaryState.UNCHECKED, 1)
 
 
@@ -413,9 +353,9 @@ def test_a_check_the_run_s_deadline_ends_skips_the_site_and_keeps_no_failed_try(
 @pytest.mark.parametrize(
     ("answer", "can_ask"),
     [
-        (SummaryReply(QUARTER, AskCost(1, tokens_left=5)), True),
-        (SummaryReply(QUARTER, AskCost(1, tokens_left=0)), False),
-        (SummaryReply(QUARTER, AskCost(1)), True),
+        (SummaryReply(POW, AskCost(1, tokens_left=5)), True),
+        (SummaryReply(POW, AskCost(1, tokens_left=0)), False),
+        (SummaryReply(POW, AskCost(1)), True),
         (Unanswered(Why.PROVIDER, "provider error 500", AskCost(1, tokens_left=5)), True),
         (Unanswered(Why.LIMIT, "token limit reached", AskCost(1)), False),
     ],

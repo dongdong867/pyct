@@ -116,3 +116,11 @@ def common(n: int) -> str:
     if g == 4:
         return "four"
     return "other"
+
+
+def both(n: int) -> str:
+    t = bin(n)
+    k = pow(n, 1, 4)
+    if t == "0b111" and k == 3:
+        return "seven"
+    return "other"

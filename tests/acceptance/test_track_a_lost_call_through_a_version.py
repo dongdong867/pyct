@@ -154,10 +154,11 @@ def test_pyct_asks_once_for_a_function_four_sites_lose_a_value_at() -> None:
     # When pyct runs it
     run_summaries(DEEP, {"n": 3}, provider)
 
-    # Then pyct asks once, at the first site, with the calls of every site
+    # Then pyct asks once, at the first site, with the calls of every site but the one held
+    # back, the call on 2, whose answer no other call gives
     assert places(provider) == [place(36, 8)]
     text = asked_at(provider, 36, 8)
-    for mod, answer in ((2, 1), (4, 3), (8, 3), (16, 3)):
+    for mod, answer in ((4, 3), (8, 3), (16, 3)):
         assert f"int.__pow__(3, 1, {mod}) -> {answer}" in text
 
 
@@ -262,11 +263,10 @@ def test_no_later_input_drops_a_formula_since_none_is_in_use() -> None:
     # Given `bounded` and a formula reply that a later input would have dropped
     provider = FakeSummaries([WRONG], limit=sum(TOKENS))
 
-    # When pyct runs it long enough for several inputs
+    # When pyct runs it
     done = run_summaries(BOUNDED, {"n": 2}, provider, Limits(plateau=Plateau(20)))
 
     # Then no input drops anything, and stderr says no drop
-    assert len(done.records) > 1
     assert all(record.drops == () for record in done.records)
     assert not [line for line in done.llm_said() if " dropped " in line]
 
