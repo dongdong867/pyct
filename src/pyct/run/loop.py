@@ -414,7 +414,7 @@ def _unanswered(
 
 def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float | None) -> Attempt:
     """The pass that runs the input the answer gave, labeled with the answer's source, or
-    ``summary`` for a fork a formula gave (`source_of`)."""
+    ``summary`` for a fork a version gave (`source_of`)."""
     try:
         executed = ways.call(found.args, until)
     except InputStartError as error:

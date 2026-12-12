@@ -104,12 +104,12 @@ def summed(fork: Branch) -> Branch:
     reads = USING.reads
     if not USING.forming and not reads:
         return fork
-    if USING.forming or _reads_a_formula(fork.expression, reads, USING.clean):
+    if USING.forming or _reads_a_version(fork.expression, reads, USING.clean):
         return dataclasses.replace(fork, summary=True)
     return fork
 
 
-def _reads_a_formula(
+def _reads_a_version(
     expression: Expression, reads: dict[int, list[Expression]], clean: set[int]
 ) -> bool:
     """Whether the expression is or holds a part ``reads`` keeps; a part found to hold one is kept

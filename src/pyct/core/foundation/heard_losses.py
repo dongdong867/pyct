@@ -1,8 +1,8 @@
 """The one slot through which an operation pyct has not taught hands its loss on, to the recording
 of loss runs (`pyct.core.entry.losses`), which hands back what the target gets: the answer, or,
-at a loss site in use, the answer tracked (`pyct.core.entry.calls_in_use`). That recording fills
-it while an input that records them is live, since foundation may not import entry, and empties
-it when the input ends."""
+for a function whose version is in use, the answer tracked (`pyct.core.entry.calls_in_use`). That
+recording fills it while an input that records them is live, since foundation may not import
+entry, and empties it when the input ends."""
 
 from __future__ import annotations
 

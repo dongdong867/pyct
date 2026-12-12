@@ -152,7 +152,7 @@ def test_pyct_asks_once_for_a_function_four_sites_lose_a_value_at() -> None:
     # When pyct runs it
     run_summaries(DEEP, {"n": 3}, provider)
 
-    # Then pyct asks once, at the first site, with the calls of every site but the one held
+    # Then pyct asks once, about the function, with the calls of every site but the one held
     # back, the call on 2, whose answer no other call gives
     assert places(provider) == [POW_NAME]
     text = asked_of(provider, POW_NAME)
