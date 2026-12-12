@@ -327,7 +327,7 @@ def test_a_refused_version_gives_the_entry_up_and_is_said_with_its_reason() -> N
     reason = "int.__pow__(3, 1, 4) was 3, the version gave 9"
     assert notes[-1] == VersionRefused(POW_NAME, reason)
     assert tool.functions[POW_NAME].checked_on is None
-    assert tool.states() == listed(WRONG, SummaryState.FAILED)
+    assert tool.states() == listed(None, SummaryState.FAILED)
     assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)
 
 
@@ -342,7 +342,7 @@ def test_a_check_that_cannot_run_skips_the_function_at_its_turn(
     tool, notes = turned(Thread(SummaryReply(POW, AskCost(1))), Run([record(quartered(3))]))
 
     assert notes[-1] == VersionSkipped(POW_NAME, "cannot fork")
-    assert tool.states() == listed(POW, SummaryState.UNCHECKED)
+    assert tool.states() == listed(None, SummaryState.UNCHECKED)
 
 
 def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
@@ -352,7 +352,7 @@ def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
     tool, notes = turned(Fake(SummaryReply(slow, AskCost(1))), run)
 
     assert notes[-1] == VersionSkipped(POW_NAME, "the run's budget ran out")
-    assert tool.states() == listed(slow, SummaryState.UNCHECKED)
+    assert tool.states() == listed(None, SummaryState.UNCHECKED)
 
 
 # llm-stuck-moment-needs-a-tool-that-can-ask-token-limit

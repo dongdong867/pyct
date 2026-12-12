@@ -361,7 +361,7 @@ def callee_of(callee: object) -> Callee | None:
     kind = _type(target)
     if kind is types.FunctionType or kind in _DESCRIPTORS:
         return _named_by_identity(target)
-    if kind is types.BuiltinFunctionType:
+    if issubclass(kind, types.BuiltinFunctionType):
         owner = target.__self__  # pyrefly: ignore[missing-attribute]
         module = target.__module__ or _type(owner).__module__  # pyrefly: ignore[missing-attribute]
         return Callee(str(module), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
