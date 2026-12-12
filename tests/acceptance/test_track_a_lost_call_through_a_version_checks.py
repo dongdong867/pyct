@@ -22,7 +22,7 @@ from tests.acceptance.llm_summaries import (
     one_thread,  # noqa: F401
     run_summaries,
 )
-from tests.acceptance.lost_calls import BIN, BIN_WRONG, BINNED, POW_WRONG, SQUARED
+from tests.acceptance.lost_calls import BIN, BIN_WRONG, BINNED, QUARTER, SHIFTED
 
 REFUSED = "llm: version of builtins.bin refused: "
 THREE = [{"n": 5}, {"n": 2}, {"n": 3}]
@@ -93,15 +93,16 @@ def test_a_refused_version_names_the_call_its_answer_and_the_version_s() -> None
 
 # llm-version-checked, never used
 def test_a_refused_version_is_never_used_and_the_run_goes_on_plain() -> None:
-    # Given `squared` and a version of int's `__pow__` the check refuses
-    provider = FakeSummaries([POW_WRONG])
+    # Given `shifted` and a reply the check refuses as a version of int's `__pow__`: a formula
+    # of `n` alone, which raises on the call's three values
+    provider = FakeSummaries([QUARTER])
     limits = Limits(plateau=Plateau(8))
 
     # When pyct runs it with summaries, and again with none
-    done = run_summaries(SQUARED, {"n": 2}, provider, limits)
+    done = run_summaries(SHIFTED, {"n": 3}, provider, limits)
     setup = Setup(isolation=Isolation.IN_PROCESS)
-    with interception(SQUARED):
-        alone = run(load_target(SQUARED), {"n": 2}, limits=limits, setup=setup)
+    with interception(SHIFTED):
+        alone = run(load_target(SHIFTED), {"n": 3}, limits=limits, setup=setup)
 
     # Then no input came from a version, and the run took the plain run's inputs
     assert all(record.source is not Source.SUMMARY for record in done.records)
