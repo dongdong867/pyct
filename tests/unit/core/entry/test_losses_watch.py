@@ -104,7 +104,7 @@ def test_a_bound_method_s_run_records_its_receiver_first() -> None:
     assert found == 2
     [run] = runs(sink)
     assert run.going_in == (
-        GoingIn("arg1", '"abcdef"', tracked=False),
+        GoingIn("arg1", '"abcdef"', False),
         GoingIn("arg2", '"c"', True),
     )
     assert run.callee == Callee("builtins", "str.index")
