@@ -76,6 +76,17 @@ def test_a_version_whose_answer_on_the_latest_run_is_not_tracked_is_refused() ->
     assert reason == "its answer on bin(5) is not tracked"
 
 
+def test_a_version_that_loops_forever_is_refused_past_its_time_limit() -> None:
+    # Given a recorded call of bin
+    runs = (call(1, "0b101", (5, True)),)
+
+    # When a version loops forever on it
+    reason = checked("def bin(number):\n    while True:\n        pass", runs, "bin")
+
+    # Then the time check ends the call, and the version is refused for it
+    assert reason == "ran past its time limit on bin(5)"
+
+
 def test_a_check_the_run_s_deadline_ends_is_ended_and_not_refused() -> None:
     # Given a run whose deadline comes before the check's own limit
     until = time.monotonic() + 0.2
