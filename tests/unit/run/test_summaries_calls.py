@@ -121,15 +121,16 @@ def test_no_ask_starts_once_the_run_met_a_stop() -> None:
     assert fake.requests == []
 
 
-def test_a_version_in_use_is_listed_with_its_function_at_its_first_site() -> None:
+def test_a_version_in_use_is_listed_with_its_function_and_every_site_in_code_order() -> None:
     fake, notes = Fake(), []
     summaries = tool(fake, notes)
 
     summaries.between(heard(summaries, [record(shift(37, 8, 13, 2), shift(38, 8, 13, 3))]))
 
     [state] = summaries.states()
-    assert (state.name, state.state, state.checked_on) == (POW_NAME, SummaryState.IN_USE, 2)
-    assert (state.line, state.col, state.changes, state.formula) == (37, 8, ("answer",), POW)
+    assert (state.function, state.state, state.checked_on) == (POW_NAME, SummaryState.IN_USE, 2)
+    assert state.sites == (Site(FILE, 37, 8), Site(FILE, 38, 8))
+    assert state.version == POW
 
 
 @pytest.mark.parametrize(

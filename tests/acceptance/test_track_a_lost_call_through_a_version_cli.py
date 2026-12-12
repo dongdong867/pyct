@@ -99,7 +99,7 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
         "sites": [at(11, 11)],
         "state": "in use",
         "checked_on": 1,
-        "version": POW_CODE,
+        "version": f"{POW_CODE}\n",
     }
 
 
