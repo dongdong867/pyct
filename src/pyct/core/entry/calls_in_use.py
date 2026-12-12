@@ -26,8 +26,8 @@ answer plain, the downgrade is recorded as before, the function's version is
 not used again in the input at any site, and the caller is handed a
 `VersionDrop`. A raise that is neither an ``Exception`` nor a
 ``KeyboardInterrupt`` while the version runs, the input's deadline, drops
-the version too: its drop goes into the input's sink, and the raise passes
-on. A ``KeyboardInterrupt`` passes on alone.
+the version when it had run ``VERSION_SECONDS``: its drop goes into the input's sink, and the
+raise passes on. A deadline sooner, and a ``KeyboardInterrupt``, pass on alone.
 
 A version does not apply, and the target gets the real answer as before,
 while any version runs, so that a version that reaches a call of a function
@@ -41,11 +41,17 @@ from __future__ import annotations
 import contextlib
 import itertools
 import reprlib
+import time
 from collections.abc import Sequence
 from typing import Any, cast, override
 
 from pyct.core.entry import in_use
-from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse, VersionTimeLimitError
+from pyct.core.entry.in_use import (
+    VERSION_SECONDS,
+    VERSIONS_IN_USE,
+    VersionInUse,
+    VersionTimeLimitError,
+)
 from pyct.core.entry.plain_copy import SCALARS
 from pyct.core.entry.plain_json import json_text
 from pyct.core.foundation.branch import (
@@ -128,6 +134,7 @@ def _versioned(
     site: Site, name: str, version: VersionInUse, values: Sequence[object], real: object
 ) -> tuple[object, VersionDrop | None]:
     """The version run on ``values`` at the site, and its answer compared with the real one."""
+    started = time.monotonic()
     try:
         got = placed_at(site, lambda: _running(version, values))
     except VersionTimeLimitError:
@@ -137,7 +144,9 @@ def _versioned(
     except KeyboardInterrupt:
         raise
     except BaseException:
-        _sunk(_dropped(site, name, real, "", DropReason.TIMEOUT))
+        # the input's deadline, which is the version's fault only when it had run its limit
+        if time.monotonic() - started >= VERSION_SECONDS:
+            _sunk(_dropped(site, name, real, "", DropReason.TIMEOUT))
         raise
     text = json_text(got)
     if text is None or text != json_text(real):

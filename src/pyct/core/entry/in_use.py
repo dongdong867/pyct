@@ -45,6 +45,9 @@ class VersionTimeLimitError(Exception):
     version; a version raises only built-in exceptions, so this one is never its own."""
 
 
+# the seconds each call of a version may take
+VERSION_SECONDS = 0.5
+
 # the versions in use, by the module and qualified name of each one's function, which an upper
 # layer fills
 VERSIONS_IN_USE: dict[str, VersionInUse] = {}

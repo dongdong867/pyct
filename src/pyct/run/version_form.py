@@ -27,7 +27,7 @@ import math
 import time
 import types
 
-from pyct.core.entry.in_use import VersionTimeLimitError
+from pyct.core.entry.in_use import VERSION_SECONDS, VersionTimeLimitError
 from pyct.intercept.model_code import Refused, compile_model_code
 from pyct.rewrite.condition import CALLS, LITERALS, ExpressionRules, refusal
 
@@ -49,8 +49,6 @@ _LITERALS = (*LITERALS, bytes)
 
 # the time check pyct writes at the start of the version's body and of each loop turn
 TICK = "__pyct_tick__"
-# the seconds each call of a version may take
-VERSION_SECONDS = 0.5
 # pyct's driver functions after the version: each calls back into pyct with the version
 _PYCT = "__pyct_"
 CALL = "__pyct_call__"
