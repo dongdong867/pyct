@@ -60,10 +60,10 @@ def test_a_version_that_gives_every_recorded_answer_passes() -> None:
     # When pyct checks it on the three calls `binned` recorded
     done = run_summaries(BINNED, THREE, provider)
 
-    # Then it passes, kept as checked on the three
+    # Then it passes on the three and comes into use
     assert refused(done) == []
     [listed] = done.result.summaries
-    assert (listed.state, listed.checked_on) == (SummaryState.CHECKED, 3)
+    assert (listed.state, listed.checked_on) == (SummaryState.IN_USE, 3)
 
 
 # llm-version-checked, the checked line
