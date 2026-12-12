@@ -75,6 +75,19 @@ def test_a_version_whose_answer_on_the_latest_run_is_not_tracked_is_refused() ->
     assert reason == "its answer on bin(5) is not tracked"
 
 
+def test_a_constant_answer_on_a_path_forked_on_a_tracked_value_passes() -> None:
+    # Given a recorded call of bin on 0, whose value going in was tracked
+    runs = (call(1, "0b0", (0, True)),)
+
+    # When a version tests the tracked value and gives the recorded answer as a constant there
+    reason = checked(
+        "def bin(number):\n    if number == 0:\n        return '0b0'\n    return '0b1'", runs, "bin"
+    )
+
+    # Then it passes, since its answer on that path follows from the tracked value's fork
+    assert reason is None
+
+
 def test_a_version_that_loops_forever_is_refused_past_its_time_limit() -> None:
     # Given a recorded call of bin
     runs = (call(1, "0b101", (5, True)),)
