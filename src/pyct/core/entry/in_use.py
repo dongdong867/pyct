@@ -45,6 +45,11 @@ class CallInUse:
     formula: Callable[[Mapping[str, object]], Mapping[str, object]]
 
 
+class VersionTimeLimitError(Exception):
+    """A call of a version ran past its time limit, raised by the time check pyct writes into the
+    version; a version raises only built-in exceptions, so this one is never its own."""
+
+
 # the loss sites in use, by the file, line and column of each, which an upper layer fills
 CALLS_IN_USE: dict[_Place, CallInUse] = {}
 
