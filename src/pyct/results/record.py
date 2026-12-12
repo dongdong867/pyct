@@ -13,9 +13,9 @@ from pyct.core.foundation.branch import (
     Branch,
     Fact,
     ForkSite,
-    FormulaDrop,
     LossRun,
     Site,
+    VersionDrop,
 )
 from pyct.results.coverage import Coverage, Reach
 from pyct.results.failure import Failure
@@ -36,8 +36,8 @@ class Source(StrEnum):
     LLM_SEED = "llm_seed"
     # an input the solver gave for the LLM's rewrite of a condition it gave up on
     REWRITE = "rewrite"
-    # an input run again once a loss site's formula came into use, or one the solver gave for a
-    # formula's fork: one a formula recorded, or one that reads a value a formula gave
+    # an input run again once a called function's version came into use, or one the solver gave
+    # for a version's fork: one a version recorded, or one that reads a value a version gave
     SUMMARY = "summary"
 
 
@@ -84,8 +84,9 @@ class InputRecord:
     ask gave, a kept rewrite's included, and None for every other input. It is
     a measurement, which no two runs share, so two records compare without it.
     ``first_covered`` is the lines this input covered that no earlier input
-    and not the import did, keyed by file as coverage is. ``drops`` are each loss site's
-    formula dropped in the input (`pyct.core.entry.calls_in_use`), which no line prints, and
+    and not the import did, keyed by file as coverage is. ``drops`` are each called
+    function's version dropped in the input (`pyct.core.entry.calls_in_use`), which no line
+    prints, and
     ``losses`` the recorded runs of its loss sites, with summaries switched on
     (`pyct.core.entry.losses`), which no line prints either.
     """
@@ -102,7 +103,7 @@ class InputRecord:
     reach: Reach = field(default_factory=Reach)
     solver_seconds: float | None = field(default=None, compare=False)
     first_covered: Mapping[str, frozenset[int]] = field(default_factory=dict)
-    drops: tuple[FormulaDrop, ...] = ()
+    drops: tuple[VersionDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
 
 
@@ -339,7 +340,7 @@ def why_uncovered(
 
 def _from_a_pass(record: InputRecord) -> bool:
     """Whether a pass's sat ask gave the input: the solver's, a kept rewrite's, which carries
-    its ask's seconds as a try's input does not, or one for a fork a formula gave, which carries
+    its ask's seconds as a try's input does not, or one for a fork a version gave, which carries
     them as an input run again does not."""
     if record.source in (Source.REWRITE, Source.SUMMARY):
         return record.solver_seconds is not None

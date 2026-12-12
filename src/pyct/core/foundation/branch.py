@@ -97,8 +97,8 @@ class Branch:
     `is` held on that pass; None on any other fork. see-why reads an `is` test's sides from it
     (``results.senses``). Like ``lost_as``, it is not part of the fork, and it is not printed.
 
-    ``summary`` is set on a fork a loss site's formula recorded, or whose condition reads a value a
-    formula gave (``pyct.core.entry.in_use.summed``): an input aimed at it is labeled
+    ``summary`` is set on a fork a called function's version recorded, or whose condition reads a
+    value a version gave (``pyct.core.entry.in_use.summed``): an input aimed at it is labeled
     ``summary``. Like ``lost_as``, it is not part of the fork, and it is not printed.
     """
 
@@ -219,6 +219,12 @@ class Callee:
     file: str | None = None
     line: int | None = None
 
+    @property
+    def name(self) -> str:
+        """Its module and qualified name, such as ``builtins.int.__pow__``, which every call site
+        of one function shares."""
+        return f"{self.module}.{self.qualname}"
+
 
 @dataclass(frozen=True)
 class LossRun:
@@ -236,24 +242,24 @@ class LossRun:
 
 
 class DropReason(StrEnum):
-    """Why a loss site's formula was dropped in an input: the answer it gave is not the target's,
-    it raised, or it gave no answer."""
+    """Why a called function's version was dropped in an input: the answer it gave is not the
+    real call's, it raised, or it ran past its time limit or the input's deadline."""
 
     MISMATCH = "mismatch"
     RAISED = "raised"
-    MISSING = "missing"
+    TIMEOUT = "timeout"
 
 
 @dataclass(frozen=True)
-class FormulaDrop:
-    """A loss site's formula dropped in an input, at a run of the site
+class VersionDrop:
+    """A called function's version dropped in an input, at a run of a loss site that called it
     (`pyct.core.entry.calls_in_use`).
 
-    ``site`` is the site's file, line and column, and ``name`` the name the
-    formula failed on, ``answer``. ``value`` is the target's real answer as
-    JSON text, and ``got`` the formula's answer as JSON text, or as Python
-    writes it when it has none, the raise's type name, or empty when it gave
-    none. ``run`` is the position of the run it was dropped on among the
+    ``site`` is the site's file, line and column, and ``name`` the called
+    function's module and qualified name (`Callee.name`). ``value`` is the
+    real call's answer as Python writes it, and ``got`` the version's answer
+    as Python writes it, the raise's type name, or empty when it ran past its
+    time limit. ``run`` is the position of the run it was dropped on among the
     input's recorded runs of the site, from 0, or None when that run is not
     recorded.
     """
@@ -267,8 +273,8 @@ class FormulaDrop:
 
 
 # what a sink holds: the forks, the facts, the downgrades, the recorded runs of loss sites, and the
-# formulas dropped, in the order they happened
-type SinkItem = Branch | Fact | Downgrade | LossRun | FormulaDrop
+# versions dropped, in the order they happened
+type SinkItem = Branch | Fact | Downgrade | LossRun | VersionDrop
 
 
 class BranchSink(Protocol):
@@ -292,14 +298,14 @@ _SITES: dict[tuple[int, int], tuple[weakref.ref[types.CodeType], Site]] = {}
 # tuple, set in one store, so the alarm landing mid-update never pairs one with another's site
 _LAST: list[tuple[types.CodeType | None, int, Site]] = [(None, -1, Site(file="", line=0, col=0))]
 
-# set while a loss site's formula runs, to the site, where each fork, fact and downgrade it records
-# is placed
+# set while a called function's version runs, to the loss site, where each fork, fact and downgrade
+# it records is placed
 _PLACED_AT: list[Site | None] = [None]
 
 
 def placed_at[T](site: Site, call: Callable[[], T]) -> T:
-    """``call()``, each site it asks `site_of` for being ``site``: a loss site's for the formula
-    that stands for its answer, so each fork, fact and downgrade the formula records sits there."""
+    """``call()``, each site it asks `site_of` for being ``site``: a loss site's for the version
+    that stands for its answer, so each fork, fact and downgrade the version records sits there."""
     before = _PLACED_AT[0]
     try:
         _PLACED_AT[0] = site
@@ -322,7 +328,7 @@ def site_of(frame: types.FrameType | None) -> Site:
     """The position of ``frame``, or of the innermost frame outside pyct that called it.
 
     A caller that knows its own caller hands that frame in, which spares the
-    walk one step on a path a loop runs on every pass. While a formula runs it is the site
+    walk one step on a path a loop runs on every pass. While a version runs it is the site
     `placed_at` gives.
     """
     placed = _PLACED_AT[0]
@@ -358,7 +364,7 @@ def lost_at(name: str, frame: types.FrameType) -> Downgrade:
     """The downgrade ``name`` made from ``frame``, or from the frame outside pyct that called it.
 
     The same call at the same instruction is the same downgrade, so it is
-    built once and handed back while the calls repeat. While a formula runs it sits at the site
+    built once and handed back while the calls repeat. While a version runs it sits at the site
     `placed_at` gives, and is kept for no repeat.
     """
     placed = _PLACED_AT[0]

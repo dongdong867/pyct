@@ -93,8 +93,20 @@ class VersionNotUsed:
     reason: str
 
 
+@dataclass(frozen=True)
+class VersionDropped:
+    """The version of ``function`` in use was dropped at the run's input ``number``, from 1, and
+    why: a call it got wrong, or one that ran past its time limit."""
+
+    function: str
+    number: int
+    reason: str
+
+
 # each summaries note names its called function by its module and qualified name
-type VersionNote = VersionRead | VersionChecked | VersionRefused | VersionSkipped | VersionNotUsed
+type VersionNote = (
+    VersionRead | VersionChecked | VersionRefused | VersionSkipped | VersionNotUsed | VersionDropped
+)
 
 # rewrites' own notes are declared in ``pyct.rewrite.notes``, which says them below this layer
 type Note = (

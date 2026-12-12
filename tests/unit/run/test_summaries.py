@@ -3,7 +3,7 @@ the runs an ask shows, how its reply is read and checked, what the summary line 
 function, and the outcome of each entry, given records made by hand."""
 
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -11,6 +11,7 @@ import pytest
 
 from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
+from pyct.core.entry.in_use import VERSIONS_IN_USE
 from pyct.core.foundation.branch import Callee, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.results.causes import Condition, Reason, Source, SourceKind, WhyEntry
 from pyct.results.coverage import Scope
@@ -144,8 +145,12 @@ class Fake:
 
 
 @pytest.fixture(autouse=True)
-def one_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+def one_thread(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """pyct's process as a run has it, one thread; core's table of versions in use is left
+    empty."""
     monkeypatch.setattr(model_runs, "running", lambda: 1)
+    yield
+    VERSIONS_IN_USE.clear()
 
 
 def apart() -> bool:
@@ -299,17 +304,18 @@ def test_the_runs_shown_are_ten_at_most() -> None:
     assert [each.going_in[0].value for each in shown] == [str(at) for at in range(1, 11)]
 
 
-def test_a_checked_version_takes_the_entry_and_is_kept_for_its_function() -> None:
+def test_a_checked_version_takes_the_entry_and_comes_into_use_for_its_function() -> None:
     run = Run([record(quartered(3)), record(quartered(13))])
 
     tool, notes = turned(Fake(SummaryReply(POW, AskCost(1))), run)
 
     assert notes == [VersionRead(POW_NAME, POW), VersionChecked(POW_NAME, 2, 1)]
-    checked = SummaryState.CHECKED
+    in_use = SummaryState.IN_USE
     assert tool.functions[POW_NAME] == FunctionState(
-        POW_NAME, attempts=1, version=POW, checked_on=2, last=checked
+        POW_NAME, attempts=1, version=POW, checked_on=2, last=in_use
     )
-    assert tool.states() == listed(POW, checked, 1, 2)
+    assert tool.states() == listed(POW, in_use, 1, 2)
+    assert set(VERSIONS_IN_USE) == {POW_NAME}
     assert taken(tool, run, LOST) == Handled((Outcome.TOOK,), asked=False)
 
 

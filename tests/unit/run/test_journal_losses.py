@@ -13,11 +13,11 @@ from pyct.core.foundation.branch import (
     Callee,
     Changed,
     DropReason,
-    FormulaDrop,
     GoingIn,
     LossKind,
     LossRun,
     Site,
+    VersionDrop,
 )
 from pyct.run.isolation import Inputs, Isolation
 from pyct.run.journal import DROP, HEAD, LOSS, RECORDS, RUN_ROOM, JournalWriter
@@ -145,13 +145,13 @@ def test_a_loss_record_of_the_wrong_shape_is_a_problem(payload: bytes) -> None:
     assert reading.problem == f"could not read the input's facts at byte {RECORDS + HEAD.size + 8}"
 
 
-DROPPED = FormulaDrop(SITE, "answer", "[1.5]", '"1.5"', DropReason.MISMATCH, run=2)
+DROPPED = VersionDrop(SITE, "builtins.float.__mod__", "1.5", "'1.5'", DropReason.MISMATCH, run=2)
 
 
-def test_a_dropped_formula_reads_back_as_it_was_written_among_the_other_facts() -> None:
+def test_a_dropped_version_reads_back_as_it_was_written_among_the_other_facts() -> None:
     buffer = bytearray(RECORDS + 8192 + ROOM)
     writer = JournalWriter(buffer, runs=ROOM)
-    raised = FormulaDrop(Site("u.py", 9, 0), "é", "", "ZeroDivisionError", DropReason.RAISED)
+    raised = VersionDrop(Site("u.py", 9, 0), "é.f", "1", "ZeroDivisionError", DropReason.RAISED)
 
     writer.line(2)
     writer.drop(DROPPED)

@@ -10,7 +10,9 @@ test calls a model.
 import re
 
 from pyct.config.budget import Budget
+from pyct.config.goal import Goal
 from pyct.config.limits import Limits
+from pyct.config.plateau import Plateau
 from pyct.results.failure import FailureKind
 from pyct.results.record import InputRecord, Source
 from tests.acceptance.llm_summaries import (
@@ -154,8 +156,10 @@ DEEP_SITES = [at(36, 8), at(37, 8), at(38, 8), at(40, 11)]
 def test_a_drop_at_one_site_drops_the_version_at_every_site() -> None:
     # Given `deep`, whose four `pow` calls share int's `__pow__`, and a version of it that is wrong
     # at the first site once `n` passes 9
-    # When pyct runs it
-    done = versioned(DEEP, {"n": 3}, PAST_NINE)
+    provider = FakeSummaries([PAST_NINE])
+
+    # When pyct runs it past full coverage, for failures
+    done = run_summaries(DEEP, {"n": 3}, provider, Limits(plateau=Plateau(20), goal=Goal.BUGS))
 
     # Then the input that drops it records the downgrade at all four sites, and so does each
     # input after it

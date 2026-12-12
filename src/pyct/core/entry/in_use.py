@@ -1,23 +1,24 @@
-"""The loss sites in use, which an upper layer fills, and what every formula in use shares: the
-answer's name, the copy of a list or dict going in that a formula reads, and the marks on the
-forks a formula's values reach.
+"""The versions in use, which an upper layer fills, and what every version in use shares: the
+answer's name, the copy of a list or dict going in that a version reads, and the marks on the
+forks a version's values reach.
 
-An upper layer puts each loss site in use in `CALLS_IN_USE`, by its file,
-line and column, before an input starts; `pyct.core.entry.calls_in_use`
-reads it then. While a formula runs (`USING.forming`), each fork it
-records is marked ``summary``, and so is a later fork of the input whose
-condition holds the term of a value a formula gave there (`summed`), so
-that an input aimed at one says the formula gave it. A formula value
-whose term is a bare name, a parameter handed back as it is, has no term
-of its own, and the forks that read it are not marked. `start` and
-`forget` clear what the marks know for each input.
+An upper layer puts each called function's version in use in
+`VERSIONS_IN_USE`, by the function's module and qualified name, before an
+input starts; `pyct.core.entry.calls_in_use` reads it then. While a version
+runs (`USING.forming`), each fork it records is marked ``summary``, and so
+is a later fork of the input whose condition holds the term of a value a
+version gave there (`summed`), so that an input aimed at one says the
+version gave it. A version value whose term is a bare name, a parameter
+handed back as it is, has no term of its own, and the forks that read it
+are not marked. `start` and `forget` clear what the marks know for each
+input.
 """
 
 from __future__ import annotations
 
 import copy
 import dataclasses
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import cast
 
@@ -27,22 +28,16 @@ from pyct.core.foundation.branch import Branch, Expression
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
 
-type _Place = tuple[str, int, int]
-
-# the one name a loss site's formula gives a value for
+# the name a loss run gives the answer of the call
 ANSWER = "answer"
 
 
 @dataclass(frozen=True)
-class CallInUse:
-    """A loss site's formula (`pyct.core.entry.calls_in_use`): the name of the downgrade it
-    stands for, each value going in's parameter by its position, None for a constant the formula
-    does not take, and the call that takes each parameter's value by name and answers
-    ``answer``'s."""
+class VersionInUse:
+    """A called function's version in use (`pyct.core.entry.calls_in_use`): the call that takes
+    the values going in by position, a method's receiver first, and gives the version's answer."""
 
-    name: str
-    positions: tuple[str | None, ...]
-    formula: Callable[[Mapping[str, object]], Mapping[str, object]]
+    version: Callable[..., object]
 
 
 class VersionTimeLimitError(Exception):
@@ -50,12 +45,13 @@ class VersionTimeLimitError(Exception):
     version; a version raises only built-in exceptions, so this one is never its own."""
 
 
-# the loss sites in use, by the file, line and column of each, which an upper layer fills
-CALLS_IN_USE: dict[_Place, CallInUse] = {}
+# the versions in use, by the module and qualified name of each one's function, which an upper
+# layer fills
+VERSIONS_IN_USE: dict[str, VersionInUse] = {}
 
 
 class _Using:
-    """The live input's marks: whether a formula is running, and what `summed` knows of the
+    """The live input's marks: whether a version is running, and what `summed` knows of the
     input's terms."""
 
     __slots__ = ("clean", "forming", "reads")
@@ -65,7 +61,7 @@ class _Using:
 
     def clear(self) -> None:
         self.forming = False
-        # each part of a term known to be or to hold the term of a value a formula gave in the
+        # each part of a term known to be or to hold the term of a value a version gave in the
         # input, by its id, the part kept so that its id stays its own
         self.reads: dict[int, list[Expression]] = {}
         # the ids of the parts known to hold none, each reachable from a fork the input keeps
@@ -76,7 +72,7 @@ USING = _Using()
 
 
 def start() -> None:
-    """An input goes live: no fork reads a value a formula gave yet."""
+    """An input goes live: no fork reads a value a version gave yet."""
     USING.clear()
 
 
@@ -86,9 +82,9 @@ def forget() -> None:
 
 
 def gave(values: Iterable[object]) -> None:
-    """Keep the term of each tracked value a formula gave, for `summed`. A walk that finds no term
+    """Keep the term of each tracked value a version gave, for `summed`. A walk that finds no term
     adds every part it reached to the clean parts, so a clean part can hold a term kept now only
-    when that term is itself clean, as when the formula hands back a term it was given; only
+    when that term is itself clean, as when the version hands back a term it was given; only
     then is no part known clean any more."""
     terms = [term for each in values if isinstance(term := _term(each), list)]
     USING.reads.update((id(term), term) for term in terms)
@@ -101,10 +97,10 @@ def _term(value: object) -> Expression:
 
 
 def summed(fork: Branch) -> Branch:
-    """The fork, marked ``summary`` when a formula is running, so that it recorded the fork, or
-    when its condition holds, as the very list, the term of a value a formula gave in the
+    """The fork, marked ``summary`` when a version is running, so that it recorded the fork, or
+    when its condition holds, as the very list, the term of a value a version gave in the
     input; else the fork itself. A part found to hold no such term is not walked again in the
-    input, unless a later formula hands back a term it was given that is such a part."""
+    input, unless a later version hands back a term it was given that is such a part."""
     reads = USING.reads
     if not USING.forming and not reads:
         return fork
@@ -138,7 +134,7 @@ def _reads_a_formula(
 
 def as_it_went_in(value: object) -> object:
     """A list or dict going in as a copy of the list or dict itself, one level deep, taken each time
-    a watched call in a file that holds a loss site in use is given it: a call that adds, removes
+    a watched call of a function with a version in use is given it: a call that adds, removes
     or replaces its items leaves the copy as it went in. A tracked one's copy is tracked by the
     same form and records no fork. One with no form, or whose length is not the one pyct last
     saw, gets a plain copy (`plain_copy`), which runs none of the methods the target wrote for

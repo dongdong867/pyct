@@ -30,6 +30,7 @@ from pyct.run.notes import (
     SeedDropped,
     SeedsKept,
     VersionChecked,
+    VersionDropped,
     VersionNote,
     VersionNotUsed,
     VersionRead,
@@ -187,6 +188,7 @@ def note_line(note: Note) -> str | None:
             | VersionRefused()
             | VersionSkipped()
             | VersionNotUsed()
+            | VersionDropped()
         ):
             return version_line(note)
         case _:
@@ -213,6 +215,8 @@ def version_line(note: VersionNote) -> str:
             return _escaped(f"{at} skipped: {reason}")
         case VersionNotUsed(_, reason):
             return _escaped(f"{at} not used: {reason}")
+        case VersionDropped(_, number, reason):
+            return _escaped(f"{at} dropped at input {number}: {reason}")
 
 
 def rewrite_line(note: RewriteNote) -> str:

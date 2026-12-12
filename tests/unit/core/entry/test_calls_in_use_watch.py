@@ -1,4 +1,4 @@
-"""A loss site in use at a watched call and at a `math` call pyct does not follow: the formula
+"""A version in use at a watched call and at a `math` call pyct does not follow: the version
 runs on the arguments as the watch was given them, each list as a copy made then, or on the
 `math` call's arguments, and on a match the target gets the real answer tracked."""
 
@@ -6,23 +6,24 @@ import builtins
 import contextlib
 import json
 import math
-import sys
 import textwrap
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 
 from pyct.core.entry import in_use, losses, substitutes, watch
-from pyct.core.entry.in_use import CALLS_IN_USE, CallInUse
+from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse
 from pyct.core.entry.recorded import MOST_RUNS
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation import escapes
-from pyct.core.foundation.branch import Downgrade, FormulaDrop, LossRun, SinkItem
+from pyct.core.foundation.branch import Downgrade, LossRun, SinkItem, VersionDrop
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 
-type Formula = Callable[[Mapping[str, object]], Mapping[str, object]]
+type Version = Callable[..., object]
+
+DEDENT = "textwrap.dedent"
 
 
 @pytest.fixture(autouse=True)
@@ -31,10 +32,10 @@ def no_call_open() -> None:
 
 
 @contextlib.contextmanager
-def using(line: int, col: int, call: CallInUse, *, alone: bool = True) -> Iterator[list[SinkItem]]:
-    """A live input whose call runs alone unless ``alone`` is False, ``call`` in use at the line
-    and column of this file, whose sink is the list yielded."""
-    CALLS_IN_USE[(__file__, line, col)] = call
+def using(name: str, version: Version, *, alone: bool = True) -> Iterator[list[SinkItem]]:
+    """A live input whose call runs alone unless ``alone`` is False, ``version`` in use for the
+    function ``name``, whose sink is the list yielded."""
+    VERSIONS_IN_USE[name] = VersionInUse(version)
     sink: list[SinkItem] = []
     in_use.start()
     losses.start(sink, alone=alone)
@@ -44,27 +45,19 @@ def using(line: int, col: int, call: CallInUse, *, alone: bool = True) -> Iterat
         losses.forget()
         in_use.forget()
         escapes.forget()
-        CALLS_IN_USE.clear()
+        VERSIONS_IN_USE.clear()
 
 
-def here() -> int:
-    """The line after the one that called this."""
-    return sys._getframe(1).f_lineno + 1
-
-
-def stripped(values: Mapping[str, object]) -> Mapping[str, object]:
-    s = values["s"]
-    assert isinstance(s, str)
-    return {"answer": s.strip()}
+def stripped(s: str) -> object:
+    return s.strip()
 
 
 def downgrades(sink: list[SinkItem]) -> list[Downgrade]:
     return [item for item in sink if type(item) is Downgrade]
 
 
-def test_a_watched_call_s_formula_runs_on_its_arguments_as_given() -> None:
-    line = here() + 2
-    with using(line, 12, CallInUse("textwrap.dedent", ("s",), stripped)) as sink:
+def test_a_watched_call_s_version_runs_on_its_arguments_as_given() -> None:
+    with using(DEDENT, stripped) as sink:
         s = ConcolicStr.made("  ab", "s", sink)
         t = answer(called(textwrap.dedent)(given(s)), "textwrap.dedent")
 
@@ -79,32 +72,28 @@ def grown(items: list[object]) -> int:
     return len(items)
 
 
-def test_a_watched_call_s_formula_reads_each_list_as_it_was_given() -> None:
+def test_a_watched_call_s_version_reads_each_list_as_it_was_given() -> None:
     seen: list[int] = []
 
-    def counted(values: Mapping[str, object]) -> Mapping[str, object]:
-        items = values["items"]
-        assert isinstance(items, list)
+    def counted(items: list[object]) -> object:
         seen.append(len(items))
-        return {"answer": len(items) + 1}
+        return len(items) + 1
 
-    line = here() + 2
-    with using(line, 12, CallInUse("grown", ("items",), counted)) as sink:
+    with using(f"{grown.__module__}.grown", counted) as sink:
         items: list[object] = [ConcolicInt.made(3, expression="x", sink=sink)]
         n = answer(called(grown)(given(items)), "grown")
 
     assert (n, items[1:], seen) == (2, [0], [1])
-    assert [item for item in sink if type(item) is FormulaDrop] == []
+    assert [item for item in sink if type(item) is VersionDrop] == []
 
 
-def gave_n(values: Mapping[str, object]) -> Mapping[str, object]:
-    return {"answer": values["n"]}
+def gave_n(n: int, m: int) -> object:
+    return n
 
 
-def test_a_math_call_s_formula_runs_on_its_arguments() -> None:
+def test_a_math_call_s_version_runs_on_its_arguments() -> None:
     gcd = substitutes.call(math.gcd)
-    line = here() + 2
-    with using(line, 12, CallInUse("gcd", ("n", None), gave_n)) as sink:
+    with using("math.gcd", gave_n) as sink:
         n = ConcolicInt.made(12, expression="n", sink=sink)
         k = gcd(n, 0)
 
@@ -114,8 +103,7 @@ def test_a_math_call_s_formula_runs_on_its_arguments() -> None:
 
 
 def test_a_watched_call_in_a_call_that_does_not_run_alone_keeps_its_downgrade() -> None:
-    line = here() + 2
-    with using(line, 12, CallInUse("d", ("s",), stripped), alone=False) as sink:
+    with using(DEDENT, stripped, alone=False) as sink:
         s = ConcolicStr.made("  ab", "s", sink)
         t = answer(called(textwrap.dedent)(given(s)), "d")
 
@@ -123,16 +111,13 @@ def test_a_watched_call_in_a_call_that_does_not_run_alone_keeps_its_downgrade() 
     assert [each.name for each in downgrades(sink)] == ["d"]
 
 
-def lstripped(values: Mapping[str, object]) -> Mapping[str, object]:
-    s = values["s"]
-    assert isinstance(s, str)
-    return {"answer": s.lstrip()}
+def lstripped(s: str) -> object:
+    return s.lstrip()
 
 
 def test_a_watched_call_dropped_past_its_first_runs_keeps_the_run_it_failed_on() -> None:
     texts = [" a", " b", " c", " d\n e"]
-    line = here() + 3
-    with using(line, 12, CallInUse("textwrap.dedent", ("s",), lstripped)) as sink:
+    with using(DEDENT, lstripped) as sink:
         for text in texts:
             s = ConcolicStr.made(text, "s", sink)
             answer(called(textwrap.dedent)(given(s)), "textwrap.dedent")
@@ -140,12 +125,12 @@ def test_a_watched_call_dropped_past_its_first_runs_keeps_the_run_it_failed_on()
     runs = [item for item in sink if type(item) is LossRun]
     assert len(runs) == MOST_RUNS + 1 == len(texts)
     assert runs[-1].going_in[0].value == json.dumps(" d\n e")
-    [drop] = [item for item in sink if type(item) is FormulaDrop]
+    [drop] = [item for item in sink if type(item) is VersionDrop]
     assert drop.run == MOST_RUNS
     assert sink.index(drop) > sink.index(runs[-1])
 
 
-def test_a_watched_call_beside_the_site_in_use_keeps_its_arguments_on_its_first_start_only(
+def test_only_a_watched_call_of_a_function_in_use_keeps_its_arguments_as_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     copied: list[object] = []
@@ -155,17 +140,16 @@ def test_a_watched_call_beside_the_site_in_use_keeps_its_arguments_on_its_first_
         return value
 
     monkeypatch.setattr(watch, "as_it_went_in", copying)
-    line = here() + 3
-    with using(line, 12, CallInUse("textwrap.dedent", ("s",), stripped)) as sink:
+    with using(DEDENT, stripped) as sink:
         for text in [" a", " b", " c"]:
             s = ConcolicStr.made(text, "s", sink)
             answer(called(textwrap.dedent)(given(s)), "textwrap.dedent")
             answer(called(textwrap.indent)(given(s), " "), "textwrap.indent")
 
-    assert [str(each) for each in copied] == [" a", " a", " b", " c"]
+    assert [str(each) for each in copied] == [" a", " b", " c"]
 
 
-def test_a_watched_call_at_a_site_in_use_runs_no_import_statement_once_it_recorded_its_runs(
+def test_a_watched_call_of_a_function_in_use_runs_no_import_once_it_recorded_its_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     imported: list[str] = []
@@ -176,8 +160,7 @@ def test_a_watched_call_at_a_site_in_use_runs_no_import_statement_once_it_record
         return real(name, *args, **kwargs)
 
     t: object = None
-    line = here() + 4
-    with using(line, 16, CallInUse("d", ("s",), stripped)) as sink:
+    with using(DEDENT, stripped) as sink:
         for each in range(MOST_RUNS + 2):
             if each == MOST_RUNS:
                 monkeypatch.setattr(builtins, "__import__", counted)

@@ -16,15 +16,18 @@ clock.
 A reply's version is read and checked for its form (``pyct.run.version_form``),
 then checked on the function's recorded runs and for an answer pyct follows
 (``pyct.run.version_checks``). A version that fails a check is refused, said
-with its reason, and not asked for again this run; one that passes both is
-kept as checked (``pyct.run.call_turns``). A check whose child could not
-start, or that the run's deadline ended, leaves the version unchecked, said.
+with its reason, and not asked for again this run; one that passes both
+comes into use, or is kept as checked when it cannot, and the latest input
+that recorded a call of its function runs again, labeled ``summary``
+(``pyct.run.call_turns``). A check whose child could not start, or that the
+run's deadline ended, leaves the version unchecked, said.
 
 The summary line lists each function an ask was sent for, at its first site,
-with what came of its last ask sent (``SummaryState``): its version checked;
-failed, by a check or a reply with no code block; unanswered; or unchecked,
-when the check could not run or the deadline ended it. An ask the token limit
-refused sent nothing and leaves that as it was.
+with what came of its last ask sent (``SummaryState``): its version in use,
+checked, or dropped by an input; failed, by a check or a reply with no code
+block; unanswered; or unchecked, when the check could not run or the
+deadline ended it. An ask the token limit refused sent nothing and leaves
+that as it was.
 
 ``SummaryProvider`` and the ask's request and reply are declared in ``pyct.run.summary_asks``.
 """
@@ -34,13 +37,14 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from pyct.binding.bind import Seed
 from pyct.config.llm import SUMMARIES_TOOL
 from pyct.core.entry.losses import ANSWER
 from pyct.core.foundation.branch import Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
 from pyct.results.llm_asks import AskCost, SiteSummary, SummaryState, Unanswered, Why
-from pyct.results.record import InputRecord
+from pyct.results.record import InputRecord, Source, Stop
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import AskedFunction
 from pyct.run.call_turns import CallTurns
@@ -56,7 +60,7 @@ from pyct.run.notes import (
 from pyct.run.stuck import Handled, Kind, Moment, Running
 from pyct.run.summary_asks import SummaryProvider, SummaryReply, SummaryRequest
 from pyct.run.summary_outcomes import FunctionState, outcome
-from pyct.run.target import Target
+from pyct.run.target import Target, argument_checks
 from pyct.run.tell import Told
 from pyct.run.token_limit import TokenLimit
 from pyct.run.version_checks import Ended, check_version
@@ -93,6 +97,8 @@ class Summaries:
         self.files = SourceFiles()
         # the functions the inputs recorded runs of, each asked about once per run
         self.calls = CallTurns(self)
+        # the inputs, by their numbers in the run, to run again once the turns end
+        self.again: list[int] = []
 
     @property
     def can_ask(self) -> bool:
@@ -153,7 +159,8 @@ class Summaries:
         that could not run, or that the run's deadline ended, leaves the version unchecked."""
         state.version = reply.code
         name = function.name
-        code = compiled_version(reply.code, f"<version {name}>")
+        file = f"<version {name}>"
+        code = compiled_version(reply.code, file)
         if isinstance(code, Refused):
             self._refused(state, code.reason)
             return
@@ -168,18 +175,25 @@ class Summaries:
             return
         state.checked_on = len(function.runs)
         self.told.note(VersionChecked(name, len(function.runs), hidden))
-        state.last = self.calls.kept(function)
+        state.last = self.calls.kept(function, reply.code, file, code)
 
     def run_again(self, run: Running) -> None:
-        """Run no input again: no version is in use, so none would give the solver a new fork."""
+        """Run again the inputs the versions put in use since the last time recorded calls of
+        their functions, each once, in run order, labeled ``summary``. With none waiting, as at
+        most passes, it reads nothing."""
+        if not self.again:
+            return
+        again, self.again = self.again, []
+        _run_again(run, again, self.target)
 
     def heard(self, record: InputRecord, number: int) -> None:
         """An input the run kept as its input ``number``, which the functions' turns hear
         (``pyct.run.call_turns``)."""
-        self.calls.heard(record)
+        self.calls.heard(record, number)
 
     def close(self) -> None:
-        """The run ends: no version of its is in use, so nothing is left to take out."""
+        """The run ends: no version of its is in use any more."""
+        self.calls.in_use.close()
 
     def _refused(self, state: FunctionState, reason: str) -> None:
         """A refused version, said; its function is not asked about again this run."""
@@ -228,3 +242,14 @@ class Summaries:
                 )
             )
         return tuple(sorted(listed, key=lambda each: (each.file, each.line, each.col)))
+
+
+def _run_again(run: Running, numbers: list[int], target: Target) -> None:
+    """Run again each input ``numbers`` names, by its number in the run, from 1, once, in run
+    order, labeled ``summary``, with no plan, so that each version in use gives the solver its
+    forks. Stops once one meets a stop."""
+    checks = argument_checks(target)
+    for number in sorted(set(numbers)):
+        args = run.records[number - 1].args
+        if isinstance(run.run_input(Seed.of(args, checks, target.home), Source.SUMMARY), Stop):
+            return

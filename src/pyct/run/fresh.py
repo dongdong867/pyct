@@ -9,8 +9,10 @@ library, so it is the way only when forking is unsafe.
 
 Only the input crosses on the way in: pyct's import path, the target's name
 and file, the arguments, the deadline and the interception pyct's own
-process holds open, pickled into a file the new interpreter reads. The new
-interpreter opens the same interception before it imports the target.
+process holds open, then the text of each version in use as the request is
+made (`pyct.run.version_runner`), pickled into a file the new interpreter
+reads. The new interpreter compiles and puts in use those versions, then
+opens the same interception before it imports the target.
 Every fresh interpreter of one run gets the same hash seed, so a target
 whose path follows the order of a set of strings takes the same path for
 the same input in each of them. The facts
@@ -44,6 +46,7 @@ from pyct.run.journal import CAPACITY, RUN_ROOM, JournalWriter
 from pyct.run.journal_reader import JournalReader
 from pyct.run.process import InputStartError, ending, watched
 from pyct.run.target import execution_context, load_target
+from pyct.run.version_runner import handed_versions, install
 
 # what the new interpreter runs: the pyct package this process runs, imported from the folder
 # that holds it, which then leaves the path again; then pyct's run code, whose own modules come
@@ -105,6 +108,7 @@ def _requested(request: int, watch: JournalWriter) -> Failure | None:
     with os.fdopen(request, "rb") as handed:
         sys.path[:] = pickle.load(handed)
         spec, file, args, until, losses, interception = pickle.load(handed)
+        install(pickle.load(handed))
     with _intercepting(interception):
         target = dataclasses.replace(load_target(spec, keep_import_lines=False), file=file)
         context = execution_context(target, alone=True, losses=losses)
@@ -135,7 +139,8 @@ def _journal() -> Generator[tuple[int, mmap.mmap]]:
 def _request(
     spec: str, file: str, args: Mapping[str, object], until: float | None, *, losses: bool = False
 ) -> Generator[int]:
-    """The input, pickled into an unlinked file: the import path first, then the call.
+    """The input, pickled into an unlinked file: the import path first, then the call, then
+    the versions in use.
 
     The path comes first, so the arguments unpickle where their own modules import.
     pickle recurses once per level of the arguments, so a seed nested past
@@ -146,6 +151,7 @@ def _request(
             handed = stack.enter_context(tempfile.TemporaryFile())
             pickle.dump(list(sys.path), handed)
             pickle.dump((spec, file, dict(args), until, losses, current()), handed)
+            pickle.dump(handed_versions(), handed)
             handed.flush()
         except (OSError, pickle.PicklingError, TypeError, AttributeError, RecursionError) as error:
             raise InputStartError(

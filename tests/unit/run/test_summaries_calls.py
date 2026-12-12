@@ -2,11 +2,12 @@
 run of, and asks for a version of each once per run, in the order noted, while it can still ask,
 skipping the functions a version cannot stand for; given records made by hand."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 import pytest
 
+from pyct.core.entry.in_use import VERSIONS_IN_USE
 from pyct.core.foundation.branch import Callee, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.results.causes import Condition, Reason, Source, SourceKind, WhyEntry
 from pyct.results.coverage import Scope
@@ -49,9 +50,12 @@ class Fake:
 
 
 @pytest.fixture(autouse=True)
-def one_thread(monkeypatch: pytest.MonkeyPatch) -> None:
-    """pyct's process as a run has it, one thread."""
+def one_thread(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """pyct's process as a run has it, one thread; core's table of versions in use is left
+    empty."""
     monkeypatch.setattr(model_runs, "running", lambda: 1)
+    yield
+    VERSIONS_IN_USE.clear()
 
 
 def tool(fake: Fake, notes: list[Note], limit: TokenLimit | None = None) -> Summaries:
@@ -117,14 +121,14 @@ def test_no_ask_starts_once_the_run_met_a_stop() -> None:
     assert fake.requests == []
 
 
-def test_a_checked_version_is_listed_with_its_function_at_its_first_site() -> None:
+def test_a_version_in_use_is_listed_with_its_function_at_its_first_site() -> None:
     fake, notes = Fake(), []
     summaries = tool(fake, notes)
 
     summaries.between(heard(summaries, [record(shift(37, 8, 13, 2), shift(38, 8, 13, 3))]))
 
     [state] = summaries.states()
-    assert (state.name, state.state, state.checked_on) == (POW_NAME, SummaryState.CHECKED, 2)
+    assert (state.name, state.state, state.checked_on) == (POW_NAME, SummaryState.IN_USE, 2)
     assert (state.line, state.col, state.changes, state.formula) == (37, 8, ("answer",), POW)
 
 

@@ -20,6 +20,7 @@ from pyct.run.call_turns import VersionsInUse
 from pyct.run.fresh import _request
 from pyct.run.isolation import Inputs, Isolation
 from pyct.run.target import load_target
+from pyct.run.version_checks import VERSION_SECONDS
 from pyct.run.version_form import compiled_version
 from pyct.run.version_runner import (
     VersionInPyctProcessError,
@@ -56,7 +57,7 @@ def versions() -> Iterator[dict[str, VersionInUse]]:
 
 
 def version_text(text: str = POW, name: str = NAME) -> VersionText:
-    return VersionText(text, name, FILE)
+    return VersionText(text, name, FILE, VERSION_SECONDS)
 
 
 def compiled(text: VersionText) -> types.CodeType:

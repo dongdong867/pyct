@@ -11,7 +11,7 @@ import types
 import pytest
 
 from pyct.core.entry import in_use
-from pyct.core.entry.in_use import CallInUse
+from pyct.core.entry.in_use import VersionInUse
 from pyct.intercept.model_code import compile_model_code
 from pyct.results.failure import Failure, FailureKind
 from pyct.run import model_runs
@@ -148,12 +148,12 @@ def test_a_process_running_a_second_thread_cannot_fork() -> None:
     assert done == CannotFork()
 
 
-def test_a_child_meets_no_loss_site_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
-    site = CallInUse("__pow__", ("n", None, None), lambda values: values)
-    monkeypatch.setitem(in_use.CALLS_IN_USE, (FILE, 2, 4), site)
+def test_a_child_meets_no_version_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    version = VersionInUse(lambda *values: values)
+    monkeypatch.setitem(in_use.VERSIONS_IN_USE, "builtins.int.__pow__", version)
 
-    done = ran("def f():\n    return in_use()\n", {}, in_use=lambda: len(in_use.CALLS_IN_USE))
+    done = ran("def f():\n    return in_use()\n", {}, in_use=lambda: len(in_use.VERSIONS_IN_USE))
 
     assert done.answer == "0"
     # the table in pyct's process is as it was
-    assert in_use.CALLS_IN_USE[(FILE, 2, 4)] is site
+    assert in_use.VERSIONS_IN_USE["builtins.int.__pow__"] is version
