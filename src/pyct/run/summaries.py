@@ -152,7 +152,6 @@ class Summaries:
         those its request showed and the ``not_shown`` it did not, and for an answer pyct follows:
         kept when it passes, said with ``not_shown``, else refused, said with its reason. A check
         that could not run, or that the run's deadline ended, leaves the version unchecked."""
-        state.version = reply.code
         name = function.name
         file = f"<version {name}>"
         code = compiled_version(reply.code, file)
@@ -169,6 +168,7 @@ class Summaries:
             self._refused(state, failed)
             return
         state.checked_on = len(function.runs)
+        state.version = reply.code
         self.told.note(VersionChecked(name, len(function.runs), not_shown))
         state.last = self.calls.kept(function, reply.code, file, code)
 

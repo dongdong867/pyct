@@ -192,7 +192,8 @@ def receivers_of(callee: object) -> list[object]:
     any other callee, a function of a module, a static method and a class method included, since
     a class method's name already names its class."""
     kind = _type(callee)
-    if kind is not types.MethodType and kind is not types.BuiltinMethodType:
+    # a subtype counts: a method of a C type that records its defining class is one
+    if not issubclass(kind, (types.MethodType, types.BuiltinMethodType)):
         return []
     owner = callee.__self__  # pyrefly: ignore[missing-attribute]
     return [] if owner is None or issubclass(_type(owner), (types.ModuleType, type)) else [owner]

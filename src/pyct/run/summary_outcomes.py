@@ -15,7 +15,7 @@ from pyct.run.stuck import Outcome
 @dataclass
 class FunctionState:
     """One called function an ask was sent for, across the run: its module and qualified name,
-    the version the last reply held, the runs the version was checked on once it is, and what
+    the version that passed the checks, the runs it was checked on, and what
     came of the last ask sent for it, unanswered until its answer is read. An ask the token limit
     refused sent nothing and changes none of these."""
 
