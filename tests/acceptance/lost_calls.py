@@ -1,6 +1,6 @@
 """The fixtures and replies of the summarize-a-lost-call and track-a-lost-call-through-a-version
 stories' criteria: `C`, its functions, the versions and formulas a fake replies with, and how a
-test names a loss site's place and its site."""
+test names a called function and a loss site."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ MATCHED = "targets.summaries.calls::matched"
 BOUNDED = "targets.summaries.calls::bounded"
 COMMON = "targets.summaries.calls::common"
 BOTH = "targets.summaries.calls::both"
-# the module `C` is, as a place names it
-MODULE = "targets.summaries.calls"
+# the function the loss sites of `shifted`, `squared` and `deep` call, as an ask names its place
+POW_NAME = "builtins.int.__pow__"
 
 QUARTER_CODE = 'def summary(n):\n    return {"answer": n % 4}'
 WRONG_CODE = 'def summary(n):\n    return {"answer": n * n}'
@@ -65,11 +65,6 @@ def at(line: int, col: int) -> str:
     return f"{C}:{line}:{col}"
 
 
-def place(line: int, col: int) -> str:
-    """A site in `C` as an ask names its place."""
-    return f"{MODULE}:{line}:{col}"
-
-
 def places(provider: FakeSummaries) -> list[str]:
-    """The place of each ask the provider got, in order."""
+    """The place of each ask the provider got, in order: the function it asks a version of."""
     return [request.place for request in provider.requests]

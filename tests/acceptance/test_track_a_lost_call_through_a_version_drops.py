@@ -22,7 +22,7 @@ from tests.acceptance.llm_summaries import (
     one_thread,  # noqa: F401
     run_summaries,
 )
-from tests.acceptance.lost_calls import BOUNDED, DEEP, at, place, places
+from tests.acceptance.lost_calls import BOUNDED, DEEP, POW_NAME, at, places
 from tests.acceptance.test_track_a_lost_call_through_a_version_in_use import (
     after_checked,
     downgraded,
@@ -31,7 +31,6 @@ from tests.acceptance.test_track_a_lost_call_through_a_version_in_use import (
     versioned,
 )
 
-POW_NAME = "builtins.int.__pow__"
 # the site of `pow(n, 2, 10)` in `bounded`, as stderr writes it
 POW_SITE = at(84, 8)
 # a version of int's `__pow__` that is right on `bounded`'s seed, `pow(2, 2, 10)`, and wrong
@@ -179,7 +178,7 @@ def test_after_a_drop_the_function_stays_plain_with_no_ask_again() -> None:
     done = versioned(BOUNDED, {"n": 2}, SQUARE, provider=provider)
 
     # Then pyct asked once, and each input from the drop on records the downgrade
-    assert places(provider) == [place(84, 8)]
+    assert places(provider) == [POW_NAME]
     record = dropped_input(done)
     for each in done.records[done.records.index(record) :]:
         assert downgraded(each, "__pow__") == [POW_SITE], each

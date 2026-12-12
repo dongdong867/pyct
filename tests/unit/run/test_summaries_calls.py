@@ -70,8 +70,8 @@ def heard(summaries: Summaries, records: Sequence[InputRecord]) -> Run:
     return Run(records)
 
 
-def lines(fake: Fake) -> list[str]:
-    return [request.place.rsplit(":", 2)[1] for request in fake.requests]
+def places(fake: Fake) -> list[str]:
+    return [request.place for request in fake.requests]
 
 
 def test_each_function_an_input_recorded_is_asked_about_once_in_the_order_recorded() -> None:
@@ -83,7 +83,7 @@ def test_each_function_an_input_recorded_is_asked_about_once_in_the_order_record
     summaries.between(heard(summaries, [TWO, TWO]))
 
     assert [request.function for request in fake.requests] == ["builtins.bin", POW_NAME]
-    assert lines(fake) == ["22", "36"]
+    assert places(fake) == ["builtins.bin", POW_NAME]
     assert len(run.paused) == 2
 
 
@@ -95,7 +95,7 @@ def test_a_function_a_later_input_first_records_is_asked_about_at_the_next_turn(
     summaries.between(heard(summaries, [first]))
     summaries.between(heard(summaries, [first, record(binned(22, 8, 9))]))
 
-    assert lines(fake) == ["36", "22"]
+    assert places(fake) == [POW_NAME, "builtins.bin"]
 
 
 def test_no_ask_starts_once_the_token_limit_is_reached() -> None:
@@ -105,7 +105,7 @@ def test_no_ask_starts_once_the_token_limit_is_reached() -> None:
 
     summaries.between(heard(summaries, [TWO]))
 
-    assert lines(fake) == ["22"]
+    assert places(fake) == ["builtins.bin"]
     assert limit.reached
     assert not summaries.can_ask
 

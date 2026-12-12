@@ -16,7 +16,7 @@ from tests.acceptance.llm_summaries import (
     FakeSummaries,
     one_thread,  # noqa: F401
 )
-from tests.acceptance.lost_calls import POW_WRONG, SQUARED, C, place
+from tests.acceptance.lost_calls import POW_NAME, POW_WRONG, SQUARED, C
 
 # `counts(s)`: a loop counts the "z"s of `s` into `t`, and `if t > 25:` on line 13 guards
 # `return "many"` on line 14
@@ -53,6 +53,6 @@ def test_a_lost_value_s_no_fork_line_goes_to_summaries_and_rewrites_send_nothing
     # then `if r == 9:` on line 30, whose false side guards `return "other"` on line 32
     ran = run_rewrites(SQUARED, {"n": 3}, rewrites, LIMITS, summaries)
 
-    assert place(29, 8) in [request.place for request in summaries.requests]
+    assert POW_NAME in [request.place for request in summaries.requests]
     assert 32 in ran.result.coverage.uncovered[C]
     assert rewrites.requests == []

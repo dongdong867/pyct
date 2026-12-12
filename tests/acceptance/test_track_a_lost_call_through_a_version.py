@@ -40,14 +40,12 @@ from tests.acceptance.lost_calls import (
     MATCHED,
     POW,
     POW_CODE,
+    POW_NAME,
     POW_WRONG,
     SHIFTED,
     WRONG,
-    place,
     places,
 )
-
-POW_NAME = "builtins.int.__pow__"
 
 
 def indented(code: str) -> str:
@@ -60,9 +58,9 @@ def said_of(done: Summarized, function: str) -> list[str]:
     return [line for line in done.llm_said() if line.startswith(f"llm: version of {function}")]
 
 
-def asked_at(provider: FakeSummaries, line: int, col: int) -> str:
-    """The text of the one ask whose place is the site at the line and column of `C`."""
-    [request] = [each for each in provider.requests if each.place == place(line, col)]
+def asked_of(provider: FakeSummaries, function: str) -> str:
+    """The text of the one ask whose place is the function's name."""
+    [request] = [each for each in provider.requests if each.place == function]
     return request_text(request)
 
 
@@ -156,8 +154,8 @@ def test_pyct_asks_once_for_a_function_four_sites_lose_a_value_at() -> None:
 
     # Then pyct asks once, at the first site, with the calls of every site but the one held
     # back, the call on 2, whose answer no other call gives
-    assert places(provider) == [place(36, 8)]
-    text = asked_at(provider, 36, 8)
+    assert places(provider) == [POW_NAME]
+    text = asked_of(provider, POW_NAME)
     for mod, answer in ((4, 3), (8, 3), (16, 3)):
         assert f"int.__pow__(3, 1, {mod}) -> {answer}" in text
 
@@ -180,7 +178,7 @@ def test_a_refused_version_is_not_asked_for_again(monkeypatch: pytest.MonkeyPatc
 
     # Then pyct asked once, and its later turns asked no more
     assert len(turns) >= 2
-    assert places(provider) == [place(11, 11)]
+    assert places(provider) == [POW_NAME]
     assert len([line for line in said_of(done, POW_NAME) if " refused: " in line]) == 1
 
 
@@ -193,7 +191,7 @@ def test_the_request_shows_the_callee_s_source_when_its_file_reads() -> None:
     run_summaries(DEDENTED, {"s": "  ab"}, provider)
 
     # Then the request shows the callee's source, and not the caller's code
-    text = asked_at(provider, 63, 8)
+    text = asked_of(provider, "textwrap.dedent")
     source = textwrap.dedent(inspect.getsource(textwrap.dedent)).rstrip()
     assert f"# textwrap.dedent\n{source}" in text
     assert "def dedented(" not in text
@@ -208,7 +206,7 @@ def test_the_request_names_a_function_written_in_c_by_module_and_name() -> None:
     run_summaries(BINNED, {"n": 2}, provider)
 
     # Then the request names it by its module and qualified name, and shows no code
-    text = asked_at(provider, 22, 8)
+    text = asked_of(provider, "builtins.bin")
     assert "builtins.bin" in text
     assert "def binned(" not in text
     assert "source is not shown" in text
@@ -223,7 +221,7 @@ def test_the_request_shows_each_recorded_call_with_its_arguments_and_answer() ->
     run_summaries(BINNED, [{"n": 5}, {"n": 2}, {"n": 3}], provider)
 
     # Then the request shows the calls, each written with its arguments and its answer
-    text = asked_at(provider, 22, 8)
+    text = asked_of(provider, "builtins.bin")
     assert "bin(5) -> '0b101'" in text
     assert "bin(2) -> '0b10'" in text
 
@@ -240,7 +238,7 @@ def test_a_function_whose_answer_is_a_list_gets_no_ask() -> None:
     assert said_of(done, "re.findall") == [
         "llm: version of re.findall skipped: the answer is a list"
     ]
-    assert place(77, 8) not in places(provider)
+    assert "re.findall" not in places(provider)
 
 
 # llm-summary-for-a-call-pyct-cannot-follow, removed
@@ -252,7 +250,7 @@ def test_the_ask_asks_for_one_python_function_never_a_formula() -> None:
     run_summaries(SHIFTED, {"n": 3}, provider)
 
     # Then the request asks for one Python function, a version, and never for a formula
-    text = asked_at(provider, 11, 11)
+    text = asked_of(provider, POW_NAME)
     assert f"a Python version of {POW_NAME}" in text
     assert "def summary(" not in text
     assert '"answer"' not in text

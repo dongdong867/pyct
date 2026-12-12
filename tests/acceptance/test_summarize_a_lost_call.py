@@ -7,10 +7,8 @@ Each run has summaries on with a fake provider, its package intercepted with the
 each loop's runs and each input forked; no test calls a model.
 """
 
-import textwrap
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import pytest
 
@@ -40,11 +38,11 @@ from tests.acceptance.lost_calls import (
     LATE,
     MEASURED,
     POW,
+    POW_NAME,
     POW_WRONG,
     SHIFTED,
     WRAPPED,
     C,
-    place,
     places,
 )
 
@@ -93,7 +91,7 @@ def test_pyct_asks_about_a_loss_no_missed_line_reads() -> None:
 
     run_summaries(LATE, {"s": "a", "n": 3}, provider)
 
-    assert place(53, 11) in places(provider)
+    assert POW_NAME in places(provider)
 
 
 # llm-summary-for-a-call-pyct-cannot-follow-asks-once-per-run
@@ -114,7 +112,7 @@ def test_pyct_asks_about_a_loss_once_in_a_run_whose_every_input_records_it(
 
     assert len(turns) >= 2
     assert all(record.losses for record in done.records)
-    assert places(provider) == [place(11, 11)]
+    assert places(provider) == [POW_NAME]
 
 
 # llm-summary-for-a-call-pyct-cannot-follow-asks-once-per-run, once no line is left to win
@@ -130,14 +128,10 @@ def test_pyct_asks_about_no_loss_once_every_line_is_covered() -> None:
 # llm-summary-for-a-call-pyct-cannot-follow-asks-at-a-library-site
 def test_pyct_asks_about_a_loss_inside_the_standard_library() -> None:
     provider = FakeSummaries([POW_WRONG])
-    lines = Path(textwrap.__file__).read_text(encoding="utf-8").splitlines()
-    line = next(at for at, text in enumerate(lines, start=1) if "text.expandtabs(" in text)
-    col = lines[line - 1].index("text.expandtabs(")
 
     run_summaries(WRAPPED, {"s": "a\tb"}, provider)
 
-    [request] = [each for each in provider.requests if each.place == f"textwrap:{line}:{col}"]
-    assert request.function == "builtins.str.expandtabs"
+    assert "builtins.str.expandtabs" in places(provider)
 
 
 # llm-summary-for-a-call-pyct-cannot-follow-skipped-answer-python-converts
@@ -232,7 +226,7 @@ def test_no_moment_comes_once_a_loss_site_s_ask_reached_the_token_limit(
 
     done = run_summaries(LATE, LATE_SEED, provider)
 
-    assert places(provider) == [place(53, 11)]
+    assert places(provider) == [POW_NAME]
     assert causes == []
     alone = plain(LATE, LATE_SEED, ONE_MOMENT)
     assert done.result.stopped == alone.stopped
@@ -246,7 +240,7 @@ def test_a_moment_comes_after_a_loss_site_s_ask_that_failed(moments: list[int]) 
 
     done = run_summaries(LATE, LATE_SEED, provider)
 
-    assert places(provider) == [place(53, 11)]
+    assert places(provider) == [POW_NAME]
     assert "llm: summaries ask skipped: provider error 500" in done.said
     assert moments
     assert provider.inputs_then[0] <= moments[0]
