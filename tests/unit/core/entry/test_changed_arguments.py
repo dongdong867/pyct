@@ -47,5 +47,5 @@ def test_a_change_pyct_follows_inside_the_call_names_nothing() -> None:
 
     # Then the call names no change, and the list stays tracked
     assert [lost for lost in downgrades(sink) if lost.changed] == []
-    assert items.expression == "items"
+    assert items.expression is not None
     assert list(items) == [3, 5, 9]

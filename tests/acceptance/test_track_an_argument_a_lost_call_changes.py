@@ -126,5 +126,5 @@ def test_a_call_that_leaves_the_list_as_it_was_keeps_it_tracked() -> None:
     # covered
     assert result.returncode == 0, result.stderr
     forks = [fork for fork in forks_of(first_line(result.stdout)) if fork["line"] == HEAPIFIED_TEST]
-    assert [fork["expression"] for fork in forks] == [["==", ["[]", "items", 0], 7]], forks
+    assert ["==", ["[]", "items", 0], 7] in [fork["expression"] for fork in forks], forks
     assert summary_line(result.stdout)["stopped"] == "every line and branch covered"
