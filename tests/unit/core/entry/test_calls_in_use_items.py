@@ -4,7 +4,8 @@ the real answer, with its downgrade, when no item is. Here at int's `__pow__`, m
 answer a tuple or list, through foundation's slot, with versions set by hand."""
 
 from collections import namedtuple
-from collections.abc import Callable
+from collections.abc import Sequence
+from typing import cast
 
 import pytest
 
@@ -13,15 +14,14 @@ from pyct.core.foundation.values import downgraded
 from pyct.core.numbers.ints import ConcolicInt
 from tests.unit.core.entry.test_calls_in_use import downgrades, drops, tracked, using
 
-type Version = Callable[..., object]
-
 Pair = namedtuple("Pair", ["low", "high"])
 
 
-def lost_pow(n: ConcolicInt, answer: object) -> object:
+def lost_pow(n: ConcolicInt, answer: Sequence[object]) -> Sequence[object]:
     """What the target gets from a call of int's `__pow__` on ``n`` whose real answer is
     ``answer``, a loss at the caller's line."""
-    return downgraded(int, "__pow__", calling=lambda *values: answer)(n, 1, 4)
+    lost = downgraded(int, "__pow__", calling=lambda *values: answer)
+    return cast("Sequence[object]", lost(n, 1, 4))
 
 
 def by_four(n: int, other: int, mod: int) -> object:
@@ -33,12 +33,13 @@ def test_a_tuple_answer_is_a_tuple_of_the_real_items_each_tracked() -> None:
     with using(by_four) as sink:
         # When its call on a tracked 13 answers the tuple (1, 3)
         got = lost_pow(tracked(13, sink), (1, 3))
-        _ = bool(got[1] == 7)  # pyrefly: ignore[bad-index]
+        _ = bool(got[1] == 7)
 
     # Then the target gets a tuple of the real items, each tracked with the version's term, no
     # downgrade or drop is recorded, and a later fork on an item is marked
     assert type(got) is tuple
-    assert [(type(each), int.__int__(each), each.expression) for each in got] == [
+    items = cast("Sequence[ConcolicInt]", got)
+    assert [(type(each), int.__int__(each), each.expression) for each in items] == [
         (ConcolicInt, 1, ["%", "n", 4]),
         (ConcolicInt, 3, ["//", "n", 4]),
     ]
@@ -80,7 +81,9 @@ def test_an_item_the_version_gave_with_no_term_stays_plain() -> None:
 
 
 @pytest.mark.parametrize("real", [(), [], (1, 3)])
-def test_an_answer_with_no_tracked_item_is_the_real_answer_with_its_downgrade(real: object) -> None:
+def test_an_answer_with_no_tracked_item_is_the_real_answer_with_its_downgrade(
+    real: Sequence[object],
+) -> None:
     # Given int's `__pow__` in use with a version that answers the real answer's items as constants
     def constants(n: int, other: int, mod: int) -> object:
         return real
@@ -100,7 +103,7 @@ def test_only_a_tuple_or_list_of_exact_scalars_is_tracked() -> None:
     # Given int's `__pow__` in use with a version that answers a tuple of two terms
     with using(by_four) as sink:
         held = ConcolicInt.made(1, expression="k", sink=sink)
-        cases: list[object] = [Pair(1, 3), (held, 3), [[1], 3], (None, 3)]
+        cases: list[Sequence[object]] = [Pair(1, 3), (held, 3), [[1], 3], (None, 3)]
         # When its call on a tracked 13 answers a tuple subclass, a tuple that holds a tracked
         # item, a list that holds a list, a tuple that holds None, and a plain tuple
         handed = [lost_pow(tracked(13, sink), real) for real in cases]
@@ -108,7 +111,7 @@ def test_only_a_tuple_or_list_of_exact_scalars_is_tracked() -> None:
 
     # Then each but the plain tuple is handed on as it is, and the plain tuple is tracked
     assert all(got is real for got, real in zip(handed, cases, strict=True))
-    assert [type(each) for each in plain] == [ConcolicInt, ConcolicInt]  # pyrefly: ignore[not-iterable]
+    assert [type(each) for each in plain] == [ConcolicInt, ConcolicInt]
     assert drops(sink) == []
 
 

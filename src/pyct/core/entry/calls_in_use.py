@@ -16,10 +16,14 @@ list or dict as a copy made then (`pyct.core.entry.in_use.as_it_went_in`).
 Each fork, fact and downgrade the version records is placed at the site,
 and each fork it records is marked ``summary``.
 
-The two answers are compared by their JSON text. On a match the target
+The two answers are compared by their JSON text, a tuple's written as a
+JSON array (`pyct.core.entry.plain_json.answer_text`). On a match the target
 gets the real answer tracked with the version's term, and no downgrade is
-recorded there; a version answer with no term leaves the real answer plain,
-and the downgrade is recorded as before. On a mismatch, a raise of an
+recorded there; for a tuple or list, a new one of the real answer's type
+whose real items are each tracked with the term of the version's item at
+its place, a version item with no term leaving its real item plain. A
+version answer with no term, or with no item that has one, leaves the real
+answer as it is, and the downgrade is recorded as before. On a mismatch, a raise of an
 ``Exception``, or a call that runs past its time limit
 (`pyct.core.entry.in_use.VersionTimeLimitError`), the target gets the real
 answer plain, the downgrade is recorded as before, the function's version is
@@ -32,8 +36,9 @@ raise passes on. A deadline sooner, and a ``KeyboardInterrupt``, pass on alone.
 A version does not apply, and the target gets the real answer as before,
 while any version runs, so that a version that reaches a call of a function
 in use does not call that function's version; when the values going in were
-not kept; and when the real answer's type is not exactly int, float, str or
-bool, so that the target never loses a subclass's own attributes.
+not kept; and when the real answer is not one a version can stand for
+(`pyct.core.entry.in_use.stands_for`), so that the target never loses a
+subclass's own attributes.
 """
 
 from __future__ import annotations
@@ -51,9 +56,11 @@ from pyct.core.entry.in_use import (
     VERSIONS_IN_USE,
     VersionInUse,
     VersionTimeLimitError,
+    answer_items,
+    stands_for,
 )
 from pyct.core.entry.plain_copy import SCALARS
-from pyct.core.entry.plain_json import json_text
+from pyct.core.entry.plain_json import answer_text
 from pyct.core.foundation.branch import (
     BranchSink,
     Callee,
@@ -70,8 +77,6 @@ from pyct.core.numbers.ints import ConcolicInt
 # `reprlib` writes, and how many levels deep, as `reprlib` writes them
 _SEQUENCES = (list, tuple, set, frozenset)
 _SHOWN, _DEEPEST = 7, 6
-# the real answers a version in use hands on tracked: Python's own, never a subclass
-_ANSWERS = frozenset({int, float, str, bool})
 
 
 class _Live:
@@ -126,8 +131,8 @@ def answered(
 
 def _applies(values: Sequence[object] | None, real: object) -> bool:
     """Whether the version is tried on this call: no version running, the values going in kept,
-    and a real answer of Python's own scalar types."""
-    return not in_use.USING.forming and values is not None and type(real) in _ANSWERS
+    and a real answer a version can stand for."""
+    return not in_use.USING.forming and values is not None and stands_for(real)
 
 
 def _versioned(
@@ -148,16 +153,38 @@ def _versioned(
         if time.monotonic() - started >= VERSION_SECONDS:
             _sunk(_dropped(site, name, real, "", DropReason.TIMEOUT))
         raise
-    text = json_text(got)
-    if text is None or text != json_text(real):
+    text = answer_text(got)
+    if text is None or text != answer_text(real):
         return real, _dropped(site, name, real, _written(got), DropReason.MISMATCH)
+    if type(real) is list or type(real) is tuple:
+        return _tracked_items(got, real), None
     if type(got) not in SCALARS:
         return real, None
-    tracked = cast(ConcolicInt, got)
-    # the real answer is of the version answer's kind, as their JSON texts are one
-    made = type(tracked).made(cast(int, real), tracked.expression, tracked.sink)
+    made = _made(got, real)
     in_use.gave((made,))
     return made, None
+
+
+def _tracked_items(got: object, real: object) -> object:
+    """The target's tuple or list, as the version answered ``got`` and the call ``real``: a new one
+    of the real answer's type, each real item tracked where the version's item is, or the real
+    answer itself when none is."""
+    items = [
+        _made(each, item) if type(each) in SCALARS else item
+        for each, item in zip(answer_items(got), answer_items(real), strict=True)
+    ]
+    made = [item for item in items if type(item) in SCALARS]
+    if not made:
+        return real
+    in_use.gave(made)
+    return items if type(real) is list else tuple(items)
+
+
+def _made(got: object, real: object) -> object:
+    """The real value tracked with the term of the version's tracked value ``got``."""
+    tracked = cast(ConcolicInt, got)
+    # the real value is of the version value's kind, as their JSON texts are one
+    return type(tracked).made(cast(int, real), tracked.expression, tracked.sink)
 
 
 def _running(version: VersionInUse, values: Sequence[object]) -> object:

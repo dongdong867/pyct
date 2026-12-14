@@ -1,6 +1,7 @@
 """The versions in use, which an upper layer fills, and what every version in use shares: the
-answer's name, the answers a version can stand for, the copy of a list or dict going in that a
-version reads, and the marks on the forks a version's values reach.
+answer's name, the answers a version can stand for and the items of a tuple or list among them,
+the copy of a list or dict going in that a version reads, and the marks on the forks a version's
+values reach.
 
 An upper layer puts each called function's version in use in
 `VERSIONS_IN_USE`, by the function's module and qualified name, before an
@@ -58,6 +59,17 @@ def answer_kind(answer: object) -> str:
 
 def _kind_of(value: object) -> str:
     return "None" if value is None else f"a {type(value).__name__}"
+
+
+def answer_items(answer: object) -> list[object]:
+    """The items of a tuple or list answer, a subclass's included, read through its base type so
+    that reading them records no fork; none for any other answer."""
+    kind = type(answer)
+    if issubclass(kind, list):
+        return list(list.__iter__(cast("list[object]", answer)))
+    if issubclass(kind, tuple):
+        return list(tuple.__iter__(cast("tuple[object, ...]", answer)))
+    return []
 
 
 @dataclass(frozen=True)
