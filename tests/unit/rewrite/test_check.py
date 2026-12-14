@@ -29,8 +29,10 @@ def other_side(s: str) -> InputRecord:
 @dataclass
 class Checking(Fake):
     """The run around the tries, answering each solver ask and running each input in turn from
-    ``answers`` and ``records``, then as ``Fake`` does; it keeps each input it ran."""
+    ``answers`` and ``records``, then as ``Fake`` does; it keeps each input it ran, and goes on
+    for each try's checks."""
 
+    goes: list[bool] = field(default_factory=lambda: [True] * 100)
     answers: list[Answer | None] = field(default_factory=list)
     records: list[InputRecord | Stop] = field(default_factory=list)
     inputs: list[Seed] = field(default_factory=list)
