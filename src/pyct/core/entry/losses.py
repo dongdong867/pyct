@@ -199,9 +199,8 @@ def lookup_lost(
     lost: Downgrade, method: object, operands: tuple[object, ...], answer: object
 ) -> object:
     """A lookup's loss, given the method of the container's base type it ran and its operands,
-    the container then the arguments the lookup got: what the target gets. A container that is
-    not kept gives a run with no values, which says the method was called and is not asked
-    about."""
+    the container then the arguments the lookup got: what the target gets. When one of them is not
+    kept, its run has no values, which says the method was called and is not asked about."""
     if _LOSSES.sink is None or not is_plain_data(answer):
         return answer
     return _heard(
@@ -209,21 +208,8 @@ def lookup_lost(
         operands,
         answer,
         lambda: callee_of(method),
-        lambda found: _run(lost, LossKind.CALL, _lookup_values(operands), answer, found),
+        lambda found: _run(lost, LossKind.CALL, _values(operands) or (), answer, found),
     )
-
-
-def _lookup_values(args: tuple[object, ...]) -> tuple[GoingIn, ...] | None:
-    """The container, then each argument, as `written` writes them: none when the container is
-    not kept, and None when an argument is not."""
-    values = written([], args[0])
-    if values is None:
-        return ()
-    for value in args[1:]:
-        values = written(values, value)
-        if values is None:
-            return None
-    return tuple(values)
 
 
 def is_plain_data(value: object) -> bool:
