@@ -1,0 +1,136 @@
+"""A tracked key into a plain dict's own `get` that pyct does not follow, past `LOOKED_UP_MOST`
+keys or with a key pyct does not compare: Python answers, a downgrade named `get` follows, and a
+live input records a run of the loss, whose callee is `dict.get`."""
+
+import contextlib
+from collections.abc import Iterator
+
+import pytest
+
+from pyct.core.entry import bound, losses, watch
+from pyct.core.entry.recorded import MOST_RUNS
+from pyct.core.entry.watch import answer, called, given
+from pyct.core.foundation.branch import Callee, Downgrade, GoingIn, LossRun, SinkItem, VersionDrop
+from pyct.core.numbers.ints import ConcolicInt
+from pyct.core.strs.strs import ConcolicStr
+from tests.unit.core.entry.test_calls_in_use_watch import using
+from tests.unit.core.entry.test_lookups import Odd
+
+# past `LOOKED_UP_MOST`, as `targets.dicts.plain_lookups.LARGE`
+LARGE = {f"k{n}": n for n in range(301)}
+# small, with a key pyct does not compare: a tuple
+MIXED = {("a", 1): 1, "k0": 0}
+DICT_GET = Callee("builtins", "dict.get")
+
+
+@pytest.fixture(autouse=True)
+def no_call_open() -> None:
+    watch.forget()
+
+
+@contextlib.contextmanager
+def live() -> Iterator[list[SinkItem]]:
+    """A live input that records loss runs into the list yielded."""
+    sink: list[SinkItem] = []
+    losses.start(sink)
+    try:
+        yield sink
+    finally:
+        losses.forget()
+
+
+def text(value: str, sink: list[SinkItem]) -> ConcolicStr:
+    return ConcolicStr.made(value, expression="s", sink=sink)
+
+
+def downgrades(sink: list[SinkItem]) -> list[str]:
+    return [each.name for each in sink if type(each) is Downgrade]
+
+
+def runs(sink: list[SinkItem]) -> list[LossRun]:
+    return [each for each in sink if type(each) is LossRun]
+
+
+@pytest.mark.parametrize(
+    ("holder", "key"),
+    [(LARGE, "k0"), (LARGE, "zz"), (MIXED, "k0"), (MIXED, "zz")],
+    ids=["past-300-hit", "past-300-miss", "uncompared-key-hit", "uncompared-key-miss"],
+)
+def test_a_tracked_key_into_an_unsearched_get_records_a_loss_run(
+    holder: dict[object, int], key: str
+) -> None:
+    # Given a live input and a tracked str key into a plain dict pyct does not search
+    with live() as sink:
+        s = text(key, sink)
+        # When the target calls holder.get(s, 0), as interception writes the call
+        got = answer(called(holder.get)(given(s), given(0)), "holder.get")
+
+    # Then the answer is Python's, a downgrade named get is recorded, and one run of dict.get
+    # with no values, as the dict cannot be written
+    assert got == holder.get(key, 0)
+    assert downgrades(sink) == ["get"]
+    assert [(run.callee, run.going_in) for run in runs(sink)] == [(DICT_GET, ())]
+
+
+def test_an_unsearched_get_on_a_dict_that_can_be_written_records_its_values() -> None:
+    # Given a live input and a small dict with a key pyct does not compare, a str subclass
+    holder = {Odd("b"): 5, "a": 1}
+    with live() as sink:
+        s = text("a", sink)
+        # When the target calls holder.get(s)
+        got = answer(called(holder.get)(given(s)), "holder.get")
+
+    # Then the run of dict.get holds the dict's JSON text, then the tracked key
+    assert got == 1
+    [run] = runs(sink)
+    assert run.callee == DICT_GET
+    assert run.going_in == (
+        GoingIn("arg1", '{"b": 5, "a": 1}', False),
+        GoingIn("arg2", '"a"', True),
+    )
+
+
+def test_an_unsearched_get_records_its_first_runs_at_a_site_only() -> None:
+    # Given a live input and a tracked key into the large dict
+    with live() as sink:
+        s = text("k0", sink)
+        # When one site calls LARGE.get(s, 0) once more than a site's runs kept
+        for _ in range(MOST_RUNS + 1):
+            answer(called(LARGE.get)(given(s), given(0)), "LARGE.get")
+
+    # Then only the site's first runs are recorded
+    assert len(runs(sink)) == MOST_RUNS
+
+
+def length_less_two(container: dict[str, int], key: str, default: object = None) -> object:
+    return bound.len(key) - 2  # pyrefly: ignore[unsupported-operation]
+
+
+def length(container: dict[str, int], key: str, default: object = None) -> object:
+    return bound.len(key)
+
+
+def test_an_unsearched_get_hands_on_the_answer_of_a_version_in_use() -> None:
+    # Given a version of dict.get in use that gives len(key) - 2, Python's answer for "k0"
+    with using(DICT_GET.name, length_less_two) as sink:
+        s = text("k0", sink)
+        # When the target calls LARGE.get(s, 0)
+        got = answer(called(LARGE.get)(given(s), given(0)), "LARGE.get")
+
+    # Then the target gets Python's answer tracked by the version's term, and no downgrade
+    assert type(got) is ConcolicInt
+    assert int.__int__(got) == 0
+    assert downgrades(sink) == []
+
+
+def test_an_unsearched_get_puts_the_drop_of_a_version_in_use_in_the_sink() -> None:
+    # Given a version of dict.get in use whose answer for "k0" is not Python's
+    with using(DICT_GET.name, length) as sink:
+        s = text("k0", sink)
+        # When the target calls LARGE.get(s, 0)
+        got = answer(called(LARGE.get)(given(s), given(0)), "LARGE.get")
+
+    # Then the target gets Python's answer, the get downgrade, and the version's drop
+    assert (type(got), got) == (int, 0)
+    assert downgrades(sink) == ["get"]
+    assert [each.name for each in sink if type(each) is VersionDrop] == [DICT_GET.name]
