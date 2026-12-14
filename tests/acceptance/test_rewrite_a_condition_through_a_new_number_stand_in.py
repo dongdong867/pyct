@@ -21,8 +21,8 @@ F = file_of("digits")
 NUMBER = "n: int\nn > 10**30\ns = str(n)"
 ENDSWITH_LINE = 9
 RETURN_LINE = 10
-# the rewrite's own input and its check's three more
-CHECKED = 4
+# the seed, the rewrite's own input and its check's three more
+CHECKED = 5
 
 
 def names(expression: Expression) -> set[str]:
@@ -35,10 +35,9 @@ def names(expression: Expression) -> set[str]:
 
 
 def later_input(records: list[InputRecord]) -> InputRecord:
-    """The first input that runs the return, which comes after the check's inputs."""
-    at = next(at for at, record in enumerate(records) if RETURN_LINE in record.covered_lines)
-    assert at >= CHECKED
-    return records[at]
+    """The first input after the check's that runs the return. A check input is built from the
+    number too, and one ending in 7 runs the return without a stand-in."""
+    return next(record for record in records[CHECKED:] if RETURN_LINE in record.covered_lines)
 
 
 # llm-rewrite-new-number
