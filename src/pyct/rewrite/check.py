@@ -1,22 +1,12 @@
 """The check before a rewrite of a condition with a fork is kept: up to ``EXTRA`` more inputs the
 solver gives for the rewrite's own ask, each run on the real code. It asks no model.
 
-Each further ask holds what the rewrite's first ask held, and one fork for
-each input found before, taken false, that says the values the rewrite's own
-forks read are not all as that input had them. A value is one of the input's
-leaves, read as ``pyct.binding.bind.access_name`` reads an access, or an item
-a key or index read with a literal key reaches in the input's arguments, such
-as ``xs[0]`` of a tracked list. It is written as core writes a plain operand;
-a value core cannot write as one, such as a str holding a character cvc5
-does not, is left out of that fork.
+Each further ask holds what the rewrite's first ask held, and one fork for each input found
+before, taken false, that says the values the rewrite's own forks read are not all as that
+input had them.
 
-The check does not ask whether the run goes on: its inputs run past the
-full-coverage stop (``pyct.run.loop``), so it ends with an answer, and a
-spent budget ends it at an ask with no time left or at an input's stop.
-
-An input need not come from ``apply`` alone: ``Making`` makes it from the solver's model, as a
-rewrite of the number form builds its parameters from the number the model names
-(``pyct.rewrite.number_try``).
+The check does not ask whether the run goes on: its inputs run past the full-coverage stop
+(``pyct.run.loop``), so it ends with an answer.
 """
 
 from __future__ import annotations
