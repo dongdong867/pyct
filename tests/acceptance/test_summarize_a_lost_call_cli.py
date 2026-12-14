@@ -29,6 +29,7 @@ def test_llm_rewrites_switches_on_versions_alone(stub: Stub, tmp_path: Path) -> 
     assert result.returncode == 0, result.stderr
     assert llm_lines(result.stderr)[0].endswith("tools: rewrites")
     assert not any("Suggest seeds" in str(each.body) for each in stub.received)
+    assert any("Write a Python version of" in str(each.body) for each in stub.received)
 
 
 # llm-switch-per-tool-all-holds-summaries
