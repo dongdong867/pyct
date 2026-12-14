@@ -172,12 +172,13 @@ class Summaries:
             return
         self._tried(function, state, answer.code, run, request.not_shown)
 
-    def from_cache(self, function: AskedFunction, key: VersionKey | None, run: Running) -> bool:
-        """Try the function's version kept under ``key`` as a reply's version is tried: whether it
-        settled the function's turn, by passing the checks or by a check that could not run. One
-        the checks refuse is deleted, and its function is asked about."""
-        if self.versions is None or key is None:
+    def from_cache(self, function: AskedFunction, run: Running) -> bool:
+        """Try the function's kept version as a reply's version is tried: whether it settled the
+        function's turn, by passing the checks or by a check that could not run. One the checks
+        refuse is deleted, and its function is asked about."""
+        if self.versions is None:
             return False
+        key = version_key(function, self.files)
         version = self.versions.read(key)
         if version is None:
             return False

@@ -89,7 +89,7 @@ class Asking(Protocol):
 
     def key_of(self, function: AskedFunction) -> VersionKey | None: ...
 
-    def from_cache(self, function: AskedFunction, key: VersionKey | None, run: Running) -> bool: ...
+    def from_cache(self, function: AskedFunction, run: Running) -> bool: ...
 
     def asked(
         self, function: AskedFunction, state: FunctionState, request: SummaryRequest, run: Running
@@ -159,13 +159,12 @@ class CallTurns:
         if reason is not None or not can_fork():
             self._skipped(VersionSkipped(name, reason or CANNOT_FORK))
             return
-        key = tool.key_of(function)
-        if tool.from_cache(function, key, run):
+        if tool.from_cache(function, run):
             self.functions.turned.add(name)
         elif not tool.limit.reached:
             self.functions.turned.add(name)
             request = call_request(function, tool.files)
-            tool.asked(function, FunctionState(name, key), request, run)
+            tool.asked(function, FunctionState(name, tool.key_of(function)), request, run)
 
     def _skipped(self, note: VersionSkipped | VersionNotUsed) -> None:
         """A function no version can serve at its turn: the turn ends, said once, while the token
