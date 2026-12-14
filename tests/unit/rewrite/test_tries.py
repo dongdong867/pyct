@@ -336,8 +336,7 @@ def test_the_try_s_ask_holds_the_rewrite_s_own_forks_and_facts_alone() -> None:
 
     Asking(fake, given, ABOUT, ("s", "t"), kept).tries(fake)
 
-    [asked] = fake.asks
-    assert asked == (held_fact(FILE), own(True))
+    assert fake.asks[0] == (held_fact(FILE), own(True))
 
 
 # llm-rewrite-no-fork-counts-a-guarded-line

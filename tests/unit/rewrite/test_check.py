@@ -2,20 +2,34 @@
 for it each take the wanted side, or the solver finds none; any other end fails the try or ends
 the tries, and keeps nothing."""
 
+import types
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 import pytest
 
 from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
-from pyct.core.foundation.branch import Branch, Fact
-from pyct.results.record import InputRecord, Stop, StopKind
-from pyct.rewrite.ask import GivenUp
+from pyct.core.foundation.branch import Branch, Fact, Site
+from pyct.execution.execute import ExecutionResult
+from pyct.results.record import InputRecord, MissWhy, Stop, StopKind
+from pyct.rewrite.ask import GivenUp, Unread
+from pyct.rewrite.condition import HELD_COL, HELD_LINE
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.notes import RewriteTook
 from pyct.rewrite.tries import Asking, Tried
 from pyct.solver.answer import Answer, Error, Sat, Timeout, Unknown, Unsat
-from tests.unit.rewrite.test_tries import ABOUT, CONDITION, FORK, GIVEN, SITE, Fake, failed
+from tests.unit.rewrite.test_tries import (
+    ABOUT,
+    CONDITION,
+    FILE,
+    FORK,
+    GIVEN,
+    PLAN,
+    SITE,
+    Fake,
+    failed,
+)
 
 
 def took(s: str) -> InputRecord:
@@ -147,18 +161,59 @@ def test_a_check_the_solver_cannot_answer_fails_the_try(answer: Answer, said: st
 
 # llm-rewrite-kept
 def test_a_budget_spent_in_the_check_keeps_nothing() -> None:
-    # Given a check with no time left for its ask, and one whose budget runs out before it
-    no_time = checked_once(None)
-    # the tries' loop, the try's ask, then the check's ask
-    spent = Checking(goes=[True, True, False], records=[took("1e-30")])
+    # Given a check with no time left for its ask
+    fake = checked_once(None)
     kept = Kept()
 
     # When the tries run
-    ended = [asking(fake, kept).tries(fake) for fake in (no_time, spent)]
+    ended = asking(fake, kept).tries(fake)
 
-    # Then each ends the tries, and nothing is kept
-    assert ended == [Tried(False, True, ended="budget spent")] * 2
+    # Then the tries end, and nothing is kept
+    assert ended == Tried(False, True, ended="budget spent")
     assert CONDITION not in kept.rewrites
+
+
+def test_the_check_runs_past_the_full_coverage_stop() -> None:
+    from pyct.rewrite.check import Checked
+
+    # Given a run that stops going once the try's first input covers every line
+    fake = Checking(goes=[True, True, False, False, False, False], answer=Sat({"s": "1e-30"}))
+    kept = Kept()
+
+    # When the tries run
+    found = asking(fake, kept).tries(fake)
+
+    # Then the check still asks for and runs its 3 further inputs, and keeps the rewrite
+    assert found == Tried(True, True)
+    assert len(fake.inputs) == 4
+    assert fake.notes[-1] == RewriteTook(SITE, Checked(4, False))
+    assert CONDITION in kept.rewrites
+
+
+@dataclass
+class ReadsAnItem(Checking):
+    """The run around the tries, running each rewrite as recording its own fork on the item
+    ``xs[0]``, on the other side."""
+
+    def run_rewrite(
+        self, code: types.CodeType, args: Mapping[str, object]
+    ) -> ExecutionResult | Unread | str:
+        site = Site(code.co_filename, HELD_LINE, HELD_COL)
+        return ExecutionResult(frozenset(), (Branch(["==", ["[]", "xs", 0], 5], False, site),))
+
+
+def test_a_check_on_an_item_rules_out_each_earlier_value() -> None:
+    # Given a rewrite on the item xs[0] of a tracked list, which is no leaf of the input
+    given = GivenUp(CONDITION, PLAN, Seed.of({"xs": [7, 1]}), MissWhy.TIMEOUT)
+    fake = ReadsAnItem(reply="xs[0] == 5", answer=Sat({}))
+
+    # When its check asks for further inputs, each the same as the first
+    Asking(fake, given, ABOUT, ("xs",), Kept()).tries(fake)
+
+    # Then each check ask rules out each earlier input on that item's value
+    ruled = Branch(["==", ["[]", "xs", 0], 7], False, Site(FILE, HELD_LINE, HELD_COL))
+    assert fake.asks[1][-1:] == (ruled,)
+    assert fake.asks[2][-2:] == (ruled, ruled)
 
 
 def test_a_check_input_that_meets_the_stop_ends_the_tries() -> None:
