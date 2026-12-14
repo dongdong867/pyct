@@ -202,9 +202,13 @@ class Loop:
         The plateau does not: a waiting seed runs before the plateau counts,
         and a stuck moment's input is the run's answer to its inputs gaining
         nothing. A stop is kept, and the next pass hands it out; once it is
-        kept, no input runs.
+        kept, no input runs, but a rewrite's input runs past full coverage, so
+        a rewrite's check ends with an answer, and that stop is kept for later.
         """
         stop = self._stopped or _spent_or_covered(self.bounds, self.progress)
+        if source is Source.REWRITE and stop is not None and stop.kind is StopKind.FULL:
+            self._stopped = stop
+            stop = Stop(StopKind.BUDGET) if _spent(_seconds_left(self.bounds.until)) else None
         if stop is None:
             try:
                 executed = self._ways.call(seed.args, self.bounds.until)

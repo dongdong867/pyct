@@ -74,8 +74,10 @@ NO_GUARDED_LINE = "ran none of the lines that side guards"
 
 class Around(Solving, Protocol):
     """The run as a condition's tries see it: as a rewrite's solver asks see it
-    (``Solving``), and why no rewrite could run now, the clock paused for the model's wait, a
-    note said, and a rewrite run in a child of pyct's process."""
+    (``Solving``), and whether to go on, why no rewrite could run now, the clock paused for the
+    model's wait, a note said, and a rewrite run in a child of pyct's process."""
+
+    def going(self) -> bool: ...
 
     def blocked(self) -> str | None:
         """Why no rewrite could run now, so no ask is worth its wait; None when one could."""
