@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import Site
+from pyct.results.bindings import Binding, bound_by, names_in
 from pyct.results.causes import Source, SourceKind
 from pyct.results.reaching import reaching
 
@@ -42,26 +43,15 @@ _LONGEST_TEXT = 64
 
 
 @dataclass(frozen=True)
-class _Binding:
-    """One place the function binds a name: the expression it reads, if any, the innermost
-    loop around it, or the loop itself for a ``for`` target, and the name an augmented
-    assignment reads before it binds it again."""
-
-    value: ast.expr | None
-    loop: ast.AST | None
-    before: ast.Name | None = None
-
-
-@dataclass(frozen=True)
 class _Function:
     """What a function's reading needs, read once for all its conditions: each name it binds
     with every place it binds it, each node's parent, the names a parameter carries to, and
     the bindings that reach each name it reads, by the read's id."""
 
-    bound: dict[str, list[_Binding]]
+    bound: dict[str, list[Binding]]
     parents: dict[int, ast.AST]
     carried: frozenset[str]
-    reaches: dict[int, frozenset[_Binding]]
+    reaches: dict[int, frozenset[Binding]]
 
 
 @dataclass
@@ -181,12 +171,12 @@ def _own_nodes(scope: ast.AST, step: Callable[[], None]) -> Iterator[ast.AST]:
 def _read_function(function: ast.AST, step: Callable[[], None]) -> _Function:
     """Each name the function binds, with every place it binds it, a parameter none, each
     node's parent, the names a parameter carries to, and the bindings that reach each read."""
-    bound: dict[str, list[_Binding]] = {}
+    bound: dict[str, list[Binding]] = {}
     parents: dict[int, ast.AST] = {}
     for node, loop in _with_loops(function, step, parents):
-        for name, binding in _bound_by(node, loop):
+        for name, binding in bound_by(node, loop):
             bound.setdefault(name, []).append(binding)
-    reaches = reaching(function, _bound_by, step)
+    reaches = reaching(function, bound_by, step)
     return _Function(bound, parents, _carried(function, bound, step), reaches)
 
 
@@ -215,7 +205,7 @@ def _with_loops(
 
 
 def _carried(
-    function: ast.AST, bound: dict[str, list[_Binding]], step: Callable[[], None]
+    function: ast.AST, bound: dict[str, list[Binding]], step: Callable[[], None]
 ) -> frozenset[str]:
     """The parameters, and each name a binding of which is made from one of them, spread from
     the parameters a name at a time."""
@@ -241,7 +231,7 @@ def _carried(
 
 
 def _carried_in(
-    carried: frozenset[str], inner: dict[str, list[_Binding]], step: Callable[[], None]
+    carried: frozenset[str], inner: dict[str, list[Binding]], step: Callable[[], None]
 ) -> frozenset[str]:
     """The names carried where a test reads them, inside the comprehensions around it: the
     function's, but those a comprehension binds again, which are carried when it binds them
@@ -273,16 +263,16 @@ def _names_read(value: ast.expr | None, step: Callable[[], None]) -> set[str]:
     return names
 
 
-def _comprehension_names(test: ast.expr, parents: dict[int, ast.AST]) -> dict[str, list[_Binding]]:
+def _comprehension_names(test: ast.expr, parents: dict[int, ast.AST]) -> dict[str, list[Binding]]:
     """The names the comprehensions around a test bind for it, the innermost's first, each
     bound by its comprehension as a loop."""
-    names: dict[str, list[_Binding]] = {}
+    names: dict[str, list[Binding]] = {}
     node = parents.get(id(test))
     while node is not None:
         if isinstance(node, COMPREHENSIONS):
             for generator in node.generators:
                 for name in names_in(generator.target):
-                    names.setdefault(name, [_Binding(generator.iter, node)])
+                    names.setdefault(name, [Binding(generator.iter, node)])
         node = parents.get(id(node))
     return names
 
@@ -306,77 +296,18 @@ def _outside(loop: ast.For | ast.AsyncFor | ast.While) -> list[ast.AST]:
     return once
 
 
-def _bound_by(node: ast.AST, loop: ast.AST | None) -> Iterator[tuple[str, _Binding]]:
-    """The names one statement or expression binds, each with how."""
-    yield from _assigned(node, loop)
-    # a value no loop can summarize, so even one made in a loop is no loop source
-    for name in _named(node):
-        yield name, _Binding(None, None)
-
-
-def _assigned(node: ast.AST, loop: ast.AST | None) -> Iterator[tuple[str, _Binding]]:
-    """The names a node binds to a value the reading follows."""
-    if isinstance(node, ast.Assign):
-        for target in node.targets:
-            for name in names_in(target):
-                yield name, _Binding(node.value, loop)
-    elif isinstance(node, ast.AugAssign | ast.AnnAssign | ast.NamedExpr) and node.value is not None:
-        for name in names_in(node.target):
-            yield name, _Binding(node.value, loop, _before(node))
-    elif isinstance(node, ast.For | ast.AsyncFor):
-        for name in names_in(node.target):
-            yield name, _Binding(node.iter, node)
-    elif isinstance(node, ast.withitem) and node.optional_vars is not None:
-        for name in names_in(node.optional_vars):
-            yield name, _Binding(node.context_expr, loop)
-
-
-def _named(node: ast.AST) -> list[str]:
-    """The names a node binds to a value the reading does not follow: an ``except``'s, a
-    ``def``'s or a ``class``'s, an import's, and a ``case`` pattern's captures."""
-    if isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar):
-        return [node.name] if node.name is not None else []
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-        return [node.name]
-    if isinstance(node, ast.MatchMapping):
-        return [node.rest] if node.rest is not None else []
-    if isinstance(node, ast.Import | ast.ImportFrom):
-        return [alias.asname or alias.name.split(".")[0] for alias in node.names]
-    return []
-
-
-def _before(node: ast.AugAssign | ast.AnnAssign | ast.NamedExpr) -> ast.Name | None:
-    """The name an augmented assignment reads as it binds it again."""
-    return (
-        node.target
-        if isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name)
-        else None
-    )
-
-
-def names_in(target: ast.expr) -> Iterator[str]:
-    """The plain names an assignment target binds; an attribute or a subscript binds none."""
-    if isinstance(target, ast.Name):
-        yield target.id
-    elif isinstance(target, ast.Tuple | ast.List):
-        for element in target.elts:
-            yield from names_in(element)
-    elif isinstance(target, ast.Starred):
-        yield from names_in(target.value)
-
-
 @dataclass
 class _Reading:
     """One backward reading from a condition: the bindings already read, and the sources found."""
 
     origins: Origins
-    reaches: dict[int, frozenset[_Binding]]
-    inner: dict[str, list[_Binding]]
+    reaches: dict[int, frozenset[Binding]]
+    inner: dict[str, list[Binding]]
     # the names a parameter carries to: in the function, and where the test reads them
     carried: tuple[frozenset[str], frozenset[str]]
     # the loops around the condition, by id, whose bindings are read through
     around: frozenset[int]
-    seen: set[tuple[str, _Binding]] = field(default_factory=set)
+    seen: set[tuple[str, Binding]] = field(default_factory=set)
     found: dict[tuple[SourceKind, str, At], Source] = field(default_factory=dict)
 
     def sources(self, test: ast.expr) -> tuple[Source, ...]:
@@ -395,7 +326,7 @@ class _Reading:
             sorted(self.found.values(), key=lambda source: (source.site.line, source.site.col))
         )
 
-    def _followed(self, name: str, binding: _Binding) -> Iterator[ast.Name]:
+    def _followed(self, name: str, binding: Binding) -> Iterator[ast.Name]:
         """The names to read next from one binding of ``name``, after any source it is."""
         if binding.loop is not None and id(binding.loop) not in self.around:
             self._add(SourceKind.LOOP, name, binding.loop)
