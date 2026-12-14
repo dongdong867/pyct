@@ -19,7 +19,8 @@ def apply(origin: Seed, model: Mapping[str, object]) -> Seed:
     list no fork read; a position the solver added holds what it answered, or starts empty. A
     leaf name the input does not hold is an error, because the solver would be answering about
     a value that does not exist. The rebuild is the one walk of the input an answer costs: it
-    notes the new input's leaves, lists and dicts as it goes.
+    notes the new input's leaves, lists and dicts as it goes. An input built from a number keeps
+    its build, and the number takes the model's value.
     """
     unknown = [
         name
@@ -32,9 +33,13 @@ def apply(origin: Seed, model: Mapping[str, object]) -> Seed:
     applied = _Applied(origin, model)
     args = Walk(applied, origin.home).rebuilt(origin.args, origin.checks)
     shapes = applied.shapes()
-    return Seed(
+    answered = Seed(
         args, applied.leaves, shapes, origin.checks, applied.values, applied.dicts, origin.home
     )
+    if origin.built is None:
+        return answered
+    number = origin.built.number
+    return answered.numbered(origin.built, cast(int, model.get(number, origin.values[number])))
 
 
 class _Applied(Noted):

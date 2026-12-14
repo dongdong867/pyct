@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from pyct.binding.annotations import Check
 from pyct.binding.bind import bind_call
 from pyct.binding.builds import Build, BuildError, CallPlan, SelfBuild, plan_call
-from pyct.core.foundation.branch import Branch, Fact, FormulaDrop, LossRun
+from pyct.binding.built import NO_TERMS
+from pyct.core.foundation.branch import Branch, Expression, Fact, FormulaDrop, LossRun
 from pyct.execution import line_events
 from pyct.execution.blame import blame, one_line
 from pyct.execution.branch_ways import CodeWays
@@ -84,6 +85,7 @@ def execute(
     ctx: ExecutionContext,
     args: Mapping[str, object],
     until: float | None = None,
+    terms: Mapping[str, Expression] = NO_TERMS,
     watch: Watch | None = None,
 ) -> ExecutionResult:
     """Call ``ctx.fn`` on the seed under a line tracer limited to ``ctx.file``.
@@ -95,6 +97,8 @@ def execute(
     result, not an exception here; ``KeyboardInterrupt`` is the person's
     and passes through, unless the call is ``ctx.alone`` in its process.
 
+    ``terms`` gives each parameter built from a number its term on it (``bind_call``).
+
     ``watch`` hears each fork, line and downgrade the moment the call makes
     it, so a caller whose process can die mid-call keeps what the call did.
 
@@ -104,7 +108,7 @@ def execute(
     """
     tally = Tally(watch)
     tally.go_live(alone=ctx.alone, losses_on=ctx.losses)
-    bound = bind_call(args, tally, ctx.checks, ctx.home)
+    bound = bind_call(args, tally, ctx.checks, ctx.home, terms)
     try:
         plan = plan_call(bound, ctx.positional, ctx.self_build, ctx.home, ctx.checks)
     except BuildError as error:

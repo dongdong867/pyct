@@ -46,6 +46,8 @@ import sys
 from collections.abc import Callable, Generator, Mapping
 from enum import StrEnum
 
+from pyct.binding.built import NO_TERMS
+from pyct.core.foundation.branch import Expression
 from pyct.execution.execute import ExecutionContext, ExecutionResult, execute
 from pyct.results.failure import Failure
 from pyct.run.child import Served, flush_streams, serve
@@ -173,8 +175,10 @@ def in_a_child(
     random_state: tuple[object, ...],
     args: Mapping[str, object],
     until: float | None,
+    terms: Mapping[str, Expression] = NO_TERMS,
 ) -> ExecutionResult:
-    """Run one input in a child process forked from this one, and read what it did.
+    """Run one input in a child process forked from this one, and read what it did. ``terms``
+    gives each parameter built from a number its term on it (``bind_call``).
 
     ``random`` reseeds itself in every forked child, so the child puts back
     ``random_state``, the state the run took once after the target's import,
@@ -185,7 +189,7 @@ def in_a_child(
 
     def call(watch: JournalWriter) -> Failure | None:
         random.setstate(random_state)
-        return execute(ctx, args, until, watch=watch).failure
+        return execute(ctx, args, until, terms, watch=watch).failure
 
     with mapped_journal() as buffer:
         reader = JournalReader(buffer)
