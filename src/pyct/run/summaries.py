@@ -121,6 +121,8 @@ class Summaries:
         self.said_once: set[VersionSkipped | VersionNotUsed] = set()
         # the files the asks read code from, each parsed once this run
         self.files = SourceFiles()
+        # each function's key among the kept versions, worked out once this run
+        self.keys: dict[str, VersionKey] = {}
         # the functions the inputs recorded runs of, each asked about once per run
         self.calls = CallTurns(self)
         # the inputs, by their numbers in the run, to run again once the turns end
@@ -169,11 +171,12 @@ class Summaries:
             return
         self._tried(function, state, answer.code, run, request.not_shown)
 
-    def from_cache(self, function: AskedFunction, key: VersionKey, run: Running) -> bool:
-        """Try the function's version kept under ``key`` as a reply's version is tried: whether it
-        settled the function's turn, by passing the checks or by a check that could not run. One
-        the checks refuse is deleted, and its function is asked about."""
-        if self.versions is None:
+    def from_cache(self, function: AskedFunction, run: Running) -> bool:
+        """Try the function's kept version as a reply's version is tried: whether it settled the
+        function's turn, by passing the checks or by a check that could not run. One the checks
+        refuse is deleted, and its function is asked about."""
+        key = self.key_of(function)
+        if key is None or self.versions is None:
             return False
         version = self.versions.read(key)
         if version is None:
@@ -188,7 +191,11 @@ class Summaries:
 
     def key_of(self, function: AskedFunction) -> VersionKey | None:
         """The function's key among the kept versions, None when the run keeps none."""
-        return None if self.versions is None else version_key(function, self.files)
+        if self.versions is None:
+            return None
+        if function.name not in self.keys:
+            self.keys[function.name] = version_key(function, self.files)
+        return self.keys[function.name]
 
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None:
         """A note said the first time this run it comes, for its function and reason."""
