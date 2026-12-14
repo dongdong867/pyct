@@ -14,7 +14,7 @@ core's table of versions in use (`pyct.core.entry.calls_in_use`), when the
 run's inputs run in a process of their own and every answer its runs
 recorded is an int, float, str or bool; else it is kept as checked, and why
 is said once. Once it is in use, the latest input that recorded a call of
-its function runs again after the turn, labeled ``summary``. An input that
+its function runs again after the turn, labeled ``rewrite``. An input that
 dropped a version takes it out of use at every call site of its function,
 said with why, and its function is not asked about again this run. Once the
 run's inputs run in pyct's own process, each version in use goes out of use

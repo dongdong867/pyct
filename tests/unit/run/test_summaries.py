@@ -244,7 +244,7 @@ def test_a_failed_ask_is_said_and_gives_the_entry_up() -> None:
 
     tool, notes = turned(Fake(failed), run)
 
-    assert notes == [AskSkipped("summaries", "timed out after 30 s")]
+    assert notes == [AskSkipped("rewrites", "timed out after 30 s")]
     assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)
 
 

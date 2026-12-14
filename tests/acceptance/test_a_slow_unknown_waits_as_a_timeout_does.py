@@ -153,7 +153,7 @@ def test_a_run_with_rewrites_reaches_a_stuck_moment_within_its_budget(
     assert [request.place for request in provider.requests] == [
         f"targets.rewrites.loops:{HARD}:7"
     ], ran.said
-    [found] = [record for record in ran.records if record.source is Source.REWRITE]
+    [found] = [record for record in ran.records if record.source is Source.SUMMARY]
     assert found.args == {"s": "1e-30", "n": found.args["n"]}
     assert UNDER in found.covered_lines
 

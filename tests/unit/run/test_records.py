@@ -38,12 +38,12 @@ def aimed(*, summary: bool) -> object:
 @pytest.mark.parametrize(
     ("summary", "given", "source"),
     [
-        (True, Source.SOLVER, Source.SUMMARY),
+        (True, Source.SOLVER, Source.REWRITE),
         (False, Source.SOLVER, Source.SOLVER),
-        (True, Source.REWRITE, Source.REWRITE),
+        (True, Source.SUMMARY, Source.SUMMARY),
     ],
 )
-def test_a_pass_s_input_is_summary_s_when_the_solver_aimed_at_a_marked_fork(
+def test_a_pass_s_input_is_the_version_s_when_the_solver_aimed_at_a_marked_fork(
     summary: bool, given: Source, source: Source
 ) -> None:
     wanted = aimed(summary=summary)

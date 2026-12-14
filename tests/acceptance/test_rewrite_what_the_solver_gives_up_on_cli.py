@@ -1,5 +1,5 @@
 """Acceptance tests for the rewrite-what-the-solver-gives-up-on story through ``pyct run``:
-``--llm rewrites`` switches the tool on alone, the budget's clock pauses while the model answers,
+``--llm summaries`` switches the tool on alone, the budget's clock pauses while the model answers,
 and a recorded run replays with no model called.
 
 Each run's base URLs point at a stub on localhost or at a local port nothing listens on, and
@@ -23,33 +23,55 @@ from tests.acceptance.llm_stub import (
 
 TEXT = "targets.rewrites.text::exponent"
 F = str(REPO_ROOT / "targets" / "rewrites" / "text.py")
-AT = f"llm: rewrite for {F}:2:7"
+AT = f"llm: summary for {F}:2:7"
+DIGITS = "targets.rewrites.digits::big"
+DIGITS_F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
 SEED = '{"s": "0"}'
 SHORT = ("--solver-timeout", "1")
 
 
 def rewritten(stdout: str) -> list[dict[str, object]]:
-    return [line for line in input_lines(stdout) if line["source"] == "rewrite"]
+    return [line for line in input_lines(stdout) if line["source"] == "summary"]
 
 
 # llm-rewrite-switch-alone
-def test_llm_rewrites_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path: Path) -> None:
+def test_llm_summaries_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path: Path) -> None:
     stub.reply = 's == "1e-30"'
 
-    result = llm_run(stub.port, tmp_path, SEED, "--llm", "rewrites", *SHORT, target=TEXT)
+    result = llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=TEXT)
 
     assert result.returncode == 0, result.stderr
     lines = llm_lines(result.stderr)
-    assert lines[0] == "llm: openai:gpt-6-luna, tools: rewrites"
+    assert lines[0] == "llm: openai:gpt-6-luna, tools: summaries"
     assert [line for line in lines if line.startswith(AT)] == [
         f'{AT}: s == "1e-30"',
         f"{AT}: took the wanted side",
     ]
-    assert not any(line.startswith("llm: summary") for line in lines)
+    assert not any(line.startswith("llm: version of") for line in lines)
     [found] = rewritten(result.stdout)
     assert found["args"] == {"s": "1e-30"}
     assert found["aim"] == {"file": F, "line": 2, "col": 7, "position": 1}
     assert 3 in summary_line(result.stdout)["covered"][F]  # pyrefly: ignore[bad-index]
+
+
+# llm-rewrite-input, the digits::big example
+def test_the_digits_input_that_covers_return_1_prints_source_summary(
+    stub: Stub, tmp_path: Path
+) -> None:
+    # Given `big`, whose `int(s) > 10**30` the solver gives up on, and a rewrite of it
+    stub.reply = 's == "1000000000000000000000000000001"'
+
+    # When pyct runs it from `{"s": "5"}` with the condition tool
+    result = llm_run(stub.port, tmp_path, '{"s": "5"}', "--llm", "summaries", *SHORT, target=DIGITS)
+
+    # Then the stdout line of the input that covers `return 1` says `"source": "summary"`
+    assert result.returncode == 0, result.stderr
+    [covers] = [
+        line
+        for line in input_lines(result.stdout)
+        if 3 in line["covered"][DIGITS_F]  # pyrefly: ignore[bad-index]
+    ]
+    assert covers["source"] == "summary"
 
 
 def test_llm_seeds_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None:
@@ -60,20 +82,20 @@ def test_llm_seeds_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None
     assert seeds.returncode == 0, seeds.stderr
     [asked] = stub.received
     assert "Rewrite it as" not in str(asked.body)
-    assert not any(line.startswith("llm: rewrite") for line in llm_lines(seeds.stderr))
+    assert not any(line.startswith("llm: summary for") for line in llm_lines(seeds.stderr))
     assert rewritten(seeds.stdout) == []
 
 
 # llm-rewrite-switch-not-in-summaries
-def test_llm_summaries_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None:
+def test_llm_rewrites_alone_asks_for_no_condition_rewrite(stub: Stub, tmp_path: Path) -> None:
     stub.reply = "[]"
 
-    summaries = llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=TEXT)
+    rewrites = llm_run(stub.port, tmp_path, SEED, "--llm", "rewrites", *SHORT, target=TEXT)
 
-    assert summaries.returncode == 0, summaries.stderr
+    assert rewrites.returncode == 0, rewrites.stderr
     assert not any("Rewrite it as" in str(each.body) for each in stub.received)
-    assert not any(line.startswith("llm: rewrite") for line in llm_lines(summaries.stderr))
-    assert rewritten(summaries.stdout) == []
+    assert not any(line.startswith("llm: summary for") for line in llm_lines(rewrites.stderr))
+    assert rewritten(rewrites.stdout) == []
 
 
 # llm-rewrite-when-the-solver-gives-up-pauses-the-budget-while-waiting
@@ -83,7 +105,7 @@ def test_the_summary_counts_the_seconds_waited_past_the_budget(stub: Stub, tmp_p
     stub.delay = 12.0
 
     result = llm_run(
-        stub.port, tmp_path, SEED, "--llm", "rewrites", "--budget", "10", *SHORT, target=TEXT
+        stub.port, tmp_path, SEED, "--llm", "summaries", "--budget", "10", *SHORT, target=TEXT
     )
 
     assert result.returncode == 0, result.stderr
@@ -96,13 +118,13 @@ def test_the_summary_counts_the_seconds_waited_past_the_budget(stub: Stub, tmp_p
 
 
 # llm-rewrite-input-says-rewrite, through a replay of a recorded run
-def test_a_recorded_rewrites_run_replays_with_no_model(stub: Stub, tmp_path: Path) -> None:
+def test_a_recorded_summaries_run_replays_with_no_model(stub: Stub, tmp_path: Path) -> None:
     stub.reply = 's == "1e-30"'
-    llm_run(stub.port, tmp_path, SEED, "--llm", "rewrites", *SHORT, target=TEXT)
+    llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=TEXT)
     [recording] = recordings(tmp_path)
     [_, reply] = read_recording(recording)
     assert (reply["tool"], reply["place"], reply["try"]) == (
-        "rewrites",
+        "summaries",
         "targets.rewrites.text:2:7",
         1,
     )
@@ -112,7 +134,7 @@ def test_a_recorded_rewrites_run_replays_with_no_model(stub: Stub, tmp_path: Pat
         tmp_path,
         SEED,
         "--llm",
-        "rewrites",
+        "summaries",
         "--llm-replay",
         str(recording),
         *SHORT,
@@ -137,7 +159,7 @@ def test_a_rewrite_s_ask_is_dumped_beside_the_run_s_own(stub: Stub, tmp_path: Pa
         tmp_path,
         SEED,
         "--llm",
-        "rewrites",
+        "summaries",
         "--dump-formulas",
         str(dumped),
         *SHORT,

@@ -22,7 +22,7 @@ from tests.acceptance.llm_rewrites import (
 # `each(s, items)`: `for x in items:` on line 2, `if x > 0 and float(s) == 1e-30:` on line 3
 # guards `return x` on line 4
 EACH = "targets.rewrites.visits::each"
-AT = f"llm: rewrite for {file_of('visits')}:3:21"
+AT = f"llm: summary for {file_of('visits')}:3:21"
 WANTED = 's == "1e-30"'
 # SHORT's solver limit, with a budget: the loop takes a longer list on each input, so a run that
 # covers no line 4 ends at its budget
@@ -40,14 +40,14 @@ def test_a_rewrite_for_a_check_in_a_loop_covers_its_line() -> None:
     assert request.condition.text == "float(s) == 1e-30"
     assert "float(s) == 1e-30" not in [each.text for each in request.earlier]
     [line_4] = [record for record in ran.records if 4 in record.covered_lines]
-    assert line_4.source is Source.REWRITE
+    assert line_4.source is Source.SUMMARY
     assert line_4.args["s"] == "1e-30"
 
 
 # `pick(s)`: `for word in ["2", "1"]:` on line 2, `if s.startswith(word) and float(s) == 1e-30:` on
 # line 3 guards `return word` on line 4
 PICK = "targets.rewrites.later_visit::pick"
-AT_PICK = f"llm: rewrite for {file_of('later_visit')}:3:34"
+AT_PICK = f"llm: summary for {file_of('later_visit')}:3:34"
 
 
 # llm-rewrite-visit-an-input-can-meet-covers-a-line-only-the-second-visit-reaches
@@ -62,5 +62,5 @@ def test_a_rewrite_solved_alone_covers_a_line_only_the_second_visit_reaches() ->
     assert request.args == (("s", '"2"'),)
     assert llm_said(ran.said) == [f"{AT_PICK}: {WANTED}", f"{AT_PICK}: took the wanted side"]
     found = [record for record in ran.records if 4 in record.covered_lines]
-    assert found[0].source is Source.REWRITE
+    assert found[0].source is Source.SUMMARY
     assert found[0].args == {"s": "1e-30"}

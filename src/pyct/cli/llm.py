@@ -232,7 +232,7 @@ def _escaped(text: str) -> str:
 
 def _rewrite_text(note: RewriteNote) -> str:
     site = note.site
-    at = f"llm: rewrite for {site.file}:{site.line}:{site.col}"
+    at = f"llm: summary for {site.file}:{site.line}:{site.col}"
     match note:
         case RewriteRead(_, expression):
             return f"{at}: {expression}"

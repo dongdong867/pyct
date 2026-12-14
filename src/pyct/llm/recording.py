@@ -4,7 +4,7 @@
 are made with mode 0700 and used only while they are this user's alone, as that cache's are, and
 the file with mode 0600: a recording holds the target's code and the model's replies.
 
-The first line names the recording: ``{"pyct_llm_recording": 1, "provider", "model", "tools"}``.
+The first line names the recording: ``{"pyct_llm_recording": 2, "provider", "model", "tools"}``.
 Each later line is one reply: ``tool``, ``place``, ``try``, ``request`` (the exact text the
 tool asked with), ``reply``, ``tokens`` as ``{"in", "out"}``, and ``seconds``. A replayed
 reply's tokens are the ones its own recording held. Each line is written and flushed as its
@@ -31,7 +31,7 @@ from pyct.results.llm_asks import Reply
 logger = logging.getLogger(__name__)
 
 # the version the first line names, so a later pyct can tell a recording it reads apart
-VERSION = 1
+VERSION = 2
 # the first line's key: it holds the version and marks the file as a recording
 HEAD_KEY = "pyct_llm_recording"
 

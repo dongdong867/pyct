@@ -61,24 +61,24 @@ def test_a_usable_provider_gives_the_seeds_tool(monkeypatch: pytest.MonkeyPatch)
 
 
 # llm-rewrite-switch-alone
-def test_the_rewrites_tool_alone_gives_its_helper_and_no_other(
+def test_the_summaries_tool_alone_gives_the_rewrites_helper_and_no_other(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", DUMMY_KEY)
 
-    built = build(LlmSettings(("rewrites",), OPENAI.model))
+    built = build(LlmSettings(("summaries",), OPENAI.model))
 
     assert isinstance(built.helpers.rewrites, LlmRewrites)
     assert built.helpers.seeds is None
 
 
 # llm-switch-per-tool-summaries-alone
-def test_the_summaries_tool_alone_gives_its_helper_and_no_other(
+def test_the_rewrites_tool_alone_gives_the_summaries_helper_and_no_other(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", DUMMY_KEY)
 
-    built = build(LlmSettings(("summaries",), OPENAI.model))
+    built = build(LlmSettings(("rewrites",), OPENAI.model))
 
     assert isinstance(built.helpers.summaries, LlmSummaries)
     assert (built.helpers.seeds, built.helpers.rewrites) == (None, None)

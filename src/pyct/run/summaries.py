@@ -1,5 +1,5 @@
-"""The summaries tool in a run: the stuck moment's summaries slot, what a summaries ask is about
-and gives back, and the provider that answers it.
+"""The version tool in a run, which ``--llm rewrites`` switches on: the stuck moment's summaries
+slot, what a version ask is about and gives back, and the provider that answers it.
 
 The tool asks for a version of each called function an input recorded a run
 of, between passes and with no stuck moment (``pyct.run.call_turns``).
@@ -16,7 +16,7 @@ then checked on the function's recorded runs and for an answer pyct follows
 (``pyct.run.version_checks``). A version that fails a check is refused, said
 with its reason, and not asked for again this run; one that passes both
 comes into use, or is kept as checked when it cannot, and the latest input
-that recorded a call of its function runs again, labeled ``summary``
+that recorded a call of its function runs again, labeled ``rewrite``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
 run's deadline ended, leaves the version unchecked, said.
 
@@ -36,7 +36,7 @@ import time
 from collections.abc import Callable
 
 from pyct.binding.bind import Seed
-from pyct.config.llm import SUMMARIES_TOOL
+from pyct.config.llm import REWRITES_TOOL
 from pyct.core.foundation.branch import Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
@@ -130,7 +130,7 @@ class Summaries:
         self._sent(state, answer.cost)
         if answer.ignored is not None:
             state.last = SummaryState.FAILED
-            self.told.note(ReplyIgnored(SUMMARIES_TOOL, answer.ignored))
+            self.told.note(ReplyIgnored(REWRITES_TOOL, answer.ignored))
             return
         self._tried(function, state, answer, run, request.not_shown)
 
@@ -174,7 +174,7 @@ class Summaries:
 
     def run_again(self, run: Running) -> None:
         """Run again the inputs the versions put in use since the last time recorded calls of
-        their functions, each once, in run order, labeled ``summary``. With none waiting, as at
+        their functions, each once, in run order, labeled ``rewrite``. With none waiting, as at
         most passes, it reads nothing."""
         if not self.again:
             return
@@ -203,7 +203,7 @@ class Summaries:
             return
         self._sent(state, answer.cost)
         state.last = SummaryState.UNANSWERED
-        self.told.note(AskSkipped(SUMMARIES_TOOL, answer.reason))
+        self.told.note(AskSkipped(REWRITES_TOOL, answer.reason))
 
     def _sent(self, state: FunctionState, cost: AskCost) -> None:
         """The function's state kept once an ask for it was sent, and no version checked until its
@@ -233,10 +233,10 @@ def _in_code_order(site: Site) -> tuple[str, int, int]:
 
 def _run_again(run: Running, numbers: list[int], target: Target) -> None:
     """Run again each input ``numbers`` names, by its number in the run, from 1, once, in run
-    order, labeled ``summary``, with no plan, so that each version in use gives the solver its
+    order, labeled ``rewrite``, with no plan, so that each version in use gives the solver its
     forks. Stops once one meets a stop."""
     checks = argument_checks(target)
     for number in sorted(set(numbers)):
         args = run.records[number - 1].args
-        if isinstance(run.run_input(Seed.of(args, checks, target.home), Source.SUMMARY), Stop):
+        if isinstance(run.run_input(Seed.of(args, checks, target.home), Source.REWRITE), Stop):
             return
