@@ -24,6 +24,7 @@ from pyct.core.strs.str_operands import literal
 from pyct.core.strs.strs import ConcolicStr
 from pyct.results.record import InputRecord, Stop
 from pyct.rewrite.ask import GivenUp, Recorded, reached
+from pyct.rewrite.outcomes import BUDGET_SPENT, TryEnded, TryFailed
 from pyct.solver.answer import Answer, Error, Sat, Timeout, Unknown, Unsat
 from pyct.solver.literals import is_literal, value
 
@@ -64,58 +65,55 @@ class Checked:
     no_further: bool
 
 
-@dataclass(frozen=True)
-class Failed:
-    """A try that fails, and why."""
-
-    reason: str
-
-
-@dataclass(frozen=True)
-class Ended:
-    """A try that ends the condition's tries at this moment, and why."""
-
-    reason: str
-
-
-# makes the input an answer gives from the solver's model: the input to run, why the try fails,
-# why the tries end, or the stop its own run met
-type Making = Callable[[Mapping[str, object]], Seed | Failed | Ended | Stop]
-
-# what one of a rewrite's solver asks ended with, when it gave no input that ran
-type Unsolved = Stop | Unsat | Unknown | Timeout | Error | Failed | Ended | None
+# makes the input an answer gives from the solver's model, or says why the try fails or ends
+type Making = Callable[[Mapping[str, object]], Seed | TryFailed | TryEnded]
 
 
 def solved(
-    asked: tuple[Branch | Fact, ...], given: GivenUp, around: Solving, making: Making | None = None
-) -> Ran | Unsolved:
+    asked: tuple[Branch | Fact, ...],
+    given: GivenUp,
+    around: Solving,
+    making: Making | None = None,
+    after: str = "",
+) -> Ran | Unsat | TryFailed | TryEnded:
     """The input the solver gives for ``asked`` alone, from ``given``'s input, and its run on
-    the real code aimed at ``given``'s plan; else the stop that run met, the solver's answer
-    when it gave no input, or None when no time was left for the ask. ``making`` makes the
-    input from the model, as ``apply`` does when None, and may give why no input runs."""
+    the real code aimed at ``given``'s plan; else the solver's ``unsat``, or why the try fails
+    or ends, a reason from the solver's answer ending in ``after``. ``making`` makes the input
+    from the model, as ``apply`` does when None."""
     answer = around.ask(asked, given)
-    if not isinstance(answer, Sat):
+    if answer is None:
+        return TryEnded(BUDGET_SPENT)
+    if isinstance(answer, Unsat):
         return answer
+    if not isinstance(answer, Sat):
+        return _gave_no_input(answer, after)
     seed = apply(given.origin, answer.model) if making is None else making(answer.model)
     if not isinstance(seed, Seed):
         return seed
     record = around.run_input(seed, given.plan)
-    return record if isinstance(record, Stop) else Ran(seed, record)
+    return TryEnded(record.reason) if isinstance(record, Stop) else Ran(seed, record)
+
+
+def _gave_no_input(answer: Unknown | Timeout | Error, after: str) -> TryFailed:
+    if isinstance(answer, Error):
+        return TryFailed(f"the solver failed: {answer.detail}")
+    said = f"the solver answered {type(answer).__name__.lower()}{after}"
+    return TryFailed(said, solver_gave_up=True)
 
 
 def check(
     items: Recorded, first: Ran, given: GivenUp, around: Solving, making: Making | None = None
-) -> Checked | Ran | Unsolved:
+) -> Checked | Ran | TryFailed | TryEnded:
     """The check of a rewrite whose ask holds ``items`` and whose first input ``first`` took
     the wanted side: ``Checked`` when each further input took it too, or the solver answered
-    ``unsat`` for another; else the further input that took the other side, or how a further
-    ask ended without one. ``making`` makes each further input, as ``solved`` takes it."""
+    ``unsat`` for another; else the further input that took the other side, or why the try
+    fails or ends. ``making`` makes each further input, as ``solved`` takes it."""
     ruled_out: list[Branch] = []
     found = first
     for count in range(1, EXTRA + 1):
         fork = _ruled_out(items.items, found.seed)
         ruled_out.extend(() if fork is None else (fork,))
-        ran = solved((*items.items, *ruled_out), given, around, making)
+        ran = solved((*items.items, *ruled_out), given, around, making, " for another input")
         if isinstance(ran, Unsat):
             return Checked(count, True)
         if not isinstance(ran, Ran) or not reached(ran.record, given):

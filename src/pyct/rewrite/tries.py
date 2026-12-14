@@ -45,9 +45,8 @@ from pyct.binding.bind import Seed
 from pyct.execution.execute import ExecutionResult
 from pyct.intercept.model_code import Refused
 from pyct.results.llm_asks import Unanswered
-from pyct.results.record import Stop
 from pyct.rewrite.ask import GivenUp, Recorded, Unread, reached, recorded
-from pyct.rewrite.check import Checked, Ended, Failed, Making, Ran, Unsolved, check, solved
+from pyct.rewrite.check import Checked, Making, Ran, check, solved
 from pyct.rewrite.condition import NO_EXPRESSION, Rewrite, expression_in, rewrite_code
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.kinds import Kind, Kinds
@@ -60,16 +59,15 @@ from pyct.rewrite.notes import (
 )
 from pyct.rewrite.number import NumberReply, number_code, number_in
 from pyct.rewrite.number_try import Numbering, NumberTry
+from pyct.rewrite.outcomes import BUDGET_SPENT, TryEnded, TryFailed
 from pyct.rewrite.provider import EarlierTry, RewriteProvider, RewriteReply
 from pyct.rewrite.request import About, args_text, request_for
-from pyct.solver.answer import Error, Timeout, Unknown
+from pyct.solver.answer import Unsat
 
 # the asks about one condition at one moment: the first and 3 more
 ASKS = 4
 # the characters of a reply with no expression an earlier try quotes
 QUOTED = 200
-# why the tries end when the run can no longer go on
-BUDGET_SPENT = "budget spent"
 # why the condition is given up before an ask when no parameter is left that a rewrite may read,
 # each holding an object inside a list, tuple or dict
 NOTHING_READABLE = "no argument a rewrite may read"
@@ -182,7 +180,7 @@ class Asking:
         asked = spent = False
         while len(earlier) < ASKS and around.going():
             answer = self._ask(tuple(earlier), around)
-            if isinstance(answer, Ended):
+            if isinstance(answer, TryEnded):
                 return Tried(False, asked, ended=answer.reason, spent=spent)
             asked = True
             if isinstance(answer, Unanswered):
@@ -191,7 +189,7 @@ class Asking:
             outcome = self._try(answer, around)
             if outcome is None:
                 return Tried(True, asked, spent=spent)
-            if isinstance(outcome, Ended):
+            if isinstance(outcome, TryEnded):
                 return Tried(False, asked, ended=outcome.reason, spent=spent)
             site = self.given.condition.site
             around.note(RewriteFailed(site, answer.cost.attempt, outcome.reason))
@@ -200,19 +198,19 @@ class Asking:
 
     def _ask(
         self, earlier: tuple[EarlierTry, ...], around: Around
-    ) -> RewriteReply | Unanswered | Ended:
+    ) -> RewriteReply | Unanswered | TryEnded:
         """The provider's reply, its wait paused; no ask, said, when no rewrite could run."""
         blocked = around.blocked()
         if blocked is not None:
             around.note(RewriteSkipped(self.given.condition.site, blocked))
-            return Ended(blocked)
+            return TryEnded(blocked)
         request = request_for(self.given, self.about, earlier, self.holders, self.kinds)
         started = time.monotonic()
         answer = self.provider.rewrite(request)
         around.pause(time.monotonic() - started)
         return answer
 
-    def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | Ended | None:
+    def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | TryEnded | None:
         """One try: None when its input took the wanted side, else how it failed."""
         site = self.given.condition.site
         number = number_in(reply.text)
@@ -229,7 +227,7 @@ class Asking:
         ran = around.run_rewrite(rewrite.code, rewrite.handed(self.given.origin.args))
         if isinstance(ran, str):
             around.note(RewriteSkipped(site, ran))
-            return Ended(ran)
+            return TryEnded(ran)
         failed = self._input(expression, rewrite, ran, around)
         if not isinstance(failed, _Took):
             return failed
@@ -237,7 +235,7 @@ class Asking:
         self.kept.keep(self.given.condition, rewrite)
         return None
 
-    def _number(self, reply: NumberReply, around: Around) -> EarlierTry | Ended | None:
+    def _number(self, reply: NumberReply, around: Around) -> EarlierTry | TryEnded | None:
         """One try of a reply of the number form: None when its input took the wanted side, else
         how it failed. The rewrite is kept with its first input (``Kept.keep_number``)."""
         site = self.given.condition.site
@@ -249,12 +247,12 @@ class Asking:
             return EarlierTry(text, rewrite.reason)
         trying = NumberTry(rewrite, self.plain, around)
         items = trying.recorded()
-        if isinstance(items, Failed):
+        if isinstance(items, TryFailed):
             return EarlierTry(text, items.reason)
-        if isinstance(items, Ended):
+        if isinstance(items, TryEnded):
             return items
         if not around.going():
-            return Ended(BUDGET_SPENT)
+            return TryEnded(BUDGET_SPENT)
         took = self._on(text, items, around, trying.start, trying)
         if not isinstance(took, _Took):
             return took
@@ -264,7 +262,7 @@ class Asking:
 
     def _input(
         self, expression: str, rewrite: Rewrite, ran: ExecutionResult | Unread, around: Around
-    ) -> EarlierTry | Ended | _Took:
+    ) -> EarlierTry | TryEnded | _Took:
         """The rewrite's ask alone: the rewrite kept when its input took the wanted side and,
         for a condition with a fork, its check kept it; else how the try failed or why it
         ended."""
@@ -276,7 +274,7 @@ class Asking:
             met = f"the input {written} already meets it, yet took the other side"
             return EarlierTry(expression, met)
         if not around.going():
-            return Ended(BUDGET_SPENT)
+            return TryEnded(BUDGET_SPENT)
         return self._on(expression, items, around, self.plain)
 
     def _on(
@@ -286,14 +284,16 @@ class Asking:
         around: Around,
         given: GivenUp,
         making: Making | None = None,
-    ) -> EarlierTry | Ended | _Took:
+    ) -> EarlierTry | TryEnded | _Took:
         """The solver's ask for what the rewrite recorded, from ``given``'s input, its input run
         on the real code and, for a condition with a fork, the check of further inputs
         (``pyct.rewrite.check``): the rewrite kept, else how the try failed or why it ended.
         ``making`` makes each input from the solver's model, as ``apply`` does when None."""
         ran = solved(items.items, given, around, making)
+        if isinstance(ran, Unsat):
+            return EarlierTry(expression, "the solver answered unsat")
         if not isinstance(ran, Ran):
-            return _unsolved(expression, ran)
+            return _failure(expression, ran)
         if not reached(ran.record, given):
             written = _written(ran.record.args, self.kinds)
             missed = NO_GUARDED_LINE if given.no_fork else "took the other side"
@@ -306,24 +306,14 @@ class Asking:
         if isinstance(checked, Ran):
             written = _written(checked.record.args, self.kinds)
             return EarlierTry(expression, f"the input {written} meets it, yet took the other side")
-        return _unsolved(expression, checked, " for another input")
+        return _failure(expression, checked)
 
 
-def _unsolved(expression: str, ended: Unsolved, after: str = "") -> EarlierTry | Ended:
-    """How a try fails, or why the tries end, when a solver ask of the rewrite gave no input
-    that ran; a reason from the solver's answer ends in ``after``."""
-    if ended is None:
-        return Ended(BUDGET_SPENT)
-    if isinstance(ended, Stop):
-        return Ended(ended.reason)
-    if isinstance(ended, Ended):
-        return ended
-    if isinstance(ended, Failed):
-        return EarlierTry(expression, ended.reason)
-    if isinstance(ended, Error):
-        return EarlierTry(expression, f"the solver failed: {ended.detail}")
-    said = f"the solver answered {type(ended).__name__.lower()}{after}"
-    return EarlierTry(expression, said, solver_gave_up=isinstance(ended, Timeout | Unknown))
+def _failure(expression: str, outcome: TryFailed | TryEnded) -> EarlierTry | TryEnded:
+    """The earlier try a failure makes, or the end of the tries."""
+    if isinstance(outcome, TryEnded):
+        return outcome
+    return EarlierTry(expression, outcome.reason, solver_gave_up=outcome.solver_gave_up)
 
 
 def _written(args: Mapping[str, object], kinds: Kinds) -> str:

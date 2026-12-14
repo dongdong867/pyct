@@ -16,12 +16,12 @@ from pyct.results.failure import Failure, FailureKind
 from pyct.results.llm_asks import AskCost, Unanswered
 from pyct.results.record import InputRecord, MissWhy, Stop
 from pyct.rewrite.ask import GivenUp, Unread
-from pyct.rewrite.check import Failed
 from pyct.rewrite.condition import HELD_COL, HELD_LINE
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.notes import RewriteNote, RewriteSkipped
 from pyct.rewrite.number import NumberRewrite, number_code, number_in
 from pyct.rewrite.number_try import BuildRun, NumberTry
+from pyct.rewrite.outcomes import TryFailed
 from pyct.rewrite.provider import RewriteReply, RewriteRequest
 from pyct.rewrite.request import About
 from pyct.rewrite.tries import Asking, Tried
@@ -124,7 +124,7 @@ def test_a_build_that_gives_a_list_fails_the_try() -> None:
 
     made = NumberTry(coded(), GIVEN, fake)({"n": 31})
 
-    assert made == Failed("the build of s gives a list")
+    assert made == TryFailed("the build of s gives a list")
     assert fake.seeds == []
 
 
@@ -134,7 +134,7 @@ def test_a_build_that_raises_fails_the_try() -> None:
 
     made = NumberTry(coded(), GIVEN, fake)({"n": 7})
 
-    assert made == Failed("the build raised on n = 7: ZeroDivisionError: division by zero")
+    assert made == TryFailed("the build raised on n = 7: ZeroDivisionError: division by zero")
     assert fake.seeds == []
 
 
@@ -146,7 +146,7 @@ def test_a_build_that_branches_on_the_number_fails_the_try() -> None:
 
     made = NumberTry(rewrite, GIVEN, fake)({"n": 31})
 
-    assert made == Failed("the build of s branches on n")
+    assert made == TryFailed("the build of s branches on n")
     assert fake.seeds == []
 
 

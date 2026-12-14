@@ -32,9 +32,10 @@ from pyct.execution.execute import ExecutionResult
 from pyct.results.failure import FailureKind
 from pyct.results.record import Stop
 from pyct.rewrite.ask import GivenUp, Recorded, Unread, recorded
-from pyct.rewrite.check import Ended, Failed, Solving
+from pyct.rewrite.check import Solving
 from pyct.rewrite.notes import RewriteNote, RewriteSkipped
 from pyct.rewrite.number import START, NumberRewrite
+from pyct.rewrite.outcomes import TryEnded, TryFailed
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ class NumberTry:
         built = Built(self.rewrite.name, NO_TERMS, self.given.condition.site)
         return dataclasses.replace(self.given, origin=origin.numbered(built, START))
 
-    def recorded(self) -> Recorded | Failed | Ended:
+    def recorded(self) -> Recorded | TryFailed | TryEnded:
         """What the condition's run on the number at ``START`` puts in an ask, or why the try
         fails or the tries end. A condition that holds at ``START`` is no failure."""
         rewrite = self.rewrite
@@ -94,9 +95,9 @@ class NumberTry:
         if isinstance(ran, str):
             return self._ended(ran)
         items = recorded(ran, rewrite.condition)
-        return Failed(items) if isinstance(items, str) else items
+        return TryFailed(items) if isinstance(items, str) else items
 
-    def __call__(self, model: Mapping[str, object]) -> Seed | Failed | Ended | Stop:
+    def __call__(self, model: Mapping[str, object]) -> Seed | TryFailed | TryEnded:
         """The input for the solver's model: the given-up arguments with each built parameter's
         value, numbered with its terms; else why the try fails or the tries end. A build that
         pyct does not follow runs its input with the plain values and no terms first, and then
@@ -107,7 +108,7 @@ class NumberTry:
         if isinstance(built, str):
             return self._ended(built)
         values = self._values(built, number)
-        if isinstance(values, Failed):
+        if isinstance(values, TryFailed):
             return values
         origin = self.given.origin
         seed = Seed.of({**origin.args, **values}, origin.checks, origin.home)
@@ -115,32 +116,32 @@ class NumberTry:
         if unfollowed is None:
             return seed.numbered(Built(name, built.terms, self.given.condition.site), number)
         ran = self.around.run_input(seed, self.given.plan)
-        return ran if isinstance(ran, Stop) else Failed(unfollowed)
+        return TryEnded(ran.reason) if isinstance(ran, Stop) else TryFailed(unfollowed)
 
-    def _ended(self, reason: str) -> Ended:
+    def _ended(self, reason: str) -> TryEnded:
         self.around.note(RewriteSkipped(self.given.condition.site, reason))
-        return Ended(reason)
+        return TryEnded(reason)
 
-    def _values(self, built: BuildRun, number: int) -> dict[str, object] | Failed:
+    def _values(self, built: BuildRun, number: int) -> dict[str, object] | TryFailed:
         """Each built parameter's plain value, or why the try fails: the build raised or did not
         finish, gave a value that is no int, float, str or bool, or recorded a fork or a fact."""
         name = self.rewrite.name
         failure = built.result.failure
         if failure is not None:
             verb = "raised" if failure.kind is FailureKind.TARGET_RAISED else "did not finish"
-            return Failed(f"the build {verb} on {name} = {number}: {failure.detail}")
+            return TryFailed(f"the build {verb} on {name} = {number}: {failure.detail}")
         if built.answer is None:
-            return Failed(f"the build gives no plain value: {built.unencoded}")
+            return TryFailed(f"the build gives no plain value: {built.unencoded}")
         values: dict[str, object] = json.loads(built.answer)
         for param in self.rewrite.built:
             if type(values[param]) not in (int, float, str, bool):
                 kind = "None" if values[param] is None else f"a {type(values[param]).__name__}"
-                return Failed(f"the build of {param} gives {kind}")
+                return TryFailed(f"the build of {param} gives {kind}")
         file = self.rewrite.build.co_filename
         for item in (*built.result.branches, *built.result.facts):
             if item.site.file == file:
                 param = self.rewrite.built_at(item.site.line)
-                return Failed(f"the build of {param} branches on {name}")
+                return TryFailed(f"the build of {param} branches on {name}")
         return values
 
     def _unfollowed(self, built: BuildRun) -> str | None:
