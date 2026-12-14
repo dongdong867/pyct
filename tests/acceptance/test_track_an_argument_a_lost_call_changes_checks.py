@@ -18,7 +18,7 @@ from tests.acceptance.test_track_an_argument_a_lost_call_changes import PUSHED
 
 REFUSED = "llm: version of _heapq.heappush refused: "
 PUSH_ARGS = {"items": [3], "n": 5}
-THREE = [{"items": [3], "n": 5}, {"items": [4], "n": 2}, {"items": [1, 8], "n": 6}]
+THREE = [{"items": [3], "n": 5}, {"items": [1, 8], "n": 6}, {"items": [], "n": 4}]
 
 
 def refused(done: Summarized) -> list[str]:
@@ -34,8 +34,9 @@ def test_a_version_whose_changed_list_differs_is_refused() -> None:
     # When pyct checks it on the call `pushed` recorded
     done = run_summaries(PUSHED, PUSH_ARGS, provider)
 
-    # Then it is refused and listed as failed
-    assert len(refused(done)) == 1
+    # Then it is refused for the list it changed, and listed as failed
+    [reason] = refused(done)
+    assert reason.startswith("heappush([3], 5) changed argument 1 ")
     [listed] = done.result.summaries
     assert listed.state is SummaryState.FAILED
 
@@ -61,6 +62,8 @@ def test_a_version_that_changes_the_list_as_the_call_did_passes() -> None:
     # When pyct checks it on the three calls `pushed` recorded
     done = run_summaries(PUSHED, THREE, provider)
 
-    # Then it passes on the three, and stderr says so
+    # Then it passes on the three, though its last call forks on no tracked value and answers None
     assert refused(done) == []
-    assert "llm: version of _heapq.heappush: checked on 3 past runs" in done.llm_said()
+    [listed] = done.result.summaries
+    assert listed.state is not SummaryState.FAILED
+    assert listed.checked_on == 3
