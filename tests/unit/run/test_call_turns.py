@@ -48,7 +48,10 @@ def answered(*texts: str) -> tuple[CompleteRun, ...]:
     return tuple(CompleteRun(1, AskedRun((), (Changed("answer", each),))) for each in texts)
 
 
-@pytest.mark.parametrize("value", ["0", "1.5", '"z"', "true", "NaN"])
+@pytest.mark.parametrize(
+    "value",
+    ["0", "1.5", '"z"', "true", "NaN", json.dumps([1, "a", True]), json.dumps((0.25, 3.0)), "[]"],
+)
 def test_a_version_whose_function_answers_an_int_float_str_or_bool_could_be_used(
     value: str,
 ) -> None:
@@ -58,7 +61,7 @@ def test_a_version_whose_function_answers_an_int_float_str_or_bool_could_be_used
 @pytest.mark.parametrize(
     ("value", "reason"),
     [
-        (json.dumps([1]), "answer is a list"),
+        (json.dumps([[1]]), "answer is a list that holds a list"),
         ('{"a": 1}', "answer is a dict"),
         ("null", "answer is None"),
         ("{", "answer is unreadable"),

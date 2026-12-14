@@ -1,6 +1,6 @@
-"""The fixtures and replies of the summarize-a-lost-call and track-a-lost-call-through-a-version
-stories' criteria: `C`, its functions, the versions and formulas a fake replies with, and how a
-test names a called function and a loss site."""
+"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version and
+track-a-version-s-tuple-and-list-answers stories' criteria: `C`, its functions, the versions and
+formulas a fake replies with, and how a test names a called function and a loss site."""
 
 from __future__ import annotations
 
@@ -17,10 +17,11 @@ LATE = "targets.summaries.calls::late"
 MEASURED = "targets.summaries.calls::measured"
 DEDENTED = "targets.summaries.calls::dedented"
 WRAPPED = "targets.summaries.calls::wrapped"
-MATCHED = "targets.summaries.calls::matched"
 BOUNDED = "targets.summaries.calls::bounded"
 COMMON = "targets.summaries.calls::common"
 BOTH = "targets.summaries.calls::both"
+FRACTIONAL = "targets.summaries.calls::fractional"
+FIRST_FIELD = "targets.summaries.calls::first_field"
 # the function the loss sites of `shifted`, `squared` and `deep` call, as an ask names its place
 POW_NAME = "builtins.int.__pow__"
 

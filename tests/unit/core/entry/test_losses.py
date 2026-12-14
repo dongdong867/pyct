@@ -5,6 +5,7 @@ answer."""
 import contextlib
 import math
 import sys
+import urllib.parse
 from collections.abc import Iterator
 
 from pyct.core.entry import losses, substitutes
@@ -12,6 +13,7 @@ from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE
 from pyct.core.foundation.branch import (
     Callee,
     Changed,
+    Downgrade,
     GoingIn,
     LossKind,
     LossRun,
@@ -20,6 +22,7 @@ from pyct.core.foundation.branch import (
 )
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.bools import ConcolicBool
+from pyct.core.numbers.floats import ConcolicFloat
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 
@@ -137,6 +140,25 @@ def test_a_math_call_pyct_does_not_follow_records_its_arguments_and_its_answer()
     [run] = runs(sink)
     assert (run.site.line, run.name, run.kind) == (line, "gcd", LossKind.MATH)
     assert run.going_in == (value("12", True, 1), value("8", False, 2))
+
+
+def test_an_exact_tuple_answer_records_its_items_as_a_json_array() -> None:
+    modf = substitutes.call(math.modf)
+    with live() as sink:
+        _ = modf(ConcolicFloat.made(3.25, expression="x", sink=sink))
+
+    [run] = runs(sink)
+    assert run.changed == (Changed("answer", "[0.25, 3.0]"),)
+
+
+def test_a_tuple_subclass_answer_records_no_run() -> None:
+    answer = urllib.parse.urlsplit("http://a/b")
+    with live() as sink:
+        s = ConcolicStr.made("http://a/b", expression="s", sink=sink)
+        lost = Downgrade("urlsplit", Site(__file__, here(), 0))
+        _ = losses.call_lost(lost, losses.written([], s), answer, urllib.parse.urlsplit)
+
+    assert runs(sink) == []
 
 
 def test_an_operation_s_run_names_its_type_s_method() -> None:
