@@ -16,7 +16,7 @@ from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.config.solver_timeout import SolverTimeout
-from pyct.llm.rewrites import WIDEST, request_text
+from pyct.llm.rewrites import TIGHT, request_text
 from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
@@ -65,13 +65,15 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_the_first_digits_request_asks_for_the_widest_expression() -> None:
+def test_the_first_request_asks_for_a_rewrite_never_wider_than_the_condition() -> None:
     provider = FakeRewrites([ONE_VALUE])
 
     run_rewrites(DIGITS, {"s": "5"}, provider)
 
     text = request_text(provider.requests[0])
-    assert WIDEST in text
+    assert TIGHT in text
+    assert "never wider than the condition" in text
+    assert "widest" not in text
     assert "concrete" not in text
 
 
