@@ -138,11 +138,16 @@ def call_request(function: AskedFunction, files: SourceFiles) -> SummaryRequest:
     )
 
 
-def _source(function: AskedFunction, files: SourceFiles) -> str | None:
-    """The function's source, under its name, when it is a Python function whose file reads and
-    whose source fits in ``CODE_LIMIT``; else None."""
+def function_source(function: AskedFunction, files: SourceFiles) -> str | None:
+    """The function's source, under its name, when it is a Python function whose file reads, at
+    any length; else None."""
     callee = function.callee
     if callee is None or callee.file is None or callee.line is None:
         return None
-    source = function_code(callee.file, callee.line, function.name, files)
+    return function_code(callee.file, callee.line, function.name, files)
+
+
+def _source(function: AskedFunction, files: SourceFiles) -> str | None:
+    """The function's source when it fits in ``CODE_LIMIT``; else None."""
+    source = function_source(function, files)
     return source if source is not None and len(source) <= CODE_LIMIT else None

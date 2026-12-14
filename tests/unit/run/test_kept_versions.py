@@ -210,9 +210,9 @@ def test_a_write_that_fails_leaves_the_old_entry_whole(
     def fail(source: str, target: str) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(os, "replace", fail)
-    kept.keep(key, OTHER)
-    monkeypatch.undo()
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "replace", fail)
+        kept.keep(key, OTHER)
 
     # Then the old version reads back whole, and no temporary file is left
     assert KeptVersions().read(key) == BIN
