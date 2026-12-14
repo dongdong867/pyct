@@ -9,23 +9,21 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
-import logging
 import os
 import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from pyct.intercept.cache import (
-    CACHE_VARIABLE,
     NotOwnedError,
     cache_folder,
     owned_bytes,
     owned_folder,
+    warn_once,
     write_whole,
 )
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import AskedFunction, function_source
-
-logger = logging.getLogger(__name__)
 
 # the folders under ``<cache>`` that hold the entries
 _FOLDERS = ("llm", "versions")
@@ -55,7 +53,7 @@ class KeptVersions:
     used."""
 
     def __init__(self) -> None:
-        self._warned = False
+        self._warned: set[Path] = set()
 
     def read(self, key: VersionKey) -> str | None:
         """The version kept under ``key``, or None when no entry reads as one."""
@@ -107,15 +105,12 @@ class KeptVersions:
 
     def _cannot_keep(self, why: str) -> None:
         """Say once that versions cannot be kept, with the first reason met."""
-        if self._warned:
-            return
-        self._warned = True
-        logger.warning(
-            "pyct cannot keep the LLM's versions in %s (%s), so a later run asks the model again; "
-            "%s names another folder",
+        warn_once(
+            self._warned,
             cache_folder().joinpath(*_FOLDERS),
+            "the LLM's versions",
             why,
-            CACHE_VARIABLE,
+            "a later run asks the model again",
         )
 
 

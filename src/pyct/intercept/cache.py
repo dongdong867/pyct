@@ -257,14 +257,27 @@ _WARNED: set[Path] = set()
 
 def _cannot_keep(root: Path, why: str) -> None:
     """Say once per folder that code cannot be kept there, with the first reason met."""
-    if root in _WARNED:
+    warn_once(
+        _WARNED,
+        root,
+        "substituted code",
+        why,
+        "every run substitutes the target's package again",
+    )
+
+
+def warn_once(warned: set[Path], root: Path, what: str, why: str, then: str) -> None:
+    """Say once per folder in ``warned`` that ``what`` cannot be kept in ``root`` for ``why``,
+    so that ``then``, and that the cache variable names another folder."""
+    if root in warned:
         return
-    _WARNED.add(root)
+    warned.add(root)
     logger.warning(
-        "pyct cannot keep substituted code in %s (%s), so every run substitutes the target's "
-        "package again; %s names another folder",
+        "pyct cannot keep %s in %s (%s), so %s; %s names another folder",
+        what,
         root,
         why,
+        then,
         CACHE_VARIABLE,
     )
 
