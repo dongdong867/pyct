@@ -36,8 +36,14 @@ from dataclasses import dataclass, field
 
 from pyct.binding.annotations import Check
 from pyct.binding.builds import SelfBuild
+from pyct.binding.built import NO_TERMS
 from pyct.core.entry.in_use import CALLS_IN_USE
 from pyct.core.entry.plain_json import plain_json
+from pyct.core.foundation.branch import Expression
+from pyct.core.numbers.bools import ConcolicBool
+from pyct.core.numbers.floats import ConcolicFloat
+from pyct.core.numbers.ints import ConcolicInt
+from pyct.core.strs.strs import ConcolicStr
 from pyct.execution.execute import ExecutionContext, ExecutionResult, execute
 from pyct.intercept.wrap import bound_builtins
 from pyct.results.failure import Failure
@@ -54,9 +60,12 @@ ANSWER_CAPACITY = 1024 * 1024
 # asking tool says it
 CANNOT_FORK = "cannot fork"
 
-# the answer's mapping: its state and its length, two native u64, then its bytes
-_HEAD = struct.Struct("=QQ")
+# the answer's mapping: its state, the length of its answer and the length of its terms, three
+# native u64, then the answer's bytes and the terms' bytes
+_HEAD = struct.Struct("=QQQ")
 _NONE, _ANSWER, _UNENCODED, _ENDED = 0, 1, 2, 3
+# the values a call tracks, whose expression is their term
+_TRACKED = (ConcolicInt, ConcolicStr, ConcolicBool, ConcolicFloat)
 
 
 @dataclass(frozen=True)
@@ -74,8 +83,9 @@ class Building:
 class ModelCall:
     """A call on model-written code: the module code, the function it defines, the arguments,
     bound to leaves named by their keys, further names its module sees, such as ``math``, how
-    it builds the objects the arguments name, and the errors of those names' own that end the
-    call with their text (``ModelRun.ended``) rather than as a raise."""
+    it builds the objects the arguments name, the errors of those names' own that end the
+    call with their text (``ModelRun.ended``) rather than as a raise, and whether the child
+    writes the term of each tracked value of the dict it returns (``ModelRun.terms``)."""
 
     code: types.CodeType
     function: str
@@ -83,6 +93,7 @@ class ModelCall:
     names: Mapping[str, object] = field(default_factory=dict)
     building: Building = field(default_factory=Building)
     ends: tuple[type[Exception], ...] = ()
+    terms: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,13 +108,15 @@ class ModelRun:
     ``result`` holds the forks, facts and downgrades the child recorded,
     and in ``failure`` the raise that ended the call, or how the child
     ended: past its time limit, a crash, or an exit. ``ended`` is the text of
-    one of the call's ending errors when one ended it.
+    one of the call's ending errors when one ended it. ``terms`` is the expression of each
+    tracked value a returned dict holds, by its key, when the call asked for them.
     """
 
     answer: str | None
     result: ExecutionResult
     unencoded: str | None = None
     ended: str | None = None
+    terms: Mapping[str, Expression] = NO_TERMS
 
 
 @dataclass(frozen=True)
@@ -127,8 +140,8 @@ def run_model(call: ModelCall, until: float) -> ModelRun | CannotFork:
         served = functools.partial(_serve, call, until, answers)
         waited = watched(functools.partial(forked, buffer, served), until, reader.look)
         result = ending(reader.finish(), waited)
-        answer, unencoded, ended = _read(answers)
-    return ModelRun(answer, result, unencoded, ended)
+        answer, unencoded, ended, terms = _read(answers)
+    return ModelRun(answer, result, unencoded, ended, terms)
 
 
 def can_fork() -> bool:
@@ -158,7 +171,7 @@ def _serve(
     if ended:
         _written(answers, _ENDED, ended[0].encode())
     elif returned:
-        _write(answers, returned[0])
+        _write(answers, returned[0], terms=call.terms)
     return failure
 
 
@@ -198,32 +211,52 @@ def _answer_mapping() -> Generator[mmap.mmap]:
         answers.close()
 
 
-def _write(answers: mmap.mmap, value: object) -> None:
-    """Write the answer as JSON, or why it cannot be: its bytes first, then its head."""
+def _write(answers: mmap.mmap, value: object, *, terms: bool) -> None:
+    """Write the answer as JSON, with the terms of its tracked values when asked, or why it
+    cannot be: its bytes first, then its head."""
     try:
         text = json.dumps(plain_json(value)).encode()
+        held = json.dumps(_terms_of(value)).encode() if terms else b""
     except (TypeError, ValueError, RecursionError) as error:
         _written(answers, _UNENCODED, str(error).encode())
         return
-    if len(text) > ANSWER_CAPACITY:
-        note = f"the answer's {len(text)} bytes are over {ANSWER_CAPACITY}"
+    if len(text) + len(held) > ANSWER_CAPACITY:
+        note = f"the answer's {len(text) + len(held)} bytes are over {ANSWER_CAPACITY}"
         _written(answers, _UNENCODED, note.encode())
         return
-    _written(answers, _ANSWER, text)
+    _written(answers, _ANSWER, text, held)
 
 
-def _written(answers: mmap.mmap, state: int, payload: bytes) -> None:
-    answers[_HEAD.size : _HEAD.size + len(payload)] = payload
-    _HEAD.pack_into(answers, 0, state, len(payload))
+def _terms_of(value: object) -> dict[str, Expression]:
+    """The expression of each tracked value a dict holds, by its key; none for any other
+    value."""
+    if type(value) is not dict:
+        return {}
+    return {
+        key: item.__dict__["expression"]
+        for key, item in dict.items(value)
+        if type(item) in _TRACKED
+    }
 
 
-def _read(answers: mmap.mmap) -> tuple[str | None, str | None, str | None]:
-    """The answer's JSON text, why it was not kept, and the text of the ending error that
-    ended the call, as the child left them."""
-    state, length = _HEAD.unpack_from(answers, 0)
-    text = answers[_HEAD.size : _HEAD.size + length].decode("utf-8", "replace")
+def _written(answers: mmap.mmap, state: int, payload: bytes, terms: bytes = b"") -> None:
+    end = _HEAD.size + len(payload)
+    answers[_HEAD.size : end] = payload
+    answers[end : end + len(terms)] = terms
+    _HEAD.pack_into(answers, 0, state, len(payload), len(terms))
+
+
+def _read(
+    answers: mmap.mmap,
+) -> tuple[str | None, str | None, str | None, Mapping[str, Expression]]:
+    """The answer's JSON text, why it was not kept, the text of the ending error that ended the
+    call, and the terms of the answer's tracked values, as the child left them."""
+    state, length, held = _HEAD.unpack_from(answers, 0)
+    end = _HEAD.size + length
+    text = answers[_HEAD.size : end].decode("utf-8", "replace")
     if state == _ANSWER:
-        return text, None, None
+        terms = json.loads(answers[end : end + held]) if held else NO_TERMS
+        return text, None, None, terms
     if state == _ENDED:
-        return None, None, text
-    return None, (text if state == _UNENCODED else None), None
+        return None, None, text, NO_TERMS
+    return None, (text if state == _UNENCODED else None), None, NO_TERMS
