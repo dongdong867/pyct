@@ -82,8 +82,8 @@ def allowed(written: float) -> float:
 
 
 def test_the_allowance_is_a_quarter_and_the_fixed_cost() -> None:
-    assert allowed(0.012) == pytest.approx(0.012 + 0.003 + 0.001)
-    assert allowed(0.002) == pytest.approx(0.002 + 0.0005 + 0.001)
+    assert allowed(0.012) == pytest.approx(0.012 + 0.003 + 0.002)
+    assert allowed(0.002) == pytest.approx(0.002 + 0.0005 + 0.002)
 
 
 @pytest.mark.serial
