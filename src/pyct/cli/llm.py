@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from pyct.config.llm import ALL, DEFAULT_LIMIT, DEFAULT_MODEL, PROVIDERS, TOOLS, LlmSettings
 from pyct.results.llm_asks import LlmUse, Why
+from pyct.rewrite.check import Checked
 from pyct.rewrite.notes import (
     RewriteDropped,
     RewriteFailed,
@@ -237,8 +238,8 @@ def _rewrite_text(note: RewriteNote) -> str:
     match note:
         case RewriteRead(_, expression):
             return f"{at}: {expression}"
-        case RewriteTook():
-            return f"{at}: took the wanted side"
+        case RewriteTook(_, checked):
+            return f"{at}: {_took(checked)}"
         case RewriteFailed(_, attempt, reason):
             return f"{at}, try {attempt}: {reason}"
         case RewriteSkipped(_, reason):
@@ -247,6 +248,17 @@ def _rewrite_text(note: RewriteNote) -> str:
             return f"{at} given up: {reason}"
         case RewriteDropped(_, number):
             return f"{at} dropped at input {number}: took the other side"
+
+
+def _took(checked: Checked | None) -> str:
+    """How a kept rewrite's check ended, in words."""
+    if checked is None:
+        return "took the wanted side"
+    if not checked.no_further:
+        return f"took the wanted side on {checked.inputs} inputs"
+    if checked.inputs == 1:
+        return "took the wanted side on the only input it holds for"
+    return f"took the wanted side on all {checked.inputs} inputs it holds for"
 
 
 def no_seed_line(error: NoSeedError) -> str:
