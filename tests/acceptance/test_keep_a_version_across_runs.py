@@ -94,8 +94,8 @@ def test_a_checked_version_not_used_in_pyct_s_process_is_kept(
 
 @dataclass
 class Unchecked(FakeSummaries):
-    """A provider whose second ask comes in a process that runs a second thread, so no child can
-    check its version."""
+    """A provider that, given a ``monkeypatch``, has its second ask come in a process that runs a
+    second thread, so no child can check the version."""
 
     monkeypatch: pytest.MonkeyPatch | None = None
 
@@ -129,7 +129,8 @@ def test_a_version_that_did_not_pass_is_not_kept(
     # passes its checks, and for `__pow__` a version a check refuses, a reply with no code block,
     # no answer, or a version whose check cannot run
     provider = Unchecked([BIN, second], versions=KeptVersions())
-    provider.monkeypatch = monkeypatch
+    if state is SummaryState.UNCHECKED:
+        provider.monkeypatch = monkeypatch
 
     # When pyct runs it
     done = run_summaries(BOTH, {"n": 3}, provider, LONGER)
