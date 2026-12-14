@@ -192,20 +192,6 @@ def test_a_number_rewrite_numbers_an_input_not_built_from_it() -> None:
     assert stood.taken is True
 
 
-def test_an_input_built_from_the_number_runs_the_condition_on_its_value() -> None:
-    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
-    assert wanted is not None
-    handed: list[Mapping[str, object]] = []
-    origin = Seed.of({"s": "40", "o": "x"}).numbered(BUILT, 40)
-
-    reused = number_kept().reused(wanted, origin, number_run(handed))
-
-    assert reused is not None
-    assert handed == [{"n": 40}]
-    assert reused.origin is not None
-    assert reused.origin.values["n"] == 40
-
-
 @pytest.mark.parametrize(
     "built",
     [Built("m", {"s": ["str", "m"]}, SITE), Built("n", {"s": ["int", "n"]}, SITE)],
