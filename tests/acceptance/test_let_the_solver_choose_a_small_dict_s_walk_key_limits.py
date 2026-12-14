@@ -105,9 +105,9 @@ def test_falls_back_when_chosen_keys_are_given_up() -> None:
 @pytest.mark.timeout(150)
 def test_falls_back_past_one_second() -> None:
     # six chosen keys in 200 int keys would run past the second the ask with chosen keys gets,
-    # so the step guard skips it: the line-11 flip at pass 5. About 27 s on a quiet 530Lab,
-    # past 30 s at half a thread; the budget leaves a loaded machine room to take several
-    # times as long
+    # so the step guard skips it: the line-11 flip at pass 5. About 42 s on a quiet 530Lab,
+    # and 30 s was too short at half a thread: the budget leaves a loaded machine room to take
+    # twice as long
     result = run_pyct(f"{SETTLED}::int_only", led_by_zeros(5), "--budget", "90", timeout=120)
 
     assert result.returncode == 0, result.stderr
