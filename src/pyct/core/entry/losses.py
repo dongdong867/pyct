@@ -5,8 +5,8 @@ an operation pyct has not taught on a tracked int, float, bool or str, in
 any code, which `pyct.core.foundation.values` hands on through the slot
 `start` fills (`HEARS`); a `math` call pyct does not follow
 (`pyct.core.entry.math_calls`); and a watched call
-(`pyct.core.entry.watch`), or a dict's `get` that the watch hands to a lookup pyct
-does not follow (`pyct.core.entry.lookups`). While an input that records them is live, from
+(`pyct.core.entry.watch`), or a lookup pyct does not follow, a dict's `get`
+or an index read (`pyct.core.entry.lookups`). While an input that records them is live, from
 `start` to `forget`, each of the first `MOST_RUNS` runs of each site in
 that input is recorded into the sink `start` was given, as a `LossRun`:
 each value going in, by its position, as JSON text and whether it was a
@@ -71,7 +71,6 @@ _SCALARS = frozenset({ConcolicInt, ConcolicFloat, ConcolicBool, ConcolicStr})
 # the types plain data is made of, and the containers that may hold them
 _PLAIN = frozenset({int, float, bool, str, bytes})
 _CONTAINERS = frozenset({list, tuple, set, frozenset})
-# Python's own: the target may put others in `builtins` while one of its calls runs
 _id, _set, _dict, _type = id, set, dict, type
 
 

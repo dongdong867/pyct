@@ -8,11 +8,9 @@ the dict's order, until one holds, as `in` on a dict searches (`pyct.core.entry.
 on `n == i` for each position, or `n == -i` counted from the end, up to `LOOKED_UP_MOST` items,
 and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`,
 with a dict key pyct does not compare, or into a str that holds a character past the last one cvc5
-holds, Python answers and a downgrade named `__getitem__` or `get` follows. While a live input
-records loss runs, such a `get` or bracket read that answers plain data is heard as a run of the
-container's base type's method, such as `dict.get` or `list.__getitem__`, on the container and the
-arguments it got (`pyct.core.entry.losses.lookup_lost`), so a version of that method in use
-answers it as it answers a watched call. Every other read is Python's own.
+holds, Python answers, and its loss, a downgrade named `__getitem__` or `get`, is heard as a loss
+of the container's base type's method (`pyct.core.entry.losses.lookup_lost`). Every other read is
+Python's own.
 
 `item` and `_Get.__call__` are routers: they run Python's own read, and none of the target's
 code in their own lines, so blame reads through their frames (`PASSING`): a raise under
