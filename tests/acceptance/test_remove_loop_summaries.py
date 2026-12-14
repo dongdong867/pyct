@@ -1,6 +1,6 @@
 """Acceptance tests for the remove-loop-summaries story: with summaries switched on, pyct asks
 nothing about a loop, prints no ``llm: summary for the loop`` line, and lists no loop in the
-summary line's ``llm.summaries``, also when a recording holds a reply about one.
+summary line's ``llm.rewrites``, also when a recording holds a reply about one.
 
 Each run's base URLs point at a stub on localhost or at a local port nothing listens on, and
 neither real key reaches pyct, so no request leaves the machine.
@@ -57,7 +57,7 @@ def test_pyct_run_prints_no_loop_summary_line_and_lists_no_loop(
 
     assert result.returncode == 0, result.stderr
     assert not any(line.startswith(LOOP_LINE) for line in llm_lines(result.stderr))
-    assert llm_of(result.stdout)["summaries"] == []
+    assert llm_of(result.stdout)["rewrites"] == []
     assert stub.received == []
 
 

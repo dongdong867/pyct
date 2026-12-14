@@ -1,5 +1,5 @@
 """Acceptance tests for the track-a-lost-call-through-a-version story's summary line and replay:
-the summary line's ``llm.summaries`` lists each called function an ask was sent for once, with its
+the summary line's ``llm.rewrites`` lists each called function an ask was sent for once, with its
 sites, its state and its version, and ``--llm-replay`` answers a version ask from a recording by
 the function's name.
 
@@ -57,10 +57,10 @@ SUMMARIES = ("--llm", "summaries")
 
 
 def entries(stdout: str) -> list[dict[str, object]]:
-    """Each entry of the summary line's ``llm.summaries``."""
+    """Each entry of the summary line's ``llm.rewrites``."""
     llm = summary_line(stdout)["llm"]
     assert isinstance(llm, dict)
-    return llm["summaries"]
+    return llm["rewrites"]
 
 
 # llm-version-shown, once per function
@@ -106,7 +106,7 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
 
 def listed(done: Summarized) -> list[dict[str, object]]:
     use = LlmUse("openai:gpt-6-luna", ("summaries",))
-    return json.loads(render_summary(done.result, use))["llm"]["summaries"]
+    return json.loads(render_summary(done.result, use))["llm"]["rewrites"]
 
 
 def in_use() -> Summarized:
