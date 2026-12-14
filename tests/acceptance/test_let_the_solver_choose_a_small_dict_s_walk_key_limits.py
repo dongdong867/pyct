@@ -102,10 +102,13 @@ def test_falls_back_when_chosen_keys_are_given_up() -> None:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-falls-back-past-one-second
 @pytest.mark.serial
+@pytest.mark.timeout(150)
 def test_falls_back_past_one_second() -> None:
     # six chosen keys in 200 int keys would run past the second the ask with chosen keys gets,
-    # so the step guard skips it: the line-11 flip at pass 5
-    result = run_pyct(f"{SETTLED}::int_only", led_by_zeros(5), "--budget", "30", timeout=60)
+    # so the step guard skips it: the line-11 flip at pass 5. About 27 s on a quiet 530Lab,
+    # past 30 s at half a thread; the budget leaves a loaded machine room to take several
+    # times as long
+    result = run_pyct(f"{SETTLED}::int_only", led_by_zeros(5), "--budget", "90", timeout=120)
 
     assert result.returncode == 0, result.stderr
     assert f"missed {F}:11:15 unknown" in missed_lines(result.stderr)
