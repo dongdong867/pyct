@@ -1,20 +1,24 @@
-"""A tracked key into a plain dict's own `get` that pyct does not follow, past `LOOKED_UP_MOST`
-keys or with a key pyct does not compare: Python answers, a downgrade named `get` follows, and a
-live input records a run of the loss, whose callee is `dict.get`."""
+"""A lookup pyct does not follow, a tracked key into a plain dict's own `get` or bracket read
+past `LOOKED_UP_MOST` keys or with a key pyct does not compare, or a tracked index into a plain
+list or tuple past `LOOKED_UP_MOST` items: Python answers, a downgrade named `get` or
+`__getitem__` follows, and a live input records a run of the loss, whose callee is the method of
+the container's base type, such as `dict.get`."""
 
 import contextlib
+import json
 from collections.abc import Iterator
 
 import pytest
 
 from pyct.core.entry import bound, losses, watch
+from pyct.core.entry.lookups import item
 from pyct.core.entry.recorded import MOST_RUNS
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Callee, Downgrade, GoingIn, LossRun, SinkItem, VersionDrop
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 from tests.unit.core.entry.test_calls_in_use_watch import using
-from tests.unit.core.entry.test_lookups import Odd
+from tests.unit.core.entry.test_lookups import Odd, number
 
 # past `LOOKED_UP_MOST`, as `targets.dicts.plain_lookups.LARGE`
 LARGE = {f"k{n}": n for n in range(301)}
@@ -167,3 +171,55 @@ def test_an_unsearched_get_puts_the_drop_of_a_version_in_use_in_the_sink() -> No
     assert (type(got), got) == (int, 0)
     assert downgrades(sink) == ["get"]
     assert [each.name for each in sink if type(each) is VersionDrop] == [DICT_GET.name]
+
+
+DICT_GETITEM = Callee("builtins", "dict.__getitem__")
+# past `LOOKED_UP_MOST`, as `targets.lists.plain_lookups.NUMS`
+NUMS = list(range(301))
+
+
+@pytest.mark.parametrize("holder", [LARGE, MIXED], ids=["past-300", "uncompared-key"])
+def test_a_tracked_key_into_an_unsearched_bracket_read_records_a_loss_run(
+    holder: dict[object, int],
+) -> None:
+    # Given a live input and a tracked str key into a plain dict pyct does not search
+    with live() as sink:
+        s = text("k0", sink)
+        # When the target reads holder[s]
+        got = item(holder, s)
+
+    # Then the answer is Python's, a downgrade named __getitem__ is recorded, and one run of
+    # dict.__getitem__ with no values, as the dict cannot be written
+    assert got == 0
+    assert downgrades(sink) == ["__getitem__"]
+    assert [(run.callee, run.going_in) for run in runs(sink)] == [(DICT_GETITEM, ())]
+
+
+def test_a_tracked_index_into_a_list_past_the_limit_records_its_values() -> None:
+    # Given a live input and a tracked int index into a plain list of 301 small ints
+    with live() as sink:
+        n = number(7, sink)
+        # When the target reads NUMS[n]
+        got = item(NUMS, n)
+
+    # Then the run of list.__getitem__ holds the list's JSON text, then the tracked index
+    assert got == 7
+    [run] = runs(sink)
+    assert run.callee == Callee("builtins", "list.__getitem__")
+    assert run.going_in == (GoingIn("arg1", json.dumps(NUMS), False), GoingIn("arg2", "7", True))
+
+
+def test_a_tracked_index_into_a_tuple_past_the_limit_records_no_values() -> None:
+    # Given a live input and a tracked int index into a plain tuple of 301 items
+    with live() as sink:
+        n = number(7, sink)
+        # When the target reads the tuple at n
+        got = item(tuple(NUMS), n)
+
+    # Then the answer is Python's, the __getitem__ downgrade, and one run of tuple.__getitem__
+    # with no values, as a tuple cannot be written
+    assert got == 7
+    assert downgrades(sink) == ["__getitem__"]
+    assert [(run.callee, run.going_in) for run in runs(sink)] == [
+        (Callee("builtins", "tuple.__getitem__"), ())
+    ]
