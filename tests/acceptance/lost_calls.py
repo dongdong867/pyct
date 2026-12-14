@@ -1,6 +1,7 @@
-"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version and
-track-a-version-s-tuple-and-list-answers stories' criteria: `C`, its functions, the versions and
-formulas a fake replies with, and how a test names a called function and a loss site."""
+"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version,
+track-a-version-s-tuple-and-list-answers and track-an-argument-a-lost-call-changes stories'
+criteria: `C`, its functions, the versions and formulas a fake replies with, and how a test names a
+called function and a loss site."""
 
 from __future__ import annotations
 
@@ -63,6 +64,20 @@ GCD = code_reply("def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n  
 # `first_field`'s call, its tracked string
 MODF = code_reply("def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)")
 RE_SPLIT = code_reply('def split(string, pattern=","):\n    return string.split(pattern)')
+# a version of `_heapq.heappush` written as the real function is: it changes the list it is given
+HEAPPUSH = code_reply(
+    "def heappush(heap, item):\n"
+    "    heap.append(item)\n"
+    "    pos = len(heap) - 1\n"
+    "    while pos > 0:\n"
+    "        parent = (pos - 1) // 2\n"
+    "        if item < heap[parent]:\n"
+    "            heap[pos] = heap[parent]\n"
+    "            pos = parent\n"
+    "        else:\n"
+    "            break\n"
+    "    heap[pos] = item"
+)
 
 
 def at(line: int, col: int) -> str:

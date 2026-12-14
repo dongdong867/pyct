@@ -94,3 +94,26 @@ def test_a_version_may_call_itself() -> None:
 
     # Then its name resolves to itself, and it passes
     assert reason is None
+
+
+def test_a_version_may_change_a_parameter_in_place() -> None:
+    # Given a version written as the real `heapq.heappop` is: it assigns to an item of its
+    # parameter, deletes an item, and calls a method as a statement
+    code = (
+        "def heappop(heap):\n"
+        "    last = heap[-1]\n"
+        "    del heap[-1]\n"
+        "    if not heap:\n"
+        "        return last\n"
+        "    top = heap[0]\n"
+        "    heap[0], heap[-1] = last, top\n"
+        "    heap[0] += 1\n"
+        "    heap.append(top)\n"
+        "    return top\n"
+    )
+
+    # When the form check reads it
+    found = compiled_version(code, "<version _heapq.heappop>")
+
+    # Then it compiles
+    assert isinstance(found, types.CodeType), found
