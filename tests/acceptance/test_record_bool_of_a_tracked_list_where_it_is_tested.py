@@ -125,7 +125,9 @@ def test_downgrades_a_list_changed_outside() -> None:
     called, tested, under = lines_of("pushed")
     seed = first_line(result.stdout)
     assert at(seed, called) == [] and at(seed, tested) == []
-    assert downgrade_names(seed) == [("__bool__", 1)]
+    assert downgrade_names(seed) == [("heappush", 1)]
+    [pushed] = seed["downgrades"]  # pyrefly: ignore[not-iterable]
+    assert pushed["line"] == line_of(FILE, "heapq.heappush(", "pushed")
     assert under in covered_in(seed, str(FILE))
 
 

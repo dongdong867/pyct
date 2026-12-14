@@ -138,3 +138,29 @@ def first_field(s: str) -> str:
     if fields[0] == "a":
         return "a"
     return "other"
+
+
+# `heapq` is imported inside each function below, so that no line above moves
+def pushed(items: list[int], n: int) -> str:
+    import heapq
+
+    heapq.heappush(items, n)
+    if items[0] == 7:
+        return "seven"
+    return "other"
+
+
+def heapified(items: list[int]) -> str:
+    import heapq
+
+    heapq.heapify(items)
+    if items[0] == 7:
+        return "seven"
+    return "other"
+
+
+def updated(d: dict[str, int], n: int) -> str:
+    dict.update(d, {"k": n})
+    if d["k"] == 7:
+        return "seven"
+    return "other"

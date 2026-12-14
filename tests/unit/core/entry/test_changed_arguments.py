@@ -1,0 +1,51 @@
+"""A watched call that changes a tracked list it was given names the change at the call."""
+
+import bisect
+import heapq
+import sys
+
+import pytest
+
+from pyct.core.entry import watch
+from pyct.core.entry.watch import answer, called, given
+from pyct.core.foundation.branch import Downgrade, SinkItem
+from pyct.core.lists.lists import ConcolicList
+
+
+@pytest.fixture(autouse=True)
+def no_call_open() -> None:
+    watch.forget()
+
+
+def downgrades(sink: list[SinkItem]) -> list[Downgrade]:
+    return [item for item in sink if isinstance(item, Downgrade)]
+
+
+def test_a_change_to_an_empty_list_is_named_at_the_call() -> None:
+    # Given an empty tracked list
+    sink: list[SinkItem] = []
+    items = ConcolicList.made([], "items", sink)
+
+    # When a call pyct does not follow fills it
+    line = sys._getframe().f_lineno + 1
+    answer(called(heapq.heappush)(given(items), given(5)), "heapq.heappush")
+
+    # Then the call records one downgrade at its line, named by its callee, with the place of the
+    # list it changed, and the list is plain
+    [lost] = downgrades(sink)
+    assert (lost.name, lost.site.line, lost.changed) == ("heappush", line, (1,))
+    assert items.expression is None
+
+
+def test_a_change_pyct_follows_inside_the_call_names_nothing() -> None:
+    # Given a tracked list
+    sink: list[SinkItem] = []
+    items = ConcolicList.made([3, 9], "items", sink)
+
+    # When a call pyct does not follow changes it through the list's own `insert`
+    answer(called(bisect.insort)(given(items), given(5)), "bisect.insort")
+
+    # Then the call names no change, and the list stays tracked
+    assert [lost for lost in downgrades(sink) if lost.changed] == []
+    assert items.expression == "items"
+    assert list(items) == [3, 5, 9]

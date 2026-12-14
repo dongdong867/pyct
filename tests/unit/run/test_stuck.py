@@ -285,6 +285,16 @@ def test_an_entry_s_cause_names_the_tool_that_takes_it_first(
     assert owner(entry) is expected
 
 
+def test_a_changed_source_goes_to_the_version_tool() -> None:
+    # Given a no-fork entry whose one source is an argument a call changed
+    changed = Source(SourceKind.CHANGED, "items", site(18), call="heappush")
+    entry = dataclasses.replace(LOST, sources=(changed,))
+
+    # When the stuck moment asks which tool takes it
+    # Then it goes to the version tool, as a lost source does
+    assert owner(entry) is Kind.SUMMARIES
+
+
 def test_a_waiting_tool_with_no_entry_is_handed_the_moment() -> None:
     summaries, rewrites = FakeTool(Kind.SUMMARIES, waits=True), FakeTool(Kind.REWRITES)
 
