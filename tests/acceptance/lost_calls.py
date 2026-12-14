@@ -78,6 +78,9 @@ HEAPPUSH = code_reply(
     "            break\n"
     "    heap[pos] = item"
 )
+# a version of `_heapq.heappush` that puts the pushed item first: the list it changes differs from
+# the real call's
+HEAPPUSH_REVERSED = code_reply("def heappush(heap, item):\n    heap.insert(0, item)")
 
 
 def at(line: int, col: int) -> str:
