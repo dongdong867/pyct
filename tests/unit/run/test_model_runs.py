@@ -71,6 +71,19 @@ def test_the_facts_and_downgrades_the_call_recorded_come_back() -> None:
     ]
 
 
+def test_a_call_s_answer_names_each_tracked_value_s_term() -> None:
+    text = "def f(n):\n    return {'s': str(n), 'k': n + 1, 'plain': 5}\n"
+    call = ModelCall(code_of(text), "f", {"n": 7}, terms=True)
+
+    done = run_model(call, time.monotonic() + 5)
+
+    assert isinstance(done, ModelRun)
+    assert done.answer == '{"s": "7", "k": 8, "plain": 5}'
+    assert done.terms == {"s": ["str", "n"], "k": ["+", "n", 1]}
+    # a call that does not ask for terms writes none
+    assert ran(text, {"n": 7}).terms == {}
+
+
 def test_a_raise_is_the_call_s_with_python_s_own_words() -> None:
     # the words plain Python gives this raise
     with pytest.raises(ZeroDivisionError) as plain:
