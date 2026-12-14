@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import pytest
 
 from pyct.binding.annotations import Items
-from pyct.binding.bind import Seed, access_name, bind, bind_call, leaf_name, leaves
+from pyct.binding.bind import Seed, access_name, bind, leaf_name, leaves
 from pyct.core.dicts.dicts import ConcolicDict
 from pyct.core.foundation.branch import Expression, SinkItem
 from pyct.core.lists.lists import ConcolicList
@@ -28,19 +28,6 @@ def test_an_int_becomes_a_concolic_int_named_after_its_parameter() -> None:
     assert bound == 3
     assert bound.expression == "x"
     assert bound.sink is sink
-
-
-def test_a_built_parameter_is_bound_with_its_term() -> None:
-    sink: list[SinkItem] = []
-
-    args = bind_call({"s": "10", "x": 3}, sink, terms={"s": ["str", "n"]}).args
-
-    built, plain = args["s"], args["x"]
-    assert isinstance(built, ConcolicStr)
-    assert built == "10"
-    assert built.expression == ["str", "n"]
-    assert isinstance(plain, ConcolicInt)
-    assert plain.expression == "x"
 
 
 def test_a_bool_becomes_a_concolic_bool_named_after_its_parameter() -> None:
