@@ -16,7 +16,7 @@ from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.config.solver_timeout import SolverTimeout
-from pyct.llm.rewrites import WIDEST, request_text
+from pyct.llm.rewrites import TIGHT, request_text
 from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
@@ -39,7 +39,7 @@ def test_a_rewrite_s_input_that_takes_the_side_covers_the_line() -> None:
 
     assert llm_said(ran.said) == [
         f"llm: summary for {F}:2:7: {WANTED}",
-        f"llm: summary for {F}:2:7: took the wanted side",
+        f"llm: summary for {F}:2:7: took the wanted side on the only input it holds for",
     ]
     [found] = [record for record in ran.result.records if record.args == {"s": "1e-30"}]
     assert 3 in found.covered_lines
@@ -55,20 +55,25 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     ran = run_rewrites(DIGITS, {"s": "5"}, FakeRewrites([ONE_VALUE]))
 
     at = f"llm: summary for {file_of('digits')}:2:23"
-    assert llm_said(ran.said) == [f"{at}: {ONE_VALUE}", f"{at}: took the wanted side"]
+    assert llm_said(ran.said) == [
+        f"{at}: {ONE_VALUE}",
+        f"{at}: took the wanted side on the only input it holds for",
+    ]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
     assert line_3.source is Source.SUMMARY
     assert line_3.args == {"s": "1000000000000000000000000000001"}
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_the_first_digits_request_asks_for_the_widest_expression() -> None:
+def test_the_first_request_asks_for_a_rewrite_never_wider_than_the_condition() -> None:
     provider = FakeRewrites([ONE_VALUE])
 
     run_rewrites(DIGITS, {"s": "5"}, provider)
 
     text = request_text(provider.requests[0])
-    assert WIDEST in text
+    assert TIGHT in text
+    assert "never wider than the condition" in text
+    assert "widest" not in text
     assert "concrete" not in text
 
 

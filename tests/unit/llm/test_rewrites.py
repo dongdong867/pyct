@@ -6,10 +6,11 @@ from dataclasses import dataclass, field
 
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm.connection import Connection
-from pyct.llm.rewrites import CONCRETE, SUMMARIES, LlmRewrites, request_text
+from pyct.llm.rewrites import CONCRETE, SUMMARIES, TIGHT, LlmRewrites, request_text
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from pyct.rewrite.condition import FORM
+from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 from tests.acceptance.llm_stub import NO_RECORDING
 
@@ -50,7 +51,26 @@ def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_for
     ) in text
     assert "The solver's answer for the condition: timeout" in text
     assert "earlier rewrites" not in text
-    assert text.endswith(FORM)
+    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_a_request_offers_an_expression_and_a_new_number() -> None:
+    text = request_text(REQUEST)
+
+    assert "or a new number with the parameters built from it" in text
+    assert "Answer with one of two forms" in FORM
+    assert "The second form is a new integer" in NUMBER_FORM
+    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_a_request_leaves_a_value_free_only_where_every_value_meets_the_condition() -> None:
+    text = request_text(REQUEST)
+
+    assert TIGHT in text
+    assert "Leave a value free only where every value it allows meets the condition" in TIGHT
+    assert "widest" not in text
 
 
 def test_the_request_names_the_parameters_a_rewrite_may_not_read() -> None:

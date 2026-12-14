@@ -13,7 +13,7 @@ from pyct.branches.tree import Tree
 from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
-from pyct.core.foundation.branch import Branch
+from pyct.core.foundation.branch import Branch, Expression
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Reason, Tries, WhyEntry
 from pyct.results.coverage import Scope
@@ -93,10 +93,12 @@ class Ticking:
     def __post_init__(self) -> None:
         self._inputs = Inputs(load_target(self.spec), Isolation.IN_PROCESS)
 
-    def __call__(self, args: Mapping[str, object], until: float | None) -> ExecutionResult:
+    def __call__(
+        self, args: Mapping[str, object], until: float | None, terms: Mapping[str, Expression]
+    ) -> ExecutionResult:
         self.ahead += self.steps[min(self.calls, len(self.steps) - 1)]
         self.calls += 1
-        return self._inputs(args, until)
+        return self._inputs(args, until, terms)
 
     def clock(self) -> float:
         return time.monotonic() + self.ahead
@@ -198,11 +200,13 @@ def test_a_stop_a_tool_s_input_meets_ends_the_run() -> None:
     inputs = Inputs(target, Isolation.IN_PROCESS)
     calls: list[object] = []
 
-    def second_refused(args: Mapping[str, object], until: float | None) -> ExecutionResult:
+    def second_refused(
+        args: Mapping[str, object], until: float | None, terms: Mapping[str, Expression]
+    ) -> ExecutionResult:
         calls.append(args)
         if len(calls) > 1:
             raise InputStartError("could not start a child process: refused")
-        return inputs(args, until)
+        return inputs(args, until, terms)
 
     guesses = Tool(Kind.GUESSES, runs={"x": 7})
 

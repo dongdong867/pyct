@@ -31,6 +31,9 @@ instance stores (``pyct.binding.stored``); the reader's refusal fails the try
 with its reason. A rewrite's run, as each solver ask, gets the solver
 timeout, or less when the budget has less.
 
+A reply of the number form (``pyct.rewrite.number``) gets a second child for each number the
+solver answers, which runs its build (``_Child.build``).
+
 The rewrite's input, and each input a kept rewrite's ask gives, says
 ``"source": "summary"``. A kept rewrite whose input takes the other side is
 dropped, and said.
@@ -56,6 +59,8 @@ from pyct.rewrite.ask import GivenUp, Unread, holds_its_own_check
 from pyct.rewrite.condition import FUNCTION, READER
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.notes import RewriteDropped, RewriteGivenUp, RewriteNote
+from pyct.rewrite.number import BUILD
+from pyct.rewrite.number_try import BuildRun
 from pyct.rewrite.provider import RewriteProvider
 from pyct.rewrite.request import About
 from pyct.rewrite.tries import Asking, Tried
@@ -66,6 +71,7 @@ from pyct.run.model_runs import (
     Building,
     CannotFork,
     ModelCall,
+    ModelRun,
     can_fork,
     run_model,
 )
@@ -155,7 +161,8 @@ class Rewrites(Asker):
         return GivenUp(condition, None, origin, None, record.forks, entry.lines, at)
 
     def solved(self, wanted: Plan, origin: Seed, limit: float) -> Solved:
-        """The ask with each kept rewrite the plan holds in its condition's place first; then,
+        """The ask with each kept rewrite the plan holds in its condition's place first, a kept
+        number-form rewrite's declared from the input numbered for it (``Kept.reused``); then,
         when it gives no input, the plan's own, each within what is left of ``limit``. When
         the kept rewrite, in its run or its ask, used up ``limit``, the plan's own does not run
         and the pick ends as a ``timeout``, its limit run out. The first plan at a condition
@@ -170,10 +177,11 @@ class Rewrites(Asker):
         programs: tuple[Given, ...] = ()
         left = _left(started, limit)
         if reused is not None and left > 0:
-            rewritten = solver_answer(wanted, origin, left, reused.asked)
+            starts = reused.origin or origin
+            rewritten = solver_answer(wanted, starts, left, reused.asked)
             if isinstance(rewritten.answer, Sat):
                 self._used = reused.conditions
-                return dataclasses.replace(rewritten, source=Source.SUMMARY)
+                return dataclasses.replace(rewritten, source=Source.SUMMARY, origin=reused.origin)
             programs = rewritten.asked.programs
         rest = _left(started, limit)
         solved = super().solved(wanted, origin, rest) if rest > 0 else _unasked(wanted, Timeout())
@@ -282,6 +290,9 @@ class _Around:
     ) -> ExecutionResult | Unread | str:
         return _Child(time.monotonic() + self._limit(), self.building).run(code, args)
 
+    def build(self, code: types.CodeType, args: Mapping[str, object]) -> BuildRun | str:
+        return _Child(time.monotonic() + self._limit(), self.building).build(code, args)
+
     def run_input(self, seed: Seed, plan: Plan | None) -> InputRecord | Stop:
         return self.run.run_input(seed, Source.SUMMARY, plan)
 
@@ -303,13 +314,26 @@ class _Child:
         call = ModelCall(
             code, FUNCTION, args, {READER: read_field}, self.building, (FieldUnreadError,)
         )
+        ran = self._called(call)
+        if isinstance(ran, str):
+            return ran
+        return ran.result if ran.ended is None else Unread(ran.ended)
+
+    def build(self, code: types.CodeType, args: Mapping[str, object]) -> BuildRun | str:
+        """What the build's call on the number in ``args`` gave, with the term of each tracked
+        value, or why it did not run."""
+        ran = self._called(ModelCall(code, BUILD, args, terms=True))
+        if isinstance(ran, str):
+            return ran
+        return BuildRun(ran.answer, ran.terms, ran.result, ran.unencoded)
+
+    def _called(self, call: ModelCall) -> ModelRun | str:
+        """The call run in a child, or why no child ran it."""
         try:
             ran = run_model(call, self.until)
         except InputStartError as error:
             return f"cannot start a child: {error}"
-        if isinstance(ran, CannotFork):
-            return CANNOT_FORK
-        return ran.result if ran.ended is None else Unread(ran.ended)
+        return CANNOT_FORK if isinstance(ran, CannotFork) else ran
 
 
 def _own_fork_plan(asked: tuple[Branch | Fact, ...], path: int) -> Plan:

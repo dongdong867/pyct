@@ -113,7 +113,7 @@ def test_a_rewrite_that_reads_a_hint_built_object_is_refused_and_the_next_one_ru
         f"{at}: {READS_A_KEY}",
         f"{at}, try 1: a rewrite may read order only as order.<field>",
         f'{at}: s == "1e-30"',
-        f"{at}: took the wanted side",
+        f"{at}: took the wanted side on the only input it holds for",
     ]
     request = provider.requests[0]
     assert dict(request.args)["order"] == '<Order object, built from {"code": "0"}>'

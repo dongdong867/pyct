@@ -26,7 +26,7 @@ HINTED_AT = f"llm: summary for {file_of('objects')}:11:7"
 CHARGE = f"{HOOKS}::charge"
 CHARGE_AT = f"llm: summary for {file_of('hooks')}:9:7"
 READS_CODE = 'order.code == "1e-30"'
-TOOK = "took the wanted side"
+TOOK = "took the wanted side on the only input it holds for"
 
 
 def form(cls: str, module: str = OBJECTS, **fields: object) -> dict[str, object]:

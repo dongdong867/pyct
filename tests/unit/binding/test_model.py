@@ -4,8 +4,10 @@ import pytest
 
 from pyct.binding.annotations import Items
 from pyct.binding.bind import Seed
+from pyct.binding.built import Built
 from pyct.binding.model import apply
 from pyct.binding.shapes import ArrayValue, DictAnswer, DictShape, ListAnswer, ListShape, made_up
+from pyct.core.foundation.branch import Site
 
 
 def test_the_model_replaces_the_keys_it_names_and_leaves_the_rest() -> None:
@@ -27,6 +29,19 @@ def test_applying_a_model_leaves_the_seed_alone() -> None:
     apply(Seed.of(seed), {"x": 12})
 
     assert seed == {"x": 3}
+
+
+def test_an_answer_gives_the_number_its_value_and_keeps_the_build() -> None:
+    built = Built("n", {"s": ["str", "n"]}, Site("digits.py", 2, 7))
+    origin = Seed.of({"s": "5"}).numbered(built, 5)
+    digits = "1" + "0" * 29 + "1"
+
+    answered = apply(origin, {"n": int(digits), "s": digits})
+
+    assert answered.args == {"s": digits}
+    assert answered.built == built
+    assert answered.leaves == {"s": str, "n": int}
+    assert answered.values == {"s": digits, "n": int(digits)}
 
 
 def test_a_model_about_a_key_the_seed_does_not_have_is_an_error() -> None:

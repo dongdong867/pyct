@@ -1,0 +1,165 @@
+"""A number-form try runs the reply's condition on its number, builds each parameter the reply
+names from the solver's answer in a child, and fails, with its reason, on a build that gives no
+plain value, raises or branches on the number; a build that cannot run ends the tries."""
+
+import json
+import types
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from pyct.binding.bind import Seed
+from pyct.branches.plan import plan
+from pyct.core.foundation.branch import Branch, Fact, Site
+from pyct.execution.execute import ExecutionResult
+from pyct.results.causes import Condition
+from pyct.results.failure import Failure, FailureKind
+from pyct.results.llm_asks import AskCost, Unanswered
+from pyct.results.record import InputRecord, MissWhy, Stop
+from pyct.rewrite.ask import GivenUp, Unread
+from pyct.rewrite.condition import HELD_COL, HELD_LINE
+from pyct.rewrite.kept import Kept
+from pyct.rewrite.notes import RewriteNote, RewriteSkipped
+from pyct.rewrite.number import NumberRewrite, number_code, number_in
+from pyct.rewrite.number_try import BuildRun, NumberTry
+from pyct.rewrite.outcomes import TryFailed
+from pyct.rewrite.provider import RewriteReply, RewriteRequest
+from pyct.rewrite.request import About
+from pyct.rewrite.tries import Asking, Tried
+from pyct.solver.answer import Answer, Sat
+
+SITE = Site("m.py", 2, 7)
+FORK = Branch(["==", ["float", "s"], 1e-30], False, SITE)
+PLAN = plan((FORK,))
+assert PLAN is not None
+GIVEN = GivenUp(Condition(SITE, True), PLAN, Seed.of({"s": "5", "t": "keep"}), MissWhy.TIMEOUT)
+ABOUT = About("m:2:7", "def f(s, t):\n    ...", {"m.py": "m"})
+FILE = "<rewrite m:2:7>"
+TEXT = "n: int\nn > 10\ns = str(n)"
+
+
+def coded(text: str = TEXT) -> NumberRewrite:
+    reply = number_in(text)
+    assert reply is not None
+    made = number_code(reply, ("s", "t"), FILE, (), ())
+    assert isinstance(made, NumberRewrite)
+    return made
+
+
+def built(values: Mapping[str, object], result: ExecutionResult | None = None) -> BuildRun:
+    return BuildRun(
+        json.dumps(values),
+        {name: ["str", "n"] for name in values},
+        result or ExecutionResult(frozenset(), ()),
+    )
+
+
+@dataclass
+class Fake:
+    """A provider answering ``reply`` and the run around the tries."""
+
+    reply: str = TEXT
+    # None builds each parameter as the number's text, with its term
+    build_run: BuildRun | str | None = None
+    # the fork the condition's run records: taken on the other side, or at the number's start
+    met: bool = False
+    seeds: list[Seed] = field(default_factory=list)
+    asks: list[tuple[object, ...]] = field(default_factory=list)
+    notes: list[RewriteNote] = field(default_factory=list)
+    built_on: list[Mapping[str, object]] = field(default_factory=list)
+
+    def rewrite(self, request: RewriteRequest) -> RewriteReply | Unanswered:
+        return RewriteReply(self.reply, AskCost(1))
+
+    def going(self) -> bool:
+        return True
+
+    def blocked(self) -> str | None:
+        return None
+
+    def pause(self, seconds: float) -> None:
+        pass
+
+    def note(self, note: RewriteNote) -> None:
+        self.notes.append(note)
+
+    def run_rewrite(
+        self, code: types.CodeType, args: Mapping[str, object]
+    ) -> ExecutionResult | Unread | str:
+        fork = Branch([">", "n", 10], self.met, Site(code.co_filename, HELD_LINE, HELD_COL))
+        return ExecutionResult(frozenset(), (fork,))
+
+    def build(self, code: types.CodeType, args: Mapping[str, object]) -> BuildRun | str:
+        self.built_on.append(dict(args))
+        if self.build_run is not None:
+            return self.build_run
+        return built({"s": str(args["n"])})
+
+    def ask(self, asked: tuple[Branch | Fact, ...], given: GivenUp) -> Answer | None:
+        self.asks.append(asked)
+        return Sat({"n": 11})
+
+    def run_input(self, seed: Seed, plan: object) -> InputRecord | Stop:
+        self.seeds.append(seed)
+        return InputRecord(dict(seed.args), (Branch(FORK.expression, True, SITE),), frozenset())
+
+
+def tried(fake: Fake) -> Tried:
+    return Asking(fake, GIVEN, ABOUT, ("s", "t"), Kept()).tries(fake)
+
+
+def test_a_parameter_with_no_build_keeps_the_given_up_value() -> None:
+    fake = Fake()
+
+    seed = NumberTry(coded(), GIVEN, fake)({"n": 31})
+
+    assert isinstance(seed, Seed)
+    assert seed.args == {"s": "31", "t": "keep"}
+    assert seed.values["n"] == 31
+    assert seed.terms == {"s": ["str", "n"]}
+    assert fake.built_on == [{"n": 31}]
+
+
+def test_a_build_that_gives_a_list_fails_the_try() -> None:
+    fake = Fake(build_run=built({"s": [1, 2]}))
+
+    made = NumberTry(coded(), GIVEN, fake)({"n": 31})
+
+    assert made == TryFailed("the build of s gives a list")
+    assert fake.seeds == []
+
+
+def test_a_build_that_raises_fails_the_try() -> None:
+    raised = Failure(FailureKind.TARGET_RAISED, "ZeroDivisionError: division by zero")
+    fake = Fake(build_run=BuildRun(None, {}, ExecutionResult(frozenset(), (), failure=raised)))
+
+    made = NumberTry(coded(), GIVEN, fake)({"n": 7})
+
+    assert made == TryFailed("the build raised on n = 7: ZeroDivisionError: division by zero")
+    assert fake.seeds == []
+
+
+def test_a_build_that_branches_on_the_number_fails_the_try() -> None:
+    rewrite = coded()
+    line = rewrite.lines["s"].start
+    fork = Branch(["<", "n", 0], True, Site(rewrite.build.co_filename, line, 0))
+    fake = Fake(build_run=built({"s": "31"}, ExecutionResult(frozenset(), (fork,))))
+
+    made = NumberTry(rewrite, GIVEN, fake)({"n": 31})
+
+    assert made == TryFailed("the build of s branches on n")
+    assert fake.seeds == []
+
+
+def test_a_number_condition_met_at_its_start_still_asks_the_solver() -> None:
+    fake = Fake(met=True)
+
+    assert tried(fake) == Tried(True, True)
+    assert len(fake.asks) >= 1
+
+
+def test_a_build_that_cannot_fork_ends_the_tries() -> None:
+    fake = Fake(build_run="cannot fork")
+
+    assert tried(fake) == Tried(False, True, ended="cannot fork")
+    assert fake.notes[-1] == RewriteSkipped(SITE, "cannot fork")
+    assert fake.seeds == []

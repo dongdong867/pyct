@@ -46,6 +46,8 @@ import sys
 from collections.abc import Callable, Generator, Mapping
 from enum import StrEnum
 
+from pyct.binding.built import NO_TERMS
+from pyct.core.foundation.branch import Expression
 from pyct.execution.execute import ExecutionContext, ExecutionResult, execute
 from pyct.results.failure import Failure
 from pyct.run.child import Served, flush_streams, serve
@@ -58,8 +60,11 @@ from pyct.run.threads import running
 
 logger = logging.getLogger(__name__)
 
-# one input in, what it did out: the arguments and the monotonic instant it must end by
-type Call = Callable[[Mapping[str, object], float | None], ExecutionResult]
+# one input in, what it did out: the arguments, the monotonic instant it must end by, and the
+# term of each parameter built from a number
+type Call = Callable[
+    [Mapping[str, object], float | None, Mapping[str, Expression]], ExecutionResult
+]
 
 
 class Isolation(StrEnum):
@@ -116,13 +121,18 @@ class Inputs:
         """Whether every input ran in a process of its own."""
         return self.isolation is not Isolation.IN_PROCESS and Isolation.IN_PROCESS not in self.ran
 
-    def __call__(self, args: Mapping[str, object], until: float | None) -> ExecutionResult:
+    def __call__(
+        self,
+        args: Mapping[str, object],
+        until: float | None,
+        terms: Mapping[str, Expression] = NO_TERMS,
+    ) -> ExecutionResult:
         # target code that caught a stop and went on starts nothing more, and a call in this
         # process that caught one gets no line, nor a solve after it
         refuse_after_a_stop()
         where = self._where()
         self.ran.append(where)
-        result = self._calls[where](args, until)
+        result = self._calls[where](args, until, terms)
         refuse_after_a_stop()
         return result
 
@@ -173,8 +183,10 @@ def in_a_child(
     random_state: tuple[object, ...],
     args: Mapping[str, object],
     until: float | None,
+    terms: Mapping[str, Expression] = NO_TERMS,
 ) -> ExecutionResult:
-    """Run one input in a child process forked from this one, and read what it did.
+    """Run one input in a child process forked from this one, and read what it did. ``terms``
+    gives each parameter built from a number its term on it (``bind_call``).
 
     ``random`` reseeds itself in every forked child, so the child puts back
     ``random_state``, the state the run took once after the target's import,
@@ -185,7 +197,7 @@ def in_a_child(
 
     def call(watch: JournalWriter) -> Failure | None:
         random.setstate(random_state)
-        return execute(ctx, args, until, watch=watch).failure
+        return execute(ctx, args, until, terms, watch=watch).failure
 
     with mapped_journal() as buffer:
         reader = JournalReader(buffer)

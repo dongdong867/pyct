@@ -17,7 +17,7 @@ from pyct.execution.execute import ExecutionResult
 from pyct.intercept.hook import Interception, intercepting
 from pyct.intercept.model_code import Refused
 from pyct.run.call_turns import VersionsInUse
-from pyct.run.fresh import _request
+from pyct.run.fresh import _request, fresh_for
 from pyct.run.isolation import Inputs, Isolation
 from pyct.run.target import load_target
 from pyct.run.version_form import compiled_version
@@ -83,7 +83,7 @@ def test_a_version_in_use_is_handed_as_text_with_its_function_s_name() -> None:
 
     target = load_target("targets.summaries.calls::shifted")
     with (
-        _request(target.spec, target.file, {"n": 3}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"n": 3}, None) as request,
         os.fdopen(os.dup(request), "rb") as handed,
     ):
         pickle.load(handed)
