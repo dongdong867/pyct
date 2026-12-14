@@ -51,14 +51,18 @@ def _tied(
 ) -> dict[str, str]:
     """Each string leaf's constant that a taken ``s == str(n)`` of the path ties to the constant
     of an int leaf n."""
-    tied: dict[str, str] = {}
-    for step in prefix:
-        match step.expression:
-            case ["==", one, other] if step.taken:
-                for text, number in ((one, other), (other, one)):
-                    if (found := _leaves(text, number, kinds, constants)) is not None:
-                        tied[found[0]] = found[1]
-    return tied
+    ties = (_tie(step.expression, kinds, constants) for step in prefix if step.taken)
+    return dict(tie for tie in ties if tie is not None)
+
+
+def _tie(
+    expression: Expression, kinds: Mapping[str, type], constants: Mapping[str, str]
+) -> tuple[str, str] | None:
+    """The constants of the str leaf and the int leaf an equality ties, in either order."""
+    match expression:
+        case ["==", one, other]:
+            return _leaves(one, other, kinds, constants) or _leaves(other, one, kinds, constants)
+    return None
 
 
 def _leaves(
