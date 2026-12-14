@@ -30,11 +30,9 @@ ListRead = tuple[CompletedProcess[str], list[Received]]
 # llm-version-asked
 def test_a_large_dict_s_get_says_why_no_version_is_asked(tmp_path: Path) -> None:
     # Given past_limit and the seed "k0", which the large dict holds
-    # When pyct runs it with summaries, its model a stub
+    # When pyct runs it with rewrites, its model a stub
     with serving(Stub()) as stub:
-        result = llm_run(
-            stub.port, tmp_path, '{"s": "k0"}', "--llm", "summaries", target=PAST_LIMIT
-        )
+        result = llm_run(stub.port, tmp_path, '{"s": "k0"}', "--llm", "rewrites", target=PAST_LIMIT)
 
     # Then stderr says dict.get's version is skipped, as its runs keep no values, and the stub
     # got no request
@@ -46,10 +44,10 @@ def test_a_large_dict_s_get_says_why_no_version_is_asked(tmp_path: Path) -> None
 # run-plain-lookup-past-limit
 def test_a_large_dict_s_bracket_read_says_why_no_version_is_asked(tmp_path: Path) -> None:
     # Given past_limit_read and the seed "k0", which the large dict holds
-    # When pyct runs it with summaries, its model a stub
+    # When pyct runs it with rewrites, its model a stub
     with serving(Stub()) as stub:
         result = llm_run(
-            stub.port, tmp_path, '{"s": "k0"}', "--llm", "summaries", target=PAST_LIMIT_READ
+            stub.port, tmp_path, '{"s": "k0"}', "--llm", "rewrites", target=PAST_LIMIT_READ
         )
 
     # Then stderr says dict.__getitem__'s version is skipped, as its runs keep no values, and the
@@ -62,7 +60,7 @@ def test_a_large_dict_s_bracket_read_says_why_no_version_is_asked(tmp_path: Path
 
 @pytest.fixture(scope="module")
 def list_read(tmp_path_factory: pytest.TempPathFactory) -> ListRead:
-    """A run of the list's past_limit from the seed 0 with summaries, its stub replying with a
+    """A run of the list's past_limit from the seed 0 with rewrites, its stub replying with a
     version of list.__getitem__."""
     with serving(Stub(reply=GETITEM_VERSION)) as stub:
         result = llm_run(
@@ -70,7 +68,7 @@ def list_read(tmp_path_factory: pytest.TempPathFactory) -> ListRead:
             tmp_path_factory.mktemp("list_read"),
             '{"n": 0}',
             "--llm",
-            "summaries",
+            "rewrites",
             target=LIST_PAST_LIMIT,
         )
     return result, stub.received
@@ -102,10 +100,10 @@ def test_a_long_list_s_read_says_a_version_line(list_read: ListRead) -> None:
 def test_a_str_past_the_last_character_says_a_version_line(tmp_path: Path) -> None:
     # Given past_the_last and the seed 0, whose MARKED[n] reads a str holding a character past the
     # last one cvc5 holds
-    # When pyct runs it with summaries, its stub replying with a version of str.__getitem__
+    # When pyct runs it with rewrites, its stub replying with a version of str.__getitem__
     with serving(Stub(reply=GETITEM_VERSION)) as stub:
         result = llm_run(
-            stub.port, tmp_path, '{"n": 0}', "--llm", "summaries", target=STR_PAST_THE_LAST
+            stub.port, tmp_path, '{"n": 0}', "--llm", "rewrites", target=STR_PAST_THE_LAST
         )
 
     # Then stderr says a version of str.__getitem__
