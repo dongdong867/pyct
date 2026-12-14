@@ -48,7 +48,13 @@ def test_a_number_condition_that_reads_a_parameter_is_refused() -> None:
             (),
             "a rewrite may not build order, which holds an object",
         ),
-        ("len: int\nlen > 5\ns = str(len)", ("s",), (), (), "a rewrite may not name its number len"),
+        (
+            "len: int\nlen > 5\ns = str(len)",
+            ("s",),
+            (),
+            (),
+            "a rewrite may not name its number len",
+        ),
         ("n: int\ns = str(n)", ("s",), (), (), "the reply holds no condition on n"),
         (
             "n: int\nn > 5\nn < 9\ns = str(n)",

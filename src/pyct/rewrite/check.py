@@ -13,11 +13,15 @@ does not, is left out of that fork.
 The check does not ask whether the run goes on: its inputs run past the
 full-coverage stop (``pyct.run.loop``), so it ends with an answer, and a
 spent budget ends it at an ask with no time left or at an input's stop.
+
+An input need not come from ``apply`` alone: ``Making`` makes it from the solver's model, as a
+rewrite of the number form builds its parameters from the number the model names
+(``pyct.rewrite.number_try``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -70,23 +74,48 @@ class Checked:
     no_further: bool
 
 
+@dataclass(frozen=True)
+class Failed:
+    """A try that fails, and why."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
+class Ended:
+    """A try that ends the condition's tries at this moment, and why."""
+
+    reason: str
+
+
+# makes the input an answer gives from the solver's model: the input to run, why the try fails,
+# why the tries end, or the stop its own run met
+type Making = Callable[[Mapping[str, object]], Seed | Failed | Ended | Stop]
+
 # what one of a rewrite's solver asks ended with, when it gave no input that ran
-type Unsolved = Stop | Unsat | Unknown | Timeout | Error | None
+type Unsolved = Stop | Unsat | Unknown | Timeout | Error | Failed | Ended | None
 
 
-def solved(asked: tuple[Branch | Fact, ...], given: GivenUp, around: Solving) -> Ran | Unsolved:
+def solved(
+    asked: tuple[Branch | Fact, ...], given: GivenUp, around: Solving, making: Making | None = None
+) -> Ran | Unsolved:
     """The input the solver gives for ``asked`` alone, from ``given``'s input, and its run on
     the real code aimed at ``given``'s plan; else the stop that run met, the solver's answer
-    when it gave no input, or None when no time was left for the ask."""
+    when it gave no input, or None when no time was left for the ask. ``making`` makes the
+    input from the model, as ``apply`` does when None, and may give why no input runs."""
     answer = around.ask(asked, given)
     if not isinstance(answer, Sat):
         return answer
-    seed = apply(given.origin, answer.model)
+    seed = apply(given.origin, answer.model) if making is None else making(answer.model)
+    if not isinstance(seed, Seed):
+        return seed
     record = around.run_input(seed, given.plan)
     return record if isinstance(record, Stop) else Ran(seed, record)
 
 
-def check(items: Recorded, first: Ran, given: GivenUp, around: Solving) -> Checked | Ran | Unsolved:
+def check(
+    items: Recorded, first: Ran, given: GivenUp, around: Solving, making: Making | None = None
+) -> Checked | Ran | Unsolved:
     """The check of a rewrite whose ask holds ``items`` and whose first input ``first`` took
     the wanted side: ``Checked`` when each further input took it too, or the solver answered
     ``unsat`` for another; else the further input that took the other side, or how a further
@@ -96,7 +125,7 @@ def check(items: Recorded, first: Ran, given: GivenUp, around: Solving) -> Check
     for count in range(1, EXTRA + 1):
         fork = _ruled_out(items.items, found.seed)
         ruled_out.extend(() if fork is None else (fork,))
-        ran = solved((*items.items, *ruled_out), given, around)
+        ran = solved((*items.items, *ruled_out), given, around, making)
         if isinstance(ran, Unsat):
             return Checked(count, True)
         if not isinstance(ran, Ran) or not reached(ran.record, given):
