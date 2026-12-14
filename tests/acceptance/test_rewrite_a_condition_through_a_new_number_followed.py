@@ -15,10 +15,10 @@ from tests.acceptance.llm_rewrites import (
 )
 
 TEXT = "targets.rewrites.text::exponent"
-AT = f"llm: summary for {file_of('text')}:2:7"
+AT = f"llm: rewrite for {file_of('text')}:2:7"
 BIG = "targets.rewrites.digits::big"
 # line 2 of digits.py holds `int(s) > 10**30` at column 23
-BIG_AT = f"llm: summary for {file_of('digits')}:2:23"
+BIG_AT = f"llm: rewrite for {file_of('digits')}:2:23"
 
 
 # llm-rewrite-not-followed
@@ -53,7 +53,7 @@ def test_a_build_pyct_does_not_follow_still_runs_its_input() -> None:
     ran = run_rewrites(BIG, {"s": "5"}, provider)
 
     # Then the input built with the plain value runs, and line 3 it ran stays covered
-    [first, *_] = [record for record in ran.records if record.source is Source.SUMMARY]
+    [first, *_] = [record for record in ran.records if record.source is Source.REWRITE]
     assert first.args == {"s": "1000000000000000000000000000001"}
     assert 3 in first.covered_lines
     assert 3 not in ran.result.coverage.uncovered[file_of("digits")]

@@ -15,21 +15,21 @@ from tests.acceptance.llm_stub import Stub, llm_lines, llm_run
 
 BIG = "targets.rewrites.digits::big"
 F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
-AT = f"llm: summary for {F}:2:23"
+AT = f"llm: rewrite for {F}:2:23"
 SEED = '{"s": "5"}'
 SHORT = ("--solver-timeout", "1")
 NUMBER = "n: int\nn > 10**30\ns = str(n)"
 
 
 def rewritten(stdout: str) -> list[dict[str, object]]:
-    return [line for line in input_lines(stdout) if line["source"] == "summary"]
+    return [line for line in input_lines(stdout) if line["source"] == "rewrite"]
 
 
 # llm-rewrite-new-number
 def test_a_number_form_reply_is_said_with_its_build(stub: Stub, tmp_path: Path) -> None:
     stub.reply = NUMBER
 
-    result = llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=BIG)
+    result = llm_run(stub.port, tmp_path, SEED, "--llm", "rewrites", *SHORT, target=BIG)
 
     assert result.returncode == 0, result.stderr
     assert [line for line in llm_lines(result.stderr) if line.startswith(AT)] == [
@@ -42,7 +42,7 @@ def test_a_number_form_reply_is_said_with_its_build(stub: Stub, tmp_path: Path) 
 def test_a_built_input_prints_the_target_s_parameters_alone(stub: Stub, tmp_path: Path) -> None:
     stub.reply = NUMBER
 
-    result = llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=BIG)
+    result = llm_run(stub.port, tmp_path, SEED, "--llm", "rewrites", *SHORT, target=BIG)
 
     assert result.returncode == 0, result.stderr
     found = [cast(dict[str, object], line["args"]) for line in rewritten(result.stdout)]

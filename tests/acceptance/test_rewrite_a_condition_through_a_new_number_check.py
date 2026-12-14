@@ -16,13 +16,13 @@ from tests.acceptance.llm_rewrites import (
 
 TEXT = "targets.rewrites.text::exponent"
 F = file_of("text")
-AT = f"llm: summary for {F}:2:7"
+AT = f"llm: rewrite for {F}:2:7"
 # five strings that `float(s) == 1e-30` each holds for
 FIVE = 's == "1e-30" or s == "1E-30" or s == "1e-030" or s == "1.0e-30" or s == "10e-31"'
 
 
 def rewrite_inputs(records: list[InputRecord]) -> list[InputRecord]:
-    return [record for record in records if record.source is Source.SUMMARY]
+    return [record for record in records if record.source is Source.REWRITE]
 
 
 # llm-rewrite-kept
@@ -32,7 +32,7 @@ def test_a_rewrite_that_holds_for_more_inputs_is_kept_after_its_check() -> None:
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([FIVE]))
 
     # Then the rewrite is kept, said only after its check's last input ran, and no try failed
-    numbers = [at + 1 for at, record in enumerate(ran.records) if record.source is Source.SUMMARY]
+    numbers = [at + 1 for at, record in enumerate(ran.records) if record.source is Source.REWRITE]
     last_checked = ran.said.index(f"input {numbers[3]}")
     [kept] = [at for at, line in enumerate(ran.said) if line.startswith(f"{AT}: took the wanted")]
     assert kept > last_checked
