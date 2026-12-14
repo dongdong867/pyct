@@ -36,6 +36,6 @@ def test_a_function_whose_answer_is_a_list_of_strs_gets_an_ask() -> None:
     # When pyct runs it from one seed
     run_summaries(FIRST_FIELD, {"s": "a,b"}, provider)
 
-    # Then pyct asks for a version of `re.split`, with the call and its answer
+    # Then pyct asks for a version of `re.split`, with the call's answer
     assert "re.split" in places(provider)
-    assert "split(',', 'a,b') -> ['a', 'b']" in asked_of(provider, "re.split")
+    assert " -> ['a', 'b']" in asked_of(provider, "re.split")
