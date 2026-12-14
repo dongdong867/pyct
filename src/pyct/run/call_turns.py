@@ -80,7 +80,7 @@ class Asking(Protocol):
     files: SourceFiles
     isolated: Callable[[], bool]
     again: list[int]
-    kept: KeptVersions | None
+    versions: KeptVersions | None
 
     @property
     def can_turn(self) -> bool: ...
@@ -208,8 +208,8 @@ class CallTurns:
         self.in_use.stop(drop.name)
         state = self.tool.functions[drop.name]
         state.last = SummaryState.DROPPED
-        if self.tool.kept is not None and state.key is not None and state.version is not None:
-            self.tool.kept.forget(state.key, state.version)
+        if self.tool.versions is not None and state.key is not None and state.version is not None:
+            self.tool.versions.forget(state.key, state.version)
         reason = dropped_because(drop, record, called)
         self.tool.told.note(VersionDropped(drop.name, number, reason))
 

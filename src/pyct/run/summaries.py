@@ -90,7 +90,7 @@ class VersionPlaces:
     and the versions kept across runs, None for none."""
 
     isolated: Callable[[], bool]
-    kept: KeptVersions | None = None
+    versions: KeptVersions | None = None
 
 
 class Summaries:
@@ -113,7 +113,7 @@ class Summaries:
         self.limit = TokenLimit() if limit is None else limit
         # whether the run's inputs run in a process of their own
         self.isolated = places.isolated
-        self.kept = places.kept
+        self.versions = places.versions
         self.functions: dict[str, FunctionState] = {}
         # each function skipped with no ask, or whose version is not used, with each reason, said
         # this run
@@ -139,7 +139,7 @@ class Summaries:
             return True
         looked = self.calls.looked
         waiting = self.calls.functions.waiting()
-        return self.kept is not None and any(name not in looked for name in waiting)
+        return self.versions is not None and any(name not in looked for name in waiting)
 
     def take(self, entries: tuple[WhyEntry, ...], moment: Moment) -> Handled:
         """Ask nothing; ``took``, ``gave up`` or ``skipped`` each entry by what came of the
@@ -176,9 +176,9 @@ class Summaries:
         """Try the function's version kept under ``key`` as a reply's version is tried: whether it
         settled the function's turn, by passing the checks or by a check that could not run. One
         the checks refuse is deleted, and its function is asked about."""
-        if self.kept is None or key is None:
+        if self.versions is None or key is None:
             return False
-        version = self.kept.read(key)
+        version = self.versions.read(key)
         if version is None:
             return False
         state = FunctionState(function.name, key, origin=VersionOrigin.CACHE)
@@ -186,12 +186,12 @@ class Summaries:
         self._tried(function, state, version, run, 0)
         if state.last is not SummaryState.FAILED:
             return True
-        self.kept.forget(key, version)
+        self.versions.forget(key, version)
         return False
 
     def key_of(self, function: AskedFunction) -> VersionKey | None:
         """The function's key among the kept versions, None when the run keeps none."""
-        return None if self.kept is None else version_key(function, self.files)
+        return None if self.versions is None else version_key(function, self.files)
 
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None:
         """A note said the first time this run it comes, for its function and reason."""
@@ -236,8 +236,12 @@ class Summaries:
     def _kept_across_runs(self, state: FunctionState, text: str) -> None:
         """A model's version that passed the checks, kept under its function's key when the run
         keeps versions; a kept one is there already."""
-        if state.origin is VersionOrigin.MODEL and self.kept is not None and state.key is not None:
-            self.kept.keep(state.key, text)
+        if (
+            state.origin is VersionOrigin.MODEL
+            and self.versions is not None
+            and state.key is not None
+        ):
+            self.versions.keep(state.key, text)
 
     def run_again(self, run: Running) -> None:
         """Run again the inputs the versions put in use since the last time recorded calls of
