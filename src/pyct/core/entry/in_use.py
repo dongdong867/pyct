@@ -72,6 +72,17 @@ def answer_items(answer: object) -> list[object]:
     return []
 
 
+def changed_items(value: object) -> list[object]:
+    """The items of a list or dict a call changed, a subclass's included, read through its base
+    type so that reading them records no fork: a dict's keys and values both; none for any other
+    value."""
+    kind = type(value)
+    if issubclass(kind, dict):
+        pairs = cast("dict[object, object]", value)
+        return [*dict.keys(pairs), *dict.values(pairs)]
+    return answer_items(value) if issubclass(kind, list) else []
+
+
 @dataclass(frozen=True)
 class VersionInUse:
     """A called function's version in use (`pyct.core.entry.calls_in_use`): the call that takes

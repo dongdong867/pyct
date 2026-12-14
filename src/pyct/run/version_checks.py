@@ -5,10 +5,11 @@ The version runs only in a child forked from pyct's process
 plain Python, called by position on the call's values going in, the receiver
 first and constants included: its answer's JSON text must be the one
 recorded, a tuple's written as a JSON array, which the child compares, so
-that its answer stays small. Then, in a second child, on the latest recorded
+that its answer stays small, and then the JSON text of each list or dict the call changed, which
+the version changes in place. Then, in a second child, on the latest recorded
 call with the values that were tracked bound as leaves and the others plain:
-its answer, or an item of its tuple or list answer, must come back tracked,
-or it must have forked on a tracked value. Each call of the version is held to
+its answer, an item of its tuple or list answer, or an item of a list or dict it changed, must
+come back tracked, or it must have forked on a tracked value. Each call of the version is held to
 ``VERSION_SECONDS`` by the time check pyct writes into it (`pyct.run.version_form`), and each
 child ends within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
 """
@@ -24,7 +25,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError, answer_items
+from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError, answer_items, changed_items
 from pyct.core.entry.plain_copy import SCALARS
 from pyct.core.entry.plain_json import answer_text
 from pyct.core.foundation.branch import Changed, GoingIn
@@ -102,10 +103,10 @@ def _past(
     code: types.CodeType, runs: Sequence[CompleteRun], name: str, until: float | None
 ) -> str | Ended | None:
     """The version on every run in one child, in plain Python, which compares each answer it
-    gives to the one recorded: the first call it got wrong, or how the child failed."""
+    gives and each list or dict it changes to the ones recorded: the first call it got wrong, or
+    how the child failed."""
     clock = VersionClock()
-    cases = [(_values(each.run), each.run.answer) for each in runs]
-    names = {"math": math, TICK: clock, RUNS: _runner(cases, clock)}
+    names = {"math": math, TICK: clock, RUNS: _runner([_case(each.run) for each in runs], clock)}
     ran = _child(ModelCall(code, PAST, {}, names), until)
     if not isinstance(ran, ModelRun):
         return ran
@@ -114,14 +115,32 @@ def _past(
         return answer
     if "at" not in answer:
         return None
-    run = runs[answer["at"]].run
+    return _disagreement(answer, runs[answer["at"]].run, name)
+
+
+def _disagreement(answer: dict[str, Any], run: AskedRun, name: str) -> str:
+    """Why the version is refused on the run it got wrong, as its child's answer says: it ran
+    past its time limit, raised, gave another answer or changed an argument another way."""
     call = written_call(name, run.going_in)
     if "late" in answer:
         return f"ran past its time limit on {call}"
+    if "argument" in answer:
+        return _changed_another_way(call, answer, run)
     was = written_value(run.answer)
     if "raised" in answer:
         return f"{call} was {was}, the version raised {answer['raised']}"
     return f"{call} was {was}, the version gave {answer['gave']}"
+
+
+def _changed_another_way(call: str, answer: dict[str, Any], run: AskedRun) -> str:
+    """The call, the argument by its place counted from 1, the list or dict the call changed it
+    to and the version's."""
+    index = answer["argument"]
+    recorded = next(each for each in run.arguments if each.name == run.going_in[index].name)
+    return (
+        f"{call} changed argument {index + 1} to {written_value(recorded.value)}, "
+        f"the version changed it to {answer['changed']}"
+    )
 
 
 def _followed(
@@ -131,7 +150,7 @@ def _followed(
     its answer is not tracked, or how it failed."""
     clock = VersionClock()
     leaves = {each.name: json.loads(each.value) for each in latest.going_in if each.tracked}
-    names = {"math": math, TICK: clock, TRACKED: _tracker(latest.going_in, clock)}
+    names = {"math": math, TICK: clock, TRACKED: _tracker(latest, clock)}
     call = written_call(name, latest.going_in)
     ended = (VersionTimeLimitError,)
     ran = _child(ModelCall(code, FOLLOW, leaves, names, ends=ended), until)
@@ -155,9 +174,12 @@ def _followed(
     return f"its answer on {call} is not tracked"
 
 
-def _values(run: AskedRun) -> list[object]:
-    """The run's values going in, by position, read from their JSON text."""
-    return [json.loads(each.value) for each in run.going_in]
+def _case(run: AskedRun) -> _Case:
+    """The run's values going in, by position, read from their JSON text, with the recorded answer
+    and each changed argument by its position."""
+    names = [each.name for each in run.going_in]
+    arguments = [(names.index(each.name), each.value) for each in run.arguments]
+    return _Case([json.loads(each.value) for each in run.going_in], run.answer, arguments)
 
 
 def _child(call: ModelCall, until: float | None) -> ModelRun | Ended:
@@ -191,44 +213,63 @@ def _answer(ran: ModelRun, where: str) -> dict[str, Any] | str:
     return answer
 
 
-def _runner(
-    cases: list[tuple[list[object], str]], clock: VersionClock
-) -> Callable[[Callable[..., Any]], object]:
+@dataclass(frozen=True)
+class _Case:
+    """A recorded call as the past-run check's child runs it: the values going in, the answer's
+    JSON text, and each changed argument's position among the values with its JSON text."""
+
+    values: list[object]
+    answer: str
+    arguments: list[tuple[int, str]]
+
+
+def _runner(cases: list[_Case], clock: VersionClock) -> Callable[[Callable[..., Any]], object]:
     """What the past-run check's child calls with the version: on each run's values in turn, its
-    answer's JSON text compared to the recorded one. Its answer stays small: the count of runs
-    that matched, or the place of the first that did not with what the version gave, the type of
-    what it raised, or that it ran past its time limit."""
+    answer's JSON text compared to the recorded one, then the JSON text of each argument it
+    changed in place. Its answer stays small: the count of runs that matched, or the place of the
+    first that did not with what the version gave or changed the argument to, the type of what it
+    raised, or that it ran past its time limit."""
 
     def run(version: Callable[..., Any]) -> object:
-        for at, (values, was) in enumerate(cases):
+        for at, case in enumerate(cases):
             clock.start()
             try:
-                got = version(*values)
+                got = version(*case.values)
             except VersionTimeLimitError:
                 return {"at": at, "late": True}
             except Exception as error:  # noqa: BLE001 - the version's raise ends its check
                 return {"at": at, "raised": type(error).__name__}
-            if answer_text(got) != was:
+            if answer_text(got) != case.answer:
                 return {"at": at, "gave": reprlib.repr(got)}
+            for index, was in case.arguments:
+                if answer_text(case.values[index]) != was:
+                    return {
+                        "at": at,
+                        "argument": index,
+                        "changed": reprlib.repr(case.values[index]),
+                    }
         return {"matched": len(cases)}
 
     return run
 
 
 def _tracker(
-    going_in: Sequence[GoingIn], clock: VersionClock
+    latest: AskedRun, clock: VersionClock
 ) -> Callable[[Callable[..., Any], Mapping[str, object]], object]:
     """What the tracked check's child calls with the version and its leaves: whether the answer
-    it gives on the values going in, the leaves in place of the tracked ones, or an item of its
-    tuple or list answer, is tracked."""
-    plain = {each.name: json.loads(each.value) for each in going_in if not each.tracked}
-    order = [each.name for each in going_in]
+    it gives on the values going in, the leaves in place of the tracked ones, an item of its
+    tuple or list answer, or an item of a list or dict it changed, is tracked."""
+    plain = {each.name: json.loads(each.value) for each in latest.going_in if not each.tracked}
+    order = [each.name for each in latest.going_in]
+    changed = [each.name for each in latest.arguments]
 
     def tracked(version: Callable[..., Any], leaves: Mapping[str, object]) -> object:
         values = {**plain, **leaves}
         clock.start()
         got = version(*(values[name] for name in order))
         items = [got, *answer_items(got)]
+        for name in changed:
+            items.extend(changed_items(values[name]))
         return {"tracked": any(type(each) in SCALARS for each in items)}
 
     return tracked
