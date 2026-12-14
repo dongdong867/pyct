@@ -8,10 +8,11 @@ the dict's order, until one holds, as `in` on a dict searches (`pyct.core.entry.
 on `n == i` for each position, or `n == -i` counted from the end, up to `LOOKED_UP_MOST` items,
 and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`, or
 with a dict key pyct does not compare, Python answers and a downgrade named `__getitem__` or `get`
-follows. While a live input records loss runs, such a `get` that answers plain data is heard as a
-run of `dict.get` on the dict and the arguments it got (`pyct.core.entry.losses.lookup_lost`), so
-a version of `dict.get` in use answers it as it answers a watched call. Every other read is
-Python's own.
+follows. While a live input records loss runs, such a `get` or bracket read that answers plain
+data is heard as a run of the container's base type's method, such as `dict.get` or
+`list.__getitem__`, on the container and the arguments it got
+(`pyct.core.entry.losses.lookup_lost`), so a version of that method in use answers it as it
+answers a watched call. Every other read is Python's own.
 
 `item` and `_Get.__call__` are routers: they run Python's own read, and none of the target's
 code in their own lines, so blame reads through their frames (`PASSING`): a raise under
@@ -51,7 +52,7 @@ def item(container: object, key: object) -> object:
     if type(key) in HASHABLE and _plain_dict(container):
         element = _search(container, key)
         if element is _UNSEARCHED:
-            return _unfollowed(container[key], key, "__getitem__")
+            return _unfollowed(container[key], key, "__getitem__", _dict_getitem, (container, key))
         if element is not NOT_FOUND:
             return _dict_getitem(container, element)
     elif type(key) in _POSITIONS:
@@ -59,7 +60,9 @@ def item(container: object, key: object) -> object:
             return _character(container, cast(ConcolicInt, key))
         if type(container) is list or type(container) is tuple:
             if len(container) > LOOKED_UP_MOST:
-                return _unfollowed(container[key], key, "__getitem__")  # pyrefly: ignore[bad-index]
+                answer = container[key]  # pyrefly: ignore[bad-index]
+                read = type(container).__getitem__
+                return _unfollowed(answer, key, "__getitem__", read, (container, key))
             at = _position(container, cast(ConcolicInt, key))
             if at is not None:
                 return container[at]
@@ -67,21 +70,17 @@ def item(container: object, key: object) -> object:
 
 
 def _unfollowed(
-    answer: object,
-    key: object,
-    name: str,
-    callee: object = None,
-    values: tuple[object, ...] = (),
+    answer: object, key: object, name: str, callee: object, values: tuple[object, ...]
 ) -> object:
     """What the target gets from Python's own read, for a lookup pyct does not follow: the answer
     tracked by a version of ``callee`` in use, else the answer, with a downgrade named ``name``.
-    Given a ``callee``, the container's base type's method, and ``values``, the container then
-    the lookup's arguments, the loss of an answer that is plain data is heard as a run of
-    ``callee`` (`losses.lookup_lost`).
+    ``callee`` is the container's base type's method, and ``values`` the container then the
+    lookup's arguments; the loss of an answer that is plain data is heard as a run of ``callee``
+    (`losses.lookup_lost`).
     The caller reads in its own frame, which blame reads through."""
     lost_as = Downgrade(name=name, site=caller_site())
     sink = cast(Tracked, key).sink
-    if callee is not None and losses.is_plain_data(answer):
+    if losses.is_plain_data(answer):
         got = losses.lookup_lost(lost_as, values, answer, callee)
         if got is not answer:
             escape_keys(sink, (key,))
