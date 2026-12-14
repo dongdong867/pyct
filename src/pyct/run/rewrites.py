@@ -160,7 +160,8 @@ class Rewrites(Asker):
         return GivenUp(condition, None, origin, None, record.forks, entry.lines, at)
 
     def solved(self, wanted: Plan, origin: Seed, limit: float) -> Solved:
-        """The ask with each kept rewrite the plan holds in its condition's place first; then,
+        """The ask with each kept rewrite the plan holds in its condition's place first, a kept
+        number-form rewrite's declared from the input numbered for it (``Kept.reused``); then,
         when it gives no input, the plan's own, each within what is left of ``limit``. When
         the kept rewrite, in its run or its ask, used up ``limit``, the plan's own does not run
         and the pick ends as a ``timeout``, its limit run out. The first plan at a condition
@@ -175,10 +176,11 @@ class Rewrites(Asker):
         programs: tuple[Given, ...] = ()
         left = _left(started, limit)
         if reused is not None and left > 0:
-            rewritten = solver_answer(wanted, origin, left, reused.asked)
+            starts = reused.origin or origin
+            rewritten = solver_answer(wanted, starts, left, reused.asked)
             if isinstance(rewritten.answer, Sat):
                 self._used = reused.conditions
-                return dataclasses.replace(rewritten, source=Source.REWRITE)
+                return dataclasses.replace(rewritten, source=Source.REWRITE, origin=reused.origin)
             programs = rewritten.asked.programs
         rest = _left(started, limit)
         solved = super().solved(wanted, origin, rest) if rest > 0 else _unasked(wanted, Timeout())
