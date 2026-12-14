@@ -75,7 +75,7 @@ def test_the_entry_lists_each_function_summaries_asked_about_once_with_its_sites
     unchecked = VersionSummary("m.g", (Site("n.py", 30, 4),), SummaryState.UNCHECKED, None, version)
     result = dataclasses.replace(RESULT, summaries=(pow_, failed, unanswered, unchecked))
 
-    payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("summaries",))))
+    payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("rewrites",))))
 
     assert payload["llm"]["rewrites"] == [
         written("builtins.int.__pow__", ["m.py:3:4", "m.py:8:4"], "checked", 5, version),
