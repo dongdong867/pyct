@@ -128,6 +128,19 @@ def test_an_unsearched_get_on_a_dict_that_can_be_written_records_its_values() ->
     )
 
 
+def test_an_unsearched_get_with_a_default_that_cannot_be_written_records_no_values() -> None:
+    # Given a live input and a small dict with a key pyct does not compare, which can be written
+    holder = {Odd("b"): 5, "a": 1}
+    with live() as sink:
+        s = text("a", sink)
+        # When the target calls holder.get(s, object()), whose default cannot be written
+        got = answer(called(holder.get)(given(s), given(object())), "holder.get")
+
+    # Then the answer is Python's, and one run of dict.get with no values
+    assert got == 1
+    assert [(run.callee, run.going_in) for run in runs(sink)] == [(DICT_GET, ())]
+
+
 def test_an_unsearched_get_records_its_first_runs_at_a_site_only() -> None:
     # Given a live input and a tracked key into the large dict
     with live() as sink:
