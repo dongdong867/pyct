@@ -61,7 +61,7 @@ POW_WRONG = code_reply("def __pow__(self, other, mod=None):\n    return 0")
 GCD = code_reply("def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return abs(a)")
 # a version of `math.modf`, and one of `re.split` on the one argument a watched call records of
 # `first_field`'s call, its tracked string
-MODF = code_reply("def modf(x):\n    whole = float(int(x))\n    return (x - whole, whole)")
+MODF = code_reply("def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)")
 RE_SPLIT = code_reply('def split(string, pattern=","):\n    return string.split(pattern)')
 
 

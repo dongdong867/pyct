@@ -113,7 +113,7 @@ def test_a_check_the_run_s_deadline_ends_is_ended_and_not_refused() -> None:
 
 
 # a version of `math.modf` whose two items are each tracked
-MODF = "def modf(x):\n    whole = float(int(x))\n    return (x - whole, whole)"
+MODF = "def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)"
 
 
 def test_a_tuple_answer_is_compared_to_the_recorded_array_by_its_json_text() -> None:
