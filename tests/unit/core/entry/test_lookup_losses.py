@@ -72,6 +72,39 @@ def test_a_tracked_key_into_an_unsearched_get_records_a_loss_run(
     assert [(run.callee, run.going_in) for run in runs(sink)] == [(DICT_GET, ())]
 
 
+def test_an_unsearched_get_that_answers_none_records_no_run() -> None:
+    # Given a live input and a tracked key the large dict does not hold
+    with live() as sink:
+        s = text("zz", sink)
+        # When the target calls LARGE.get(s), with no default
+        got = answer(called(LARGE.get)(given(s)), "LARGE.get")
+
+    # Then the answer is None, the get downgrade is recorded, and no run
+    assert got is None
+    assert downgrades(sink) == ["get"]
+    assert runs(sink) == []
+
+
+class Level(int):
+    """A class of the target's own, whose objects JSON writes as ints."""
+
+
+@pytest.mark.parametrize("kind", ["tracked", "object"])
+def test_an_unsearched_get_that_answers_data_that_is_not_plain_records_no_run(kind: str) -> None:
+    # Given a live input and a large dict whose value at "k0" is a tracked int, or an object
+    with live() as sink:
+        held = ConcolicInt.made(0, expression="n", sink=sink) if kind == "tracked" else Level(0)
+        holder = {**LARGE, "k0": held}
+        s = text("k0", sink)
+        # When the target calls holder.get(s, 0)
+        got = answer(called(holder.get)(given(s), given(0)), "holder.get")
+
+    # Then the target gets that value, the get downgrade is recorded, and no run
+    assert got is held
+    assert downgrades(sink) == ["get"]
+    assert runs(sink) == []
+
+
 def test_an_unsearched_get_on_a_dict_that_can_be_written_records_its_values() -> None:
     # Given a live input and a small dict with a key pyct does not compare, a str subclass
     holder = {Odd("b"): 5, "a": 1}
