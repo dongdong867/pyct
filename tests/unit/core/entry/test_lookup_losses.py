@@ -1,9 +1,9 @@
 """A lookup pyct does not follow, a tracked key into a plain dict's own `get` or bracket read
 past `LOOKED_UP_MOST` keys or with a key pyct does not compare, or a tracked index into a plain
 list or tuple past `LOOKED_UP_MOST` items or a plain str that holds a character past the last one
-cvc5 holds: Python answers, a downgrade named `get` or
-`__getitem__` follows, and a live input records a run of the loss, whose callee is the method of
-the container's base type, such as `dict.get`."""
+cvc5 holds: Python answers, a downgrade named `get` or `__getitem__` follows, and a live input
+records a run of the loss, whose callee is the method of the container's base type, such as
+`dict.get`."""
 
 import contextlib
 import json

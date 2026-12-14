@@ -6,13 +6,13 @@ A tracked key into a plain dict forks on which key the lookup finds: one `==` fo
 the dict's order, until one holds, as `in` on a dict searches (`pyct.core.entry.hashed`), up to
 `LOOKED_UP_MOST` keys. A tracked int or bool into a plain list or tuple forks on `n >= 0` and then
 on `n == i` for each position, or `n == -i` counted from the end, up to `LOOKED_UP_MOST` items,
-and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`, or
-with a dict key pyct does not compare, Python answers and a downgrade named `__getitem__` or `get`
-follows. While a live input records loss runs, such a `get` or bracket read that answers plain
-data is heard as a run of the container's base type's method, such as `dict.get` or
-`list.__getitem__`, on the container and the arguments it got
-(`pyct.core.entry.losses.lookup_lost`), so a version of that method in use answers it as it
-answers a watched call. Every other read is Python's own.
+and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`,
+with a dict key pyct does not compare, or into a str that holds a character past the last one cvc5
+holds, Python answers and a downgrade named `__getitem__` or `get` follows. While a live input
+records loss runs, such a `get` or bracket read that answers plain data is heard as a run of the
+container's base type's method, such as `dict.get` or `list.__getitem__`, on the container and the
+arguments it got (`pyct.core.entry.losses.lookup_lost`), so a version of that method in use
+answers it as it answers a watched call. Every other read is Python's own.
 
 `item` and `_Get.__call__` are routers: they run Python's own read, and none of the target's
 code in their own lines, so blame reads through their frames (`PASSING`): a raise under
@@ -156,13 +156,11 @@ def _position(container: list[object] | tuple[object, ...], key: ConcolicInt) ->
 
 def _character(text: str, key: ConcolicInt) -> object:
     """``text[key]``: a tracked str made from the text, indexed as a tracked str is, or str's own
-    read and a downgrade named `__getitem__` for a text holding a character past the last one
-    cvc5 holds."""
+    read, unfollowed, for a text holding a character past the last one cvc5 holds."""
     form = literal(text, ConcolicStr)
     if form is None:
         answer = own(str.__getitem__, text, key)
-        lost(key.sink, Downgrade(name="__getitem__", site=caller_site()))
-        return answer
+        return _unfollowed(answer, key, "__getitem__", str.__getitem__, (text, key))
     return ConcolicStr.made(text, expression=form, sink=key.sink)[key]
 
 
