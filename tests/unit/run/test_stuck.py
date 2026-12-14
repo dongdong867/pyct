@@ -318,7 +318,7 @@ class Turns:
     """A tool that asks between passes, and counts its turns, and keeps what it was called on in
     order."""
 
-    can_ask: bool = True
+    can_turn: bool = True
     turns: int = 0
     calls: list[tuple[str, object]] = field(default_factory=list)
 

@@ -1,6 +1,7 @@
 """Acceptance tests for the keep-a-version-across-runs story through ``pyct run``: only a run with
 ``--llm rewrites`` or ``--llm all`` and a model it can use keeps versions under the cache folder,
-and a replay neither reads nor writes them.
+and a replay neither reads nor writes them; a second run uses the version a first one kept, from
+the cache, with no ask.
 
 Each run goes against a stub on localhost, or a closed port, so no test calls a model.
 """
@@ -8,12 +9,21 @@ Each run goes against a stub on localhost, or a closed port, so no test calls a 
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 
 from tests.acceptance.harness import summary_line
-from tests.acceptance.llm_stub import Stub, closed_port, llm_lines, llm_run, recordings, serving
-from tests.acceptance.lost_calls import BIN, BINNED
+from tests.acceptance.llm_stub import (
+    Stub,
+    closed_port,
+    llm_lines,
+    llm_run,
+    recordings,
+    serving,
+    sources,
+)
+from tests.acceptance.lost_calls import BIN, BIN_CODE, BINNED, at
 
 SEED = '{"n": 0}'
 REWRITES = ("--llm", "rewrites")
@@ -130,3 +140,99 @@ def test_a_replay_writes_no_kept_version(recorded: Recorded, tmp_path: Path) -> 
 
     # Then no version is kept there
     assert kept(tmp_path) == {}
+
+
+@dataclass
+class Twice:
+    """Two runs of `binned` with ``--llm rewrites`` against the stub in one cache folder: the
+    first asks and keeps a version of `bin`, the second finds it; with the asks the stub had
+    received after each."""
+
+    first: CompletedProcess[str]
+    second: CompletedProcess[str]
+    asks: tuple[int, int]
+
+
+@pytest.fixture(scope="module")
+def twice(tmp_path_factory: pytest.TempPathFactory) -> Twice:
+    cache = tmp_path_factory.mktemp("twice")
+    with serving(Stub(reply=BIN)) as stub:
+        first = llm_run(stub.port, cache, SEED, *REWRITES, target=BINNED)
+        asked = len(stub.received)
+        second = llm_run(stub.port, cache, SEED, *REWRITES, target=BINNED)
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    return Twice(first, second, (asked, len(stub.received)))
+
+
+def llm_of(result: CompletedProcess[str]) -> dict[str, object]:
+    """The summary line's ``llm`` entry."""
+    llm = summary_line(result.stdout)["llm"]
+    assert isinstance(llm, dict)
+    return llm
+
+
+def entry_of(result: CompletedProcess[str]) -> dict[str, object]:
+    """The summary line's one ``llm.rewrites`` entry."""
+    [entry] = llm_of(result)["rewrites"]
+    return entry
+
+
+# llm-version-from-cache, the `from the cache` line
+def test_the_second_run_says_from_the_cache_and_sends_no_ask(twice: Twice) -> None:
+    # Given a version of `bin` a first run kept
+    # When a second run of `binned` comes to `bin`'s turn
+    # Then stderr says the version came from the cache, and the stub received no ask
+    said = llm_lines(twice.second.stderr)
+    assert "llm: version of builtins.bin: from the cache, checked on 1 past runs" in said
+    assert twice.asks == (1, 1)
+
+
+# llm-version-from-cache, comes into use as a reply's version does
+def test_the_second_run_s_inputs_again_say_rewrite(twice: Twice) -> None:
+    # Given a version of `bin` a first run kept
+    # When a second run of `binned` uses it
+    # Then an input line of each run says `"source": "rewrite"`
+    assert "rewrite" in sources(twice.first.stdout)
+    assert "rewrite" in sources(twice.second.stdout)
+
+
+# llm-version-from-cache, the summary entry says `"from": "cache"`
+def test_the_summary_entry_of_a_kept_version_says_from_cache(twice: Twice) -> None:
+    # Given a version of `bin` a first run kept
+    # When a second run of `binned` uses it
+    # Then its summary entry says it came from the cache, in use, with the runs it was checked
+    # on and the version
+    assert entry_of(twice.second) == {
+        "function": "builtins.bin",
+        "sites": [at(22, 8)],
+        "state": "in use",
+        "from": "cache",
+        "checked_on": 1,
+        "version": f"{BIN_CODE}\n",
+    }
+
+
+# llm-version-from-cache, an asked function's entry says `"from": "model"`
+def test_the_summary_entry_of_an_asked_function_says_from_model(twice: Twice) -> None:
+    # Given no version kept
+    # When a first run of `binned` asks the model about `bin`
+    # Then its summary entry says the version came from the model
+    assert entry_of(twice.first)["from"] == "model"
+
+
+# llm-version-from-cache, `llm.asks` leaves out a kept version
+def test_llm_asks_leaves_out_a_kept_version(twice: Twice) -> None:
+    # Given a first run that asked once about `bin`
+    # When a second run uses the version it kept
+    # Then the second run's `llm.asks` counts none
+    assert (llm_of(twice.first)["asks"], llm_of(twice.second)["asks"]) == (1, 0)
+
+
+# llm-version-from-cache, adds no tokens
+def test_a_kept_version_adds_no_tokens(twice: Twice) -> None:
+    # Given a first run whose ask about `bin` spent tokens
+    # When a second run uses the version it kept
+    # Then the second run spends none
+    assert llm_of(twice.first)["tokens"] != {"in": 0, "out": 0}
+    assert llm_of(twice.second)["tokens"] == {"in": 0, "out": 0}

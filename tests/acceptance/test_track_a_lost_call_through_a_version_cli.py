@@ -50,7 +50,7 @@ from tests.acceptance.test_track_a_lost_call_through_a_version_in_use import ver
 
 SEED = '{"n": 3}'
 POW_NAME = "builtins.int.__pow__"
-KEYS = {"function", "sites", "state", "checked_on", "version"}
+KEYS = {"function", "sites", "state", "from", "checked_on", "version"}
 REWRITES = ("--llm", "rewrites")
 
 
@@ -88,8 +88,8 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
     # When pyct runs it with `--llm rewrites`
     result = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
 
-    # Then its entry holds the function, its one site, its state, the runs the version was
-    # checked on and the version, and no other key
+    # Then its entry holds the function, its one site, its state, where its version came from,
+    # the runs the version was checked on and the version, and no other key
     assert result.returncode == 0, result.stderr
     [entry] = entries(result.stdout)
     assert set(entry) == KEYS
@@ -97,6 +97,7 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
         "function": POW_NAME,
         "sites": [at(11, 11)],
         "state": "in use",
+        "from": "model",
         "checked_on": 1,
         "version": f"{POW_CODE}\n",
     }
