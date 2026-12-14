@@ -1,6 +1,7 @@
 """A lookup pyct does not follow, a tracked key into a plain dict's own `get` or bracket read
 past `LOOKED_UP_MOST` keys or with a key pyct does not compare, or a tracked index into a plain
-list or tuple past `LOOKED_UP_MOST` items: Python answers, a downgrade named `get` or
+list or tuple past `LOOKED_UP_MOST` items or a plain str that holds a character past the last one
+cvc5 holds: Python answers, a downgrade named `get` or
 `__getitem__` follows, and a live input records a run of the loss, whose callee is the method of
 the container's base type, such as `dict.get`."""
 
@@ -242,3 +243,23 @@ def test_a_bracket_read_that_raises_records_no_run(
     # Then Python's read raises, and neither a run nor a downgrade is recorded
     assert runs(sink) == []
     assert downgrades(sink) == []
+
+
+def test_a_tracked_index_into_a_str_past_the_last_character_records_a_loss_run() -> None:
+    # Given a live input and a tracked int index into a plain str that holds a character past
+    # the last one cvc5 holds
+    with live() as sink:
+        n = number(0, sink)
+        # When the target reads the str at n
+        got = item("ab\U00030000", n)
+
+    # Then the answer is Python's, the __getitem__ downgrade, and one run of str.__getitem__
+    # whose values are the text, then the tracked index
+    assert got == "a"
+    assert downgrades(sink) == ["__getitem__"]
+    [run] = runs(sink)
+    assert run.callee == Callee("builtins", "str.__getitem__")
+    assert run.going_in == (
+        GoingIn("arg1", json.dumps("ab\U00030000"), False),
+        GoingIn("arg2", "0", True),
+    )
