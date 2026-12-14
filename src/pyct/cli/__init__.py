@@ -198,7 +198,7 @@ def _run(command: RunCommand, watch: WatchPage | None) -> tuple[RunResult, Start
         print(each, file=sys.stderr, flush=True)
     isolation = Isolation.IN_PROCESS if command.in_process else Isolation.AUTO
     helpers = Helpers() if started is None else started.helpers
-    versions = None if started is None else started.versions
+    versions = None if started is None else started.built.versions
     result = run(
         checked.target,
         seeds.seeds,
