@@ -199,7 +199,7 @@ def test_checked_on_and_version_are_null_when_no_version_passed(stub: Stub, tmp_
 
 
 # llm-summary-input, the stdout line
-def test_the_stdout_line_of_an_input_the_version_gave_holds_source_summary(
+def test_the_stdout_line_of_an_input_the_version_gave_holds_source_rewrite(
     stub: Stub, tmp_path: Path
 ) -> None:
     # Given `shifted` and a version of int's `__pow__`
@@ -208,10 +208,10 @@ def test_the_stdout_line_of_an_input_the_version_gave_holds_source_summary(
     # When pyct runs it with summaries
     result = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
 
-    # Then an input line says `"source": "summary"`, the version having given that input
+    # Then an input line says `"source": "rewrite"`, the version having given that input
     assert result.returncode == 0, result.stderr
-    assert "summary" in sources(result.stdout)
-    assert any(line["source"] == "summary" and line["aim"] for line in input_lines(result.stdout))
+    assert "rewrite" in sources(result.stdout)
+    assert any(line["source"] == "rewrite" and line["aim"] for line in input_lines(result.stdout))
 
 
 # llm-version-replayed, by the function's name
@@ -238,7 +238,7 @@ def test_a_replay_answers_the_version_ask_by_the_function_s_name_with_no_key(
     assert isinstance(llm, dict)
     assert (llm["asks"], llm["replayed"], llm["skipped"]) == (0, 1, 0)
     assert entries(replayed.stdout) == entries(recorded.stdout)
-    assert "summary" in sources(replayed.stdout)
+    assert "rewrite" in sources(replayed.stdout)
 
 
 # llm-version-replayed, an old recording
@@ -262,5 +262,5 @@ def test_a_recording_of_formula_replies_gives_no_version_and_the_run_goes_on_pla
     assert "llm: summaries ask skipped: not in the replay file" in llm_lines(result.stderr)
     [entry] = entries(result.stdout)
     assert (entry["state"], entry["checked_on"], entry["version"]) == ("unanswered", None, None)
-    assert "summary" not in sources(result.stdout)
+    assert "rewrite" not in sources(result.stdout)
     assert stub.received == []

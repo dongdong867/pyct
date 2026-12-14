@@ -105,7 +105,7 @@ def test_a_refused_version_is_never_used_and_the_run_goes_on_plain() -> None:
         alone = run(load_target(SHIFTED), {"n": 3}, limits=limits, setup=setup)
 
     # Then no input came from a version, and the run took the plain run's inputs
-    assert all(record.source is not Source.SUMMARY for record in done.records)
+    assert all(record.source is not Source.REWRITE for record in done.records)
     assert [record.args for record in done.records] == [record.args for record in alone.records]
 
 

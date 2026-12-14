@@ -40,7 +40,7 @@ def test_a_rewrite_for_a_check_in_a_loop_covers_its_line() -> None:
     assert request.condition.text == "float(s) == 1e-30"
     assert "float(s) == 1e-30" not in [each.text for each in request.earlier]
     [line_4] = [record for record in ran.records if 4 in record.covered_lines]
-    assert line_4.source is Source.REWRITE
+    assert line_4.source is Source.SUMMARY
     assert line_4.args["s"] == "1e-30"
 
 
@@ -62,5 +62,5 @@ def test_a_rewrite_solved_alone_covers_a_line_only_the_second_visit_reaches() ->
     assert request.args == (("s", '"2"'),)
     assert llm_said(ran.said) == [f"{AT_PICK}: {WANTED}", f"{AT_PICK}: took the wanted side"]
     found = [record for record in ran.records if 4 in record.covered_lines]
-    assert found[0].source is Source.REWRITE
+    assert found[0].source is Source.SUMMARY
     assert found[0].args == {"s": "1e-30"}

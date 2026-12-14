@@ -200,7 +200,7 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
 
     assert result.returncode == 0, result.stderr
     assert f"{PAY_AT}: {TOOK}" in stderr_lines(result.stderr)
-    rewritten = [line for line in input_lines(result.stdout) if line["source"] == "rewrite"]
+    rewritten = [line for line in input_lines(result.stdout) if line["source"] == "summary"]
     assert any(6 in numbers_of(line, "covered")[file_of("objects")] for line in rewritten)
 
 

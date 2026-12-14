@@ -55,7 +55,7 @@ def covers(ran: Rewritten, line: int, *, rewrite: bool = True) -> list[dict[str,
     return [
         dict(record.args)
         for record in ran.records
-        if line in record.covered_lines and (not rewrite or record.source is Source.REWRITE)
+        if line in record.covered_lines and (not rewrite or record.source is Source.SUMMARY)
     ]
 
 

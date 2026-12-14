@@ -24,12 +24,14 @@ from tests.acceptance.llm_stub import (
 TEXT = "targets.rewrites.text::exponent"
 F = str(REPO_ROOT / "targets" / "rewrites" / "text.py")
 AT = f"llm: summary for {F}:2:7"
+DIGITS = "targets.rewrites.digits::big"
+DIGITS_F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
 SEED = '{"s": "0"}'
 SHORT = ("--solver-timeout", "1")
 
 
 def rewritten(stdout: str) -> list[dict[str, object]]:
-    return [line for line in input_lines(stdout) if line["source"] == "rewrite"]
+    return [line for line in input_lines(stdout) if line["source"] == "summary"]
 
 
 # llm-rewrite-switch-alone
@@ -50,6 +52,26 @@ def test_llm_rewrites_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path
     assert found["args"] == {"s": "1e-30"}
     assert found["aim"] == {"file": F, "line": 2, "col": 7, "position": 1}
     assert 3 in summary_line(result.stdout)["covered"][F]  # pyrefly: ignore[bad-index]
+
+
+# llm-rewrite-input, the digits::big example
+def test_the_digits_input_that_covers_return_1_prints_source_summary(
+    stub: Stub, tmp_path: Path
+) -> None:
+    # Given `big`, whose `int(s) > 10**30` the solver gives up on, and a rewrite of it
+    stub.reply = 's == "1000000000000000000000000000001"'
+
+    # When pyct runs it from `{"s": "5"}` with the condition tool
+    result = llm_run(stub.port, tmp_path, '{"s": "5"}', "--llm", "rewrites", *SHORT, target=DIGITS)
+
+    # Then the stdout line of the input that covers `return 1` says `"source": "summary"`
+    assert result.returncode == 0, result.stderr
+    [covers] = [
+        line
+        for line in input_lines(result.stdout)
+        if 3 in line["covered"][DIGITS_F]  # pyrefly: ignore[bad-index]
+    ]
+    assert covers["source"] == "summary"
 
 
 def test_llm_seeds_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None:

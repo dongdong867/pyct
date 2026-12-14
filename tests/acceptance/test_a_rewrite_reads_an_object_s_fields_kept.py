@@ -77,6 +77,6 @@ def test_a_field_read_covers_a_line_only_the_condition_s_second_visit_reaches() 
 
     ran = run_rewrites(PICK, {"order": form("Order", code="2")}, provider)
 
-    rewritten = [record for record in ran.records if record.source is Source.REWRITE]
+    rewritten = [record for record in ran.records if record.source is Source.SUMMARY]
     assert any(44 in record.covered_lines for record in rewritten)
     assert len(provider.requests) == 1

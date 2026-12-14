@@ -153,7 +153,7 @@ def test_a_kept_rewrite_stands_in_for_its_condition_in_a_later_ask() -> None:
     ran = run_rewrites(COUNTED, {"s": "0", "n": 0}, provider)
 
     [line_4] = [record for record in ran.records if 4 in record.covered_lines]
-    assert line_4.source is Source.REWRITE
+    assert line_4.source is Source.SUMMARY
     assert line_4.args == {"s": "1e-30", "n": 1}
     assert len(provider.requests) == 1
     # the pass's sat ask counts as the solver's sat, as its seconds do
@@ -184,13 +184,13 @@ def test_a_kept_rewrite_whose_input_took_the_other_side_is_dropped(
     ran = run_rewrites(COUNTED, {"s": "1e-30", "n": 0}, provider)
 
     at = f"llm: summary for {file_of('counted')}:2:7"
-    [rewritten] = [record for record in ran.records if record.source is Source.REWRITE]
+    [rewritten] = [record for record in ran.records if record.source is Source.SUMMARY]
     number = ran.records.index(rewritten) + 1
     assert rewritten.args == {"s": "1e-29", "n": 1}
     assert f"{at} dropped at input {number}: took the other side" in llm_said(ran.said)
     assert kept.rewrites == {}
     # the next input aimed at a fork under line 2's true side asks the original condition
-    assert all(record.source is not Source.REWRITE for record in ran.records[number:])
+    assert all(record.source is not Source.SUMMARY for record in ran.records[number:])
 
 
 def test_a_rewrite_that_calls_a_method_of_an_object_argument_fails_and_never_calls_it(

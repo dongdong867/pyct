@@ -57,7 +57,7 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     at = f"llm: summary for {file_of('digits')}:2:23"
     assert llm_said(ran.said) == [f"{at}: {ONE_VALUE}", f"{at}: took the wanted side"]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
-    assert line_3.source is Source.REWRITE
+    assert line_3.source is Source.SUMMARY
     assert line_3.args == {"s": "1000000000000000000000000000001"}
 
 
@@ -195,10 +195,10 @@ def test_a_failed_ask_is_skipped_and_the_run_goes_on() -> None:
 
 
 # llm-rewrite-input-says-rewrite
-def test_the_rewrite_s_input_says_rewrite_and_aims_at_the_condition() -> None:
+def test_the_rewrite_s_input_says_summary_and_aims_at_the_condition() -> None:
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED]))
 
-    [found] = [record for record in ran.records if record.source is Source.REWRITE]
+    [found] = [record for record in ran.records if record.source is Source.SUMMARY]
     assert found.args == {"s": "1e-30"}
     assert found.aim is not None
     assert (found.aim.site.file, found.aim.site.line, found.aim.site.col) == (F, 2, 7)
