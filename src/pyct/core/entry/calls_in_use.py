@@ -168,13 +168,13 @@ def _versioned(
 def _tracked_items(got: object, real: object) -> object:
     """The target's tuple or list, as the version answered ``got`` and the call ``real``."""
     items = [
-        _made(each, item) if type(each) in SCALARS else item
-        for each, item in zip(answer_items(got), answer_items(real), strict=True)
+        _made(version_item, real_item) if type(version_item) in SCALARS else real_item
+        for version_item, real_item in zip(answer_items(got), answer_items(real), strict=True)
     ]
-    made = [item for item in items if type(item) in SCALARS]
-    if not made:
+    tracked = [item for item in items if type(item) in SCALARS]
+    if not tracked:
         return real
-    in_use.gave(made)
+    in_use.gave(tracked)
     return items if type(real) is list else tuple(items)
 
 
