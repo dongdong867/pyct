@@ -19,9 +19,10 @@ recorded is an int, float, str or bool; else it is kept as checked, and why
 is said once. Once it is in use, the latest input that recorded a call of
 its function runs again after the turn, labeled ``rewrite``. An input that
 dropped a version takes it out of use at every call site of its function,
-said with why, and its function is not asked about again this run. Once the
-run's inputs run in pyct's own process, each version in use goes out of use
-and is kept as checked, said once for each function.
+said with why, deletes its entry among the versions kept across runs, and its
+function is not asked about again this run. Once the run's inputs run in
+pyct's own process, each version in use goes out of use and is kept as
+checked, said once for each function.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ from pyct.run.call_summaries import (
     call_request,
     skipped_because,
 )
-from pyct.run.kept_versions import VersionKey
+from pyct.run.kept_versions import KeptVersions, VersionKey
 from pyct.run.model_runs import CANNOT_FORK, can_fork
 from pyct.run.notes import VersionDropped, VersionNotUsed, VersionSkipped
 from pyct.run.stuck import Outcome, Running, going
@@ -70,8 +71,8 @@ class Asking(Protocol):
     """What a function's turn uses of the summaries tool: each state an ask was sent for, where
     its notes are said, the run's token limit, the files the asks read code from, whether the
     run's inputs run in a process of their own, the inputs to run again after the turn, whether
-    a turn can still give a function a version, a note said once, the function's key and kept
-    version, and the ask itself."""
+    a turn can still give a function a version, the versions kept across runs, a note said once,
+    the function's key and kept version, and the ask itself."""
 
     functions: dict[str, FunctionState]
     told: Told
@@ -79,6 +80,7 @@ class Asking(Protocol):
     files: SourceFiles
     isolated: Callable[[], bool]
     again: list[int]
+    kept: KeptVersions | None
 
     @property
     def can_turn(self) -> bool: ...
@@ -201,10 +203,13 @@ class CallTurns:
 
     def _dropped(self, drop: VersionDrop, record: InputRecord, number: int) -> None:
         """The version the input ``number`` dropped: out of use at every call site of its
-        function, said with why."""
+        function, said with why, and its kept entry deleted."""
         called = self.in_use.written[drop.name]
         self.in_use.stop(drop.name)
-        self.tool.functions[drop.name].last = SummaryState.DROPPED
+        state = self.tool.functions[drop.name]
+        state.last = SummaryState.DROPPED
+        if self.tool.kept is not None and state.key is not None and state.version is not None:
+            self.tool.kept.forget(state.key, state.version)
         reason = dropped_because(drop, record, called)
         self.tool.told.note(VersionDropped(drop.name, number, reason))
 
