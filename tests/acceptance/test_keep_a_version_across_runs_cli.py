@@ -145,8 +145,8 @@ def test_a_replay_writes_no_kept_version(recorded: Recorded, tmp_path: Path) -> 
 @dataclass
 class Twice:
     """Two runs of `binned` with ``--llm rewrites`` against the stub in one cache folder: the
-    first asks and keeps a version of `bin`, the second finds it; with the asks the stub had
-    received after each."""
+    first asks and keeps a version of `bin`, the second finds it while the stub replies with no
+    version; with the asks the stub had received after each."""
 
     first: CompletedProcess[str]
     second: CompletedProcess[str]
@@ -159,6 +159,8 @@ def twice(tmp_path_factory: pytest.TempPathFactory) -> Twice:
     with serving(Stub(reply=BIN)) as stub:
         first = llm_run(stub.port, cache, SEED, *REWRITES, target=BINNED)
         asked = len(stub.received)
+        # so that a version in use in the second run can come only from the cache
+        stub.reply = "I cannot write one."
         second = llm_run(stub.port, cache, SEED, *REWRITES, target=BINNED)
     assert first.returncode == 0, first.stderr
     assert second.returncode == 0, second.stderr

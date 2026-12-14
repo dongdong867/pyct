@@ -14,12 +14,14 @@ from pathlib import Path
 
 import pytest
 
+from pyct.cli.llm import note_line
 from pyct.results.llm_asks import SummaryState
 from pyct.results.record import Source
 from pyct.run import version_checks
 from pyct.run.isolation import Isolation
 from pyct.run.kept_versions import KeptVersions, VersionKey
 from pyct.run.model_runs import ModelCall
+from pyct.run.notes import VersionRead
 from pyct.run.process import InputStartError
 from tests.acceptance.llm_summaries import (
     TOKENS,
@@ -89,20 +91,25 @@ def test_a_kept_version_that_passes_says_from_the_cache() -> None:
     # When pyct runs `binned`
     done = run_summaries(BINNED, {"n": 5}, provider, LONGER)
 
-    # Then stderr says the version came from the cache and the calls it was checked on
-    assert "llm: version of builtins.bin: from the cache, checked on 1 past runs" in done.said
+    # Then stderr gives the version's code, as for a reply's, then says it came from the cache
+    # and the calls it was checked on
+    said = [line for line in done.llm_said() if line.startswith("llm: version of builtins.bin")]
+    assert said == [
+        note_line(VersionRead("builtins.bin", BIN_TEXT)),
+        "llm: version of builtins.bin: from the cache, checked on 1 past runs",
+    ]
 
 
 # llm-version-from-cache, comes into use as a reply's version does
 def test_a_kept_version_comes_into_use_and_its_inputs_say_rewrite() -> None:
-    # Given a version of `bin` kept by an earlier run
+    # Given a version of `bin` kept by an earlier run, and a model whose reply holds no version
     keep("builtins.bin", BIN_TEXT)
-    provider = FakeSummaries([BIN], versions=KeptVersions())
+    provider = FakeSummaries([NO_CODE], versions=KeptVersions())
 
     # When pyct runs `binned`
     done = run_summaries(BINNED, {"n": 5}, provider, LONGER)
 
-    # Then the version is in use and an input it gave says `rewrite`
+    # Then the kept version is in use and an input it gave says `rewrite`
     assert states_of(done) == [SummaryState.IN_USE]
     assert any(record.source is Source.REWRITE for record in done.records)
 
