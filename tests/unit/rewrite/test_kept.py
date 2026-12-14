@@ -9,12 +9,16 @@ import pytest
 
 from pyct.binding.annotations import Builds
 from pyct.binding.bind import Seed
+from pyct.binding.built import Built
 from pyct.branches.plan import plan
 from pyct.core.foundation.branch import Branch, Site
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Condition
+from pyct.results.record import InputRecord
+from pyct.rewrite.ask import RunRewrite
 from pyct.rewrite.condition import HELD_COL, HELD_LINE, Rewrite, rewrite_code
 from pyct.rewrite.kept import Kept
+from pyct.rewrite.number import START, NumberRewrite, number_code, number_in
 from tests.unit.rewrite.orders import Order
 
 SITE = Site("m.py", 2, 7)
@@ -131,3 +135,124 @@ def test_a_field_read_is_used_where_its_name_is_an_object_again() -> None:
 
     assert reused is not None
     assert handed == [{"order": form}]
+
+
+NUMBER_SITE = Site("m.py", 3, 9)
+NUMBER_CONDITION = Condition(NUMBER_SITE, True)
+# the number's term the kept rewrite builds s from
+TERMS = {"s": ["str", "n"]}
+BUILT = Built("n", TERMS, SITE)
+
+
+def number_rewrite() -> NumberRewrite:
+    reply = number_in("n: int\nn > 10\ns = str(n)")
+    assert reply is not None
+    made = number_code(reply, ("s", "o"), "<rewrite m:2:7>")
+    assert isinstance(made, NumberRewrite)
+    return made
+
+
+def number_kept() -> Kept:
+    """A kept number rewrite of the condition, whose first input was ``s = "11"`` built from
+    ``n``."""
+    found = Kept()
+    first = Seed.of({"s": "11", "o": "x"}).numbered(BUILT, 11)
+    found.keep_number(CONDITION, number_rewrite(), first)
+    return found
+
+
+def number_run(handed: list[Mapping[str, object]]) -> RunRewrite:
+    """Runs the number's condition on the number it is handed, recording ``n > 10`` false."""
+
+    def run(code: types.CodeType, args: Mapping[str, object]) -> ExecutionResult:
+        handed.append(dict(args))
+        own = Branch([">", "n", 10], False, Site(code.co_filename, HELD_LINE, HELD_COL))
+        return ExecutionResult(frozenset(), (own,))
+
+    return run
+
+
+def test_a_number_rewrite_numbers_an_input_not_built_from_it() -> None:
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
+    assert wanted is not None
+    handed: list[Mapping[str, object]] = []
+    origin = Seed.of({"s": "5", "o": "x"})
+
+    reused = number_kept().reused(wanted, origin, number_run(handed))
+
+    assert reused is not None
+    assert reused.conditions == (CONDITION,)
+    assert handed == [{"n": START}]
+    assert reused.origin is not None
+    assert reused.origin.built == BUILT
+    assert reused.origin.values["n"] == START
+    assert reused.origin.args == origin.args
+    [stood] = [item for item in reused.asked if isinstance(item, Branch)]
+    assert stood.expression == [">", "n", 10]
+    assert stood.taken is True
+
+
+def test_an_input_built_from_the_number_runs_the_condition_on_its_value() -> None:
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
+    assert wanted is not None
+    handed: list[Mapping[str, object]] = []
+    origin = Seed.of({"s": "40", "o": "x"}).numbered(BUILT, 40)
+
+    reused = number_kept().reused(wanted, origin, number_run(handed))
+
+    assert reused is not None
+    assert handed == [{"n": 40}]
+    assert reused.origin is not None
+    assert reused.origin.values["n"] == 40
+
+
+@pytest.mark.parametrize(
+    "built",
+    [Built("m", {"s": ["str", "m"]}, SITE), Built("n", {"s": ["int", "n"]}, SITE)],
+)
+def test_an_input_built_from_another_number_takes_no_number_rewrite(built: Built) -> None:
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
+    assert wanted is not None
+    origin = Seed.of({"s": "5", "o": "x"}).numbered(built, 5)
+
+    assert number_kept().reused(wanted, origin, never) is None
+
+
+@pytest.mark.parametrize("s", [["5"], 5, None])
+def test_an_input_whose_built_parameter_is_no_plain_value_takes_no_number_rewrite(
+    s: object,
+) -> None:
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
+    assert wanted is not None
+
+    assert number_kept().reused(wanted, Seed.of({"s": s, "o": "x"}), never) is None
+
+
+def test_a_plan_with_two_number_rewrites_takes_the_first() -> None:
+    second = Branch([">", "o", 3], True, NUMBER_SITE)
+    last = Branch(["<", "o", 9], True, Site("m.py", 4, 1))
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], True, SITE), second, last))
+    assert wanted is not None
+    found = number_kept()
+    seed = Seed.of({"s": "11", "o": "x"}).numbered(BUILT, 11)
+    found.keep_number(NUMBER_CONDITION, number_rewrite(), seed)
+    handed: list[Mapping[str, object]] = []
+
+    reused = found.reused(wanted, Seed.of({"s": "5", "o": "x"}), number_run(handed))
+
+    assert reused is not None
+    assert reused.conditions == (CONDITION,)
+    assert handed == [{"n": START}]
+    assert second in [item for item in reused.asked if isinstance(item, Branch)]
+
+
+def test_a_number_rewrite_whose_input_took_the_other_side_is_dropped() -> None:
+    found = number_kept()
+    forks = (Branch(["==", ["float", "s"], 1e-30], False, SITE),)
+
+    dropped = found.judged(InputRecord({"s": "5"}, forks, frozenset()), (CONDITION,))
+
+    assert dropped == (CONDITION,)
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, SITE),))
+    assert wanted is not None
+    assert found.reused(wanted, Seed.of({"s": "5", "o": "x"}), number_run([])) is None
