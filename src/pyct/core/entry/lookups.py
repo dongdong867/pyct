@@ -22,6 +22,7 @@ one, from Python's read or from the target's own `__getitem__`, is the target's.
 from __future__ import annotations
 
 import types
+from collections.abc import Callable
 from typing import TypeGuard, cast
 
 from pyct.core.entry import losses
@@ -52,7 +53,7 @@ def item(container: object, key: object) -> object:
     if type(key) in HASHABLE and _plain_dict(container):
         element = _search(container, key)
         if element is _UNSEARCHED:
-            return _unfollowed(container[key], key, "__getitem__", _dict_getitem, (container, key))
+            return _unfollowed(container[key], _dict_getitem, (container, key))
         if element is not NOT_FOUND:
             return _dict_getitem(container, element)
     elif type(key) in _POSITIONS:
@@ -61,8 +62,7 @@ def item(container: object, key: object) -> object:
         if type(container) is list or type(container) is tuple:
             if len(container) > LOOKED_UP_MOST:
                 answer = container[key]  # pyrefly: ignore[bad-index]
-                read = type(container).__getitem__
-                return _unfollowed(answer, key, "__getitem__", read, (container, key))
+                return _unfollowed(answer, type(container).__getitem__, (container, key))
             at = _position(container, cast(ConcolicInt, key))
             if at is not None:
                 return container[at]
@@ -70,21 +70,18 @@ def item(container: object, key: object) -> object:
 
 
 def _unfollowed(
-    answer: object, key: object, name: str, callee: object, values: tuple[object, ...]
+    answer: object, method: Callable[..., object], operands: tuple[object, ...]
 ) -> object:
-    """What the target gets from Python's own read, for a lookup pyct does not follow: the answer
-    tracked by a version of ``callee`` in use, else the answer, with a downgrade named ``name``.
-    ``callee`` is the container's base type's method, and ``values`` the container then the
-    lookup's arguments; the loss of an answer that is plain data is heard as a run of ``callee``
-    (`losses.lookup_lost`).
-    The caller reads in its own frame, which blame reads through."""
-    lost_as = Downgrade(name=name, site=caller_site())
+    """What the target gets from ``answer``, Python's own read for a lookup pyct does not follow,
+    which ran ``method`` on ``operands``, the container then the lookup's arguments, the tracked
+    key first among them. The caller reads in its own frame, which blame reads through."""
+    lost_as = Downgrade(name=method.__name__, site=caller_site())
+    key = operands[1]
     sink = cast(Tracked, key).sink
-    if losses.is_plain_data(answer):
-        got = losses.lookup_lost(lost_as, values, answer, callee)
-        if got is not answer:
-            escape_keys(sink, (key,))
-            return got
+    got = losses.lookup_lost(lost_as, method, operands, answer)
+    if got is not answer:
+        escape_keys(sink, (key,))
+        return got
     lost(sink, lost_as)
     return answer
 
@@ -103,9 +100,7 @@ class _Get:
             return self.bound(*args, **kwargs)
         element = _search(self.container, args[0])
         if element is _UNSEARCHED:
-            return _unfollowed(
-                self.bound(*args), args[0], "get", _dict_get, (self.container, *args)
-            )
+            return _unfollowed(self.bound(*args), _dict_get, (self.container, *args))
         if element is NOT_FOUND:
             return args[1] if len(args) == 2 else None
         return _dict_getitem(self.container, element)
@@ -160,7 +155,7 @@ def _character(text: str, key: ConcolicInt) -> object:
     form = literal(text, ConcolicStr)
     if form is None:
         answer = own(str.__getitem__, text, key)
-        return _unfollowed(answer, key, "__getitem__", str.__getitem__, (text, key))
+        return _unfollowed(answer, str.__getitem__, (text, key))
     return ConcolicStr.made(text, expression=form, sink=key.sink)[key]
 
 

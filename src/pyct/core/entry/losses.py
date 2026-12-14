@@ -196,19 +196,20 @@ def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee:
 
 
 def lookup_lost(
-    lost: Downgrade, args: tuple[object, ...], answer: object, callee: object
+    lost: Downgrade, method: object, operands: tuple[object, ...], answer: object
 ) -> object:
-    """A lookup's loss, given the container and then the arguments the lookup got, and the
-    method of the container's base type it ran: what the target gets. A container that is not
-    kept gives a run with no values, which says the method was called and is not asked about."""
-    if _LOSSES.sink is None:
+    """A lookup's loss, given the method of the container's base type it ran and its operands,
+    the container then the arguments the lookup got: what the target gets. A container that is
+    not kept gives a run with no values, which says the method was called and is not asked
+    about."""
+    if _LOSSES.sink is None or not is_plain_data(answer):
         return answer
     return _heard(
         lost,
-        args,
+        operands,
         answer,
-        lambda: callee_of(callee),
-        lambda found: _run(lost, LossKind.CALL, _lookup_values(args), answer, found),
+        lambda: callee_of(method),
+        lambda found: _run(lost, LossKind.CALL, _lookup_values(operands), answer, found),
     )
 
 
