@@ -31,7 +31,7 @@ with its reason. A rewrite's run, as each solver ask, gets the solver
 timeout, or less when the budget has less.
 
 The rewrite's input, and each input a kept rewrite's ask gives, says
-``"source": "rewrite"``. A kept rewrite whose input takes the other side is
+``"source": "summary"``. A kept rewrite whose input takes the other side is
 dropped, and said.
 """
 
@@ -172,7 +172,7 @@ class Rewrites(Asker):
             rewritten = solver_answer(wanted, origin, left, reused.asked)
             if isinstance(rewritten.answer, Sat):
                 self._used = reused.conditions
-                return dataclasses.replace(rewritten, source=Source.REWRITE)
+                return dataclasses.replace(rewritten, source=Source.SUMMARY)
             programs = rewritten.asked.programs
         rest = _left(started, limit)
         solved = super().solved(wanted, origin, rest) if rest > 0 else _unasked(wanted, Timeout())
@@ -282,7 +282,7 @@ class _Around:
         return _Child(time.monotonic() + self._limit(), self.building).run(code, args)
 
     def run_input(self, seed: Seed, plan: Plan | None) -> InputRecord | Stop:
-        return self.run.run_input(seed, Source.REWRITE, plan)
+        return self.run.run_input(seed, Source.SUMMARY, plan)
 
 
 class _Child:

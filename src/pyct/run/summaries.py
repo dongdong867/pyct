@@ -16,7 +16,7 @@ then checked on the function's recorded runs and for an answer pyct follows
 (``pyct.run.version_checks``). A version that fails a check is refused, said
 with its reason, and not asked for again this run; one that passes both
 comes into use, or is kept as checked when it cannot, and the latest input
-that recorded a call of its function runs again, labeled ``summary``
+that recorded a call of its function runs again, labeled ``rewrite``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
 run's deadline ended, leaves the version unchecked, said.
 
@@ -174,7 +174,7 @@ class Summaries:
 
     def run_again(self, run: Running) -> None:
         """Run again the inputs the versions put in use since the last time recorded calls of
-        their functions, each once, in run order, labeled ``summary``. With none waiting, as at
+        their functions, each once, in run order, labeled ``rewrite``. With none waiting, as at
         most passes, it reads nothing."""
         if not self.again:
             return
@@ -233,10 +233,10 @@ def _in_code_order(site: Site) -> tuple[str, int, int]:
 
 def _run_again(run: Running, numbers: list[int], target: Target) -> None:
     """Run again each input ``numbers`` names, by its number in the run, from 1, once, in run
-    order, labeled ``summary``, with no plan, so that each version in use gives the solver its
+    order, labeled ``rewrite``, with no plan, so that each version in use gives the solver its
     forks. Stops once one meets a stop."""
     checks = argument_checks(target)
     for number in sorted(set(numbers)):
         args = run.records[number - 1].args
-        if isinstance(run.run_input(Seed.of(args, checks, target.home), Source.SUMMARY), Stop):
+        if isinstance(run.run_input(Seed.of(args, checks, target.home), Source.REWRITE), Stop):
             return

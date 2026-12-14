@@ -58,9 +58,9 @@ def record_of(
 
 
 def source_of(wanted: Plan, source: Source) -> Source:
-    """Where the input a pass's answer gave came from: ``summary`` for the solver's own answer
+    """Where the input a pass's answer gave came from: ``rewrite`` for the solver's own answer
     when the fork aimed at is a version's, one a version recorded or one that reads a value a
     version gave (``Branch.summary``), else ``source``, a kept rewrite's included."""
     if source is Source.SOLVER and wanted.prefix[-1].summary:
-        return Source.SUMMARY
+        return Source.REWRITE
     return source
