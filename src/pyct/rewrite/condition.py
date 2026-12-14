@@ -69,7 +69,7 @@ FORM = (
     " guarded it."
 )
 # the methods whose text reads a value's attributes
-_READS_FIELDS = frozenset({"format", "format_map"})
+READS_FIELDS = frozenset({"format", "format_map"})
 # why a reply gives no rewrite
 NO_EXPRESSION = "the reply holds no expression"
 
@@ -293,7 +293,7 @@ def _call_parts(call: ast.Call, rules: ExpressionRules) -> list[ast.AST] | str:
         return f"a {noun} calls only a function by its name or a method"
     if isinstance(func.value, ast.Name) and func.value.id in rules.objects:
         return f"a {noun} may not call a method of {func.value.id}"
-    if func.attr.startswith("_") or func.attr in _READS_FIELDS:
+    if func.attr.startswith("_") or func.attr in READS_FIELDS:
         return f"a {noun} may not call {func.attr}"
     receiver = func.value
     if isinstance(receiver, ast.Name) and receiver.id == "math" and "math" not in rules.names:

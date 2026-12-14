@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pyct.core.foundation.branch import Branch, Expression, as_the_code_read_it
 from pyct.results.coverage import Coverage
 from pyct.results.failure import Failure
-from pyct.results.llm_asks import LlmUse, SiteSummary
+from pyct.results.llm_asks import LlmUse, VersionSummary
 from pyct.results.printed import CUT, PrintedForks, printed_forks
 from pyct.results.record import (
     Aim,
@@ -71,9 +71,9 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
     return json.dumps(payload)
 
 
-def _llm(use: LlmUse, summaries: tuple[SiteSummary, ...]) -> dict[str, object]:
+def _llm(use: LlmUse, summaries: tuple[VersionSummary, ...]) -> dict[str, object]:
     """The LLM's model, tools and counts, its tokens in and out, its wait to the millisecond, and
-    each loss site summaries asked about, an empty list when none."""
+    each called function summaries asked about, an empty list when none."""
     return {
         "model": use.model,
         "tools": list(use.tools),
@@ -86,21 +86,14 @@ def _llm(use: LlmUse, summaries: tuple[SiteSummary, ...]) -> dict[str, object]:
     }
 
 
-def _summary(site: SiteSummary) -> dict[str, object]:
-    """One loss site summaries asked about, written ``call`` with its ``name`` and no
-    condition."""
+def _summary(summary: VersionSummary) -> dict[str, object]:
+    """One called function summaries asked about, its sites each written ``file:line:col``."""
     return {
-        "kind": "call",
-        "name": site.name,
-        "file": site.file,
-        "line": site.line,
-        "col": site.col,
-        "changes": list(site.changes),
-        "formula": site.formula,
-        "condition": None,
-        "state": site.state.value,
-        "tries": site.tries,
-        "checked_on": site.checked_on,
+        "function": summary.function,
+        "sites": [f"{site.file}:{site.line}:{site.col}" for site in summary.sites],
+        "state": summary.state.value,
+        "checked_on": summary.checked_on,
+        "version": summary.version,
     }
 
 

@@ -29,13 +29,13 @@ from pyct.run.notes import (
     ReplyIgnored,
     SeedDropped,
     SeedsKept,
-    SummaryChecked,
-    SummaryDropped,
-    SummaryFailed,
-    SummaryNote,
-    SummaryNotUsed,
-    SummaryRead,
-    SummarySkipped,
+    VersionChecked,
+    VersionDropped,
+    VersionNote,
+    VersionNotUsed,
+    VersionRead,
+    VersionRefused,
+    VersionSkipped,
 )
 from pyct.run.tell import Noted
 
@@ -183,40 +183,39 @@ def note_line(note: Note) -> str | None:
         case SeedsKept():
             return None
         case (
-            SummaryRead()
-            | SummaryChecked()
-            | SummaryFailed()
-            | SummarySkipped()
-            | SummaryNotUsed()
-            | SummaryDropped()
+            VersionRead()
+            | VersionChecked()
+            | VersionRefused()
+            | VersionSkipped()
+            | VersionNotUsed()
+            | VersionDropped()
         ):
-            return summary_line(note)
+            return version_line(note)
         case _:
             return rewrite_line(note)
 
 
-def summary_line(note: SummaryNote) -> str:
-    """The stderr line a summaries note gives, its loss site written ``the call <name> at
-    file:line:col``, each character a terminal reads escaped as Python escapes it. A formula's
-    statements written below go each on a line of its own, indented."""
-    site = note.site
-    at = f"llm: summary for the call {note.call} at {site.file}:{site.line}:{site.col}"
+def version_line(note: VersionNote) -> str:
+    """The stderr line a summaries note gives, its function written ``version of <name>``, each
+    character a terminal reads escaped as Python escapes it. A version's code goes below, each
+    line indented by 4 spaces."""
+    at = f"llm: version of {note.function}"
     match note:
-        case SummaryRead(_, formula, below=True):
-            return f"{at}:" + "".join(f"\n    {_escaped(each)}" for each in formula.splitlines())
-        case SummaryRead(_, formula):
-            return _escaped(f"{at}: {formula}")
-        case SummaryChecked(_, runs, 0):
+        case VersionRead(_, code):
+            return _escaped(f"{at}:") + "".join(
+                f"\n    {_escaped(each)}" for each in code.splitlines()
+            )
+        case VersionChecked(_, runs, 0):
             return _escaped(f"{at}: checked on {runs} past runs")
-        case SummaryChecked(_, runs, not_shown):
+        case VersionChecked(_, runs, not_shown):
             return _escaped(f"{at}: checked on {runs} past runs, {not_shown} of them not shown")
-        case SummaryFailed(_, attempt, reason):
-            return _escaped(f"{at}, try {attempt}: {reason}")
-        case SummarySkipped(_, reason):
+        case VersionRefused(_, reason):
+            return _escaped(f"{at} refused: {reason}")
+        case VersionSkipped(_, reason):
             return _escaped(f"{at} skipped: {reason}")
-        case SummaryNotUsed(_, reason):
+        case VersionNotUsed(_, reason):
             return _escaped(f"{at} not used: {reason}")
-        case SummaryDropped(_, number, reason):
+        case VersionDropped(_, number, reason):
             return _escaped(f"{at} dropped at input {number}: {reason}")
 
 

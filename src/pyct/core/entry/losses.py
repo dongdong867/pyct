@@ -9,35 +9,40 @@ any code, which `pyct.core.foundation.values` hands on through the slot
 `start` to `forget`, each of the first `MOST_RUNS` runs of each site in
 that input is recorded into the sink `start` was given, as a `LossRun`:
 each value going in, by its position, as JSON text and whether it was a
-tracked value, and the answer the target got. An operation's values going
-in are its receiver, then its other operands and arguments, read after the
-operation; a watched call's are the arguments the watch was given, each
-written as JSON text when it was given, while its call has started fewer
-than `MOST_RUNS` times in the input. A run is kept only when each value is
-plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
+tracked value, the answer the target got, and the function it called
+(`Callee`): an operation's is the method its receiver's base type runs, a
+`math` call's the `math` function, a watched call's its callee. An operation's
+values going in are its receiver, then its other operands and arguments, read
+after the operation; a watched call's are the arguments the watch was given,
+each written as JSON text when it was given, while its call has started fewer
+than `MOST_RUNS` times in the input, and, for a bound method or a method
+written in C that belongs to an object, its receiver first. A run is kept only when each value
+is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
 while it fits in what the input's recorded runs may count together,
 `MOST_TEXT` by `size`. When two downgrade names
 share a site, the first one recorded there is the site's. Nothing here
 raises into the target.
 
-Each loss goes first to the loss sites in use (`pyct.core.entry.calls_in_use`),
-which hand back what the target gets: the real answer, or at a site in use
-the real answer tracked, which records no downgrade. The run a site's
-formula is dropped on is recorded also past the first `MOST_RUNS`, and the
-drop follows it in the sink, with the run's position among the input's
-recorded runs of the site. While a formula runs, no run is recorded.
+Each loss goes first to the versions in use (`pyct.core.entry.calls_in_use`),
+which hand back what the target gets: the real answer, or, for a call of a
+function with a version in use, the real answer tracked, which records no
+downgrade. The run a version is dropped on is recorded also past the first
+`MOST_RUNS`, and the drop follows it in the sink, with the run's position
+among the input's recorded runs of the site. While a version runs, no run is
+recorded.
 """
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
+import functools
 import types
 from collections.abc import Callable, Sequence
 
 from pyct.core.entry import in_use
 from pyct.core.entry.bases import TRACKED_CLASSES
-from pyct.core.entry.in_use import ANSWER, CALLS_IN_USE
+from pyct.core.entry.in_use import ANSWER, VERSIONS_IN_USE
 from pyct.core.entry.plain_json import json_text
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE, RUN_COUNT, VALUE_COUNT
 from pyct.core.foundation.branch import (
@@ -51,6 +56,7 @@ from pyct.core.foundation.branch import (
     Site,
 )
 from pyct.core.foundation.heard_losses import HEARS
+from pyct.core.foundation.values import BASES
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.floats import ConcolicFloat
 from pyct.core.numbers.ints import ConcolicInt
@@ -64,14 +70,14 @@ _type = type
 class _Losses:
     """The live input's recording: where its runs go, the first name at each site, the runs
     tried and the runs kept at each site, what the kept runs count together, how often each
-    watched call started, by its frame's code and instruction, and the files that hold a loss
-    site in use, none unless its call runs alone."""
+    watched call started, by its frame's code and instruction, and whether its call uses the
+    versions in use, never unless it runs alone."""
 
-    __slots__ = ("calls", "codes", "files", "kept", "names", "sink", "text", "tried")
+    __slots__ = ("calls", "codes", "kept", "names", "sink", "text", "tried", "versions")
 
     def __init__(self) -> None:
         self.sink: BranchSink | None = None
-        self.files: frozenset[str] = frozenset()
+        self.versions = False
         self.clear()
 
     def clear(self) -> None:
@@ -85,22 +91,20 @@ class _Losses:
 
 
 _LOSSES = _Losses()
-# core's module of the loss sites in use, once loaded (`load_calls_in_use`)
+# core's module of the versions in use, once loaded (`load_calls_in_use`)
 _CALLS: list[types.ModuleType | None] = [None]
 
 
 def start(sink: BranchSink, *, alone: bool = False) -> None:
     """An input that records loss runs goes live: from now on each site's runs go into ``sink``,
-    from none, and its call uses the loss sites in use when it runs ``alone`` in a process of
-    its own (`pyct.core.entry.calls_in_use`)."""
+    from none, and its call uses the versions in use when it runs ``alone`` in a process of its
+    own (`pyct.core.entry.calls_in_use`)."""
     _LOSSES.clear()
     _LOSSES.sink = sink
     HEARS[0] = _operation
-    _LOSSES.files = frozenset()
-    if alone and CALLS_IN_USE:
-        sites = load_calls_in_use()
-        sites.start(alone=True)
-        _LOSSES.files = sites.LIVE.files
+    _LOSSES.versions = alone and bool(VERSIONS_IN_USE)
+    if _LOSSES.versions:
+        load_calls_in_use().start(sink, alone=True)
 
 
 def forget() -> None:
@@ -108,14 +112,14 @@ def forget() -> None:
     HEARS[0] = None
     _LOSSES.sink = None
     _LOSSES.clear()
-    if _LOSSES.files:
+    if _LOSSES.versions:
         load_calls_in_use().forget()
-        _LOSSES.files = frozenset()
+        _LOSSES.versions = False
 
 
 def load_calls_in_use() -> types.ModuleType:
-    """Core's module of the loss sites in use, imported the first time only, so that a plain run
-    loads none of it: by an upper layer as a site first comes into use in pyct's own process,
+    """Core's module of the versions in use, imported the first time only, so that a plain run
+    loads none of it: by an upper layer as a version first comes into use in pyct's own process,
     so that each forked input has it, or as a fresh interpreter is handed one, else by `start`."""
     module = _CALLS[0]
     if module is None:
@@ -125,45 +129,81 @@ def load_calls_in_use() -> types.ModuleType:
     return module
 
 
-def watched_in(file: str) -> bool:
-    """Whether ``file`` holds a loss site in use in the live input, so that a watched call there
-    keeps its arguments as it is given them."""
-    return file in _LOSSES.files
-
-
-def keeps_given(code: types.CodeType, at: int) -> bool:
-    """Whether a watched call that starts at instruction ``at`` of ``code``, in a file
-    `watched_in` names, keeps its arguments (`pyct.core.entry.calls_in_use.keeps_given`)."""
-    return load_calls_in_use().keeps_given(code, at)
-
-
-def answered_at(code: types.CodeType, at: int, site: Site) -> None:
-    """A watched call that kept its arguments answered at ``site``
-    (`pyct.core.entry.calls_in_use.answered_at`)."""
-    load_calls_in_use().answered_at(code, at, site)
+def keeps_given(callee: object) -> bool:
+    """Whether a watched call of ``callee`` keeps its arguments as it is given them: its function
+    has a version in use in the live input (`pyct.core.entry.calls_in_use.in_use_now`)."""
+    if not _LOSSES.versions:
+        return False
+    with contextlib.suppress(Exception):
+        found = callee_of(callee)
+        return found is not None and load_calls_in_use().in_use_now(found.name)
+    return False
 
 
 def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) -> object:
-    """An operation's loss, on a tracked receiver, ``operands[0]``: what the target gets."""
+    """An operation's loss, on a tracked receiver, ``operands[0]``, which runs the method its
+    receiver's base type runs: what the target gets."""
     if not operands or _type(operands[0]) not in _SCALARS:
         return answer
     return _heard(
-        lost, operands, answer, lambda: _run(lost, LossKind.OPERATION, _values(operands), answer)
+        lost,
+        operands,
+        answer,
+        lambda: operation_callee(_type(operands[0]), lost.name),
+        lambda callee: _run(lost, LossKind.OPERATION, _values(operands), answer, callee),
     )
 
 
-def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object) -> object:
-    """A `math` call's loss, given its arguments, by position then by keyword: what the target
-    gets."""
+def _named(callee: Callable[[], Callee | None]) -> Callable[[], Callee | None]:
+    """``callee`` as a call that gives None when it raises: a loss never ends in an error of
+    its own in the target."""
+
+    def named() -> Callee | None:
+        with contextlib.suppress(Exception):
+            return callee()
+        return None
+
+    return named
+
+
+@functools.cache
+def operation_callee(receiver: type, name: str) -> Callee | None:
+    """The method that ``receiver``'s base type runs for the operation ``name``, by the module and
+    qualified name of the class that holds it, so a bool's `__lshift__` is int's."""
+    return callee_of(getattr(BASES[receiver], name))
+
+
+def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee: object) -> object:
+    """A `math` call's loss, given its arguments, by position then by keyword, and the `math`
+    function it called: what the target gets."""
     if _LOSSES.sink is None:
         return answer
-    return _heard(lost, args, answer, lambda: _run(lost, LossKind.MATH, _values(args), answer))
+    return _heard(
+        lost,
+        args,
+        answer,
+        lambda: callee_of(callee),
+        lambda found: _run(lost, LossKind.MATH, _values(args), answer, found),
+    )
 
 
-def watching(frame: types.FrameType) -> list[GoingIn] | None:
-    """A watched call starts in ``frame``: the list its arguments are written into as the watch
-    is given them, while the call has started fewer than `MOST_RUNS` times in the live input;
-    else None."""
+def receivers_of(callee: object) -> list[object]:
+    """The object a bound method or a method written in C belongs to, as a list of one; none for
+    any other callee, a function of a module, a static method and a class method included, since
+    a class method's name already names its class."""
+    kind = _type(callee)
+    # a subtype counts: a method of a C type that records its defining class is one
+    if not issubclass(kind, (types.MethodType, types.BuiltinMethodType)):
+        return []
+    owner = callee.__self__  # pyrefly: ignore[missing-attribute]
+    return [] if owner is None or issubclass(_type(owner), (types.ModuleType, type)) else [owner]
+
+
+def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
+    """A watched call of ``callee`` starts in ``frame``: the list its arguments are written into
+    as the watch is given them, its receiver in first, while the call has started fewer than
+    `MOST_RUNS` times in the live input; else None, which is also the answer when its receiver
+    is not kept."""
     if _LOSSES.sink is None:
         return None
     with contextlib.suppress(Exception):
@@ -175,7 +215,8 @@ def watching(frame: types.FrameType) -> list[GoingIn] | None:
         if not started:
             _LOSSES.codes.append(code)
         _LOSSES.calls[key] = started + 1
-        return []
+        receivers = receivers_of(callee)
+        return written([], receivers[0]) if receivers else []
     return None
 
 
@@ -197,20 +238,32 @@ def call_lost(
     callee: object,
     given: list[object] | None = None,
 ) -> object:
-    """A watched call's loss: the arguments the watch wrote, its answer, its callee, and, at a
-    file that holds a loss site in use, the arguments as it was given them. What the target
-    gets. Past the call's first starts the watch writes none, and its run, recorded only when a
-    formula is dropped on it, is written from the arguments as it was given them."""
-    if _LOSSES.sink is None or (values is None and given is None):
+    """A watched call's loss: the arguments the watch wrote, its answer, its callee, and, for a
+    function with a version in use, the arguments as it was given them. What the target gets.
+    Past the call's first starts the watch writes none, and its run, recorded only when a
+    version is dropped on it, is written from the arguments as it was given them. When the
+    receiver is not kept, the run has no values, which says the function was called and is not
+    asked about."""
+    if _LOSSES.sink is None or (values is None and given is None and not _unkept(lost, callee)):
         return answer
 
-    def run() -> LossRun | None:
+    def run(found: Callee | None) -> LossRun | None:
         kept = values if values is not None else _all_written(given or [])
-        if kept is None:
-            return None
-        return _run(lost, LossKind.CALL, tuple(kept), answer, callee_of(callee))
+        return _run(lost, LossKind.CALL, tuple(kept or ()), answer, found)
 
-    return _heard(lost, given, answer, run)
+    return _heard(lost, given, answer, lambda: callee_of(callee), run)
+
+
+def _unkept(lost: Downgrade, callee: object) -> bool:
+    """Whether the site is among its first runs and the callee's receiver is not kept."""
+    with contextlib.suppress(Exception):
+        receivers = receivers_of(callee)
+        return (
+            _LOSSES.tried.get(lost.site, 0) < MOST_RUNS
+            and bool(receivers)
+            and written([], receivers[0]) is None
+        )
+    return False
 
 
 def _all_written(given: list[object]) -> list[GoingIn] | None:
@@ -227,15 +280,17 @@ def _heard(
     lost: Downgrade,
     given: Sequence[object] | None,
     answer: object,
-    run: Callable[[], LossRun | None] | None,
+    callee: Callable[[], Callee | None],
+    run: Callable[[Callee | None], LossRun | None],
 ) -> object:
-    """A loss heard: what the target gets at a site in use (`calls_in_use.answered`), the run
-    recorded by ``run`` when it gives one, and the formula's drop after it. With ``run`` None the
-    run is not recorded."""
+    """A loss heard of a call of ``callee``, found once: what the target gets from the versions in
+    use (`calls_in_use.answered`), the run recorded by ``run`` when it gives one, and the
+    version's drop after it."""
+    found = functools.cache(_named(callee))
     got, drop = answer, None
-    if _LOSSES.files:
-        got, drop = load_calls_in_use().answered(lost, given, answer)
-    at = None if run is None else _record(lost, run, past=drop is not None)
+    if _LOSSES.versions:
+        got, drop = load_calls_in_use().answered(lost, found(), given, answer)
+    at = _record(lost, lambda: run(found()), past=drop is not None)
     sink = _LOSSES.sink
     if drop is not None and sink is not None:
         with contextlib.suppress(Exception):
@@ -245,7 +300,7 @@ def _heard(
 
 def _record(lost: Downgrade, run: Callable[[], LossRun | None], *, past: bool) -> int | None:
     """Record a run of the site, when it is among its first runs, or ``past`` them as the run a
-    formula was dropped on, its name is the site's, no formula is running, and its values are
+    version was dropped on, its name is the site's, no version is running, and its values are
     kept and fit: its position among the input's recorded runs of the site, else None."""
     sink = _LOSSES.sink
     with contextlib.suppress(Exception):
@@ -304,20 +359,27 @@ def callee_of(callee: object) -> Callee | None:
     else the callee's own type's names."""
     target = callee.__func__ if _type(callee) is types.MethodType else callee  # pyrefly: ignore[missing-attribute]
     kind = _type(target)
-    if kind is types.FunctionType:
+    if kind is types.FunctionType or kind in _DESCRIPTORS:
+        return _named_by_identity(target)
+    if issubclass(kind, types.BuiltinFunctionType):
+        owner = target.__self__  # pyrefly: ignore[missing-attribute]
+        module = target.__module__ or _type(owner).__module__  # pyrefly: ignore[missing-attribute]
+        return Callee(str(module), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
+    named = target if issubclass(kind, type) else kind
+    return Callee(_TYPE_MODULE(named), _TYPE_QUALNAME(named))
+
+
+@functools.lru_cache(maxsize=1024)
+def _named_by_identity(target: object) -> Callee:
+    """The callee of a function or of a method written in C a class holds, found once: each hashes
+    by identity, so that no code of the target's runs to find it."""
+    if _type(target) is types.FunctionType:
         code = target.__code__  # pyrefly: ignore[missing-attribute]
         module = target.__module__  # pyrefly: ignore[missing-attribute]
         qualname = target.__qualname__  # pyrefly: ignore[missing-attribute]
         return Callee(str(module), str(qualname), code.co_filename, code.co_firstlineno)
-    if kind is types.BuiltinFunctionType:
-        owner = target.__self__  # pyrefly: ignore[missing-attribute]
-        module = target.__module__ or _type(owner).__module__  # pyrefly: ignore[missing-attribute]
-        return Callee(str(module), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
-    if kind in _DESCRIPTORS:
-        owner = target.__objclass__  # pyrefly: ignore[missing-attribute]
-        return Callee(_TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
-    named = target if issubclass(kind, type) else kind
-    return Callee(_TYPE_MODULE(named), _TYPE_QUALNAME(named))
+    owner = target.__objclass__  # pyrefly: ignore[missing-attribute]
+    return Callee(_TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
 
 
 # the methods written in C that a class holds, which name the class they belong to

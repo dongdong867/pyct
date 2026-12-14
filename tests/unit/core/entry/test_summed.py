@@ -81,7 +81,7 @@ def test_a_fork_after_a_dropped_formula_is_not_marked() -> None:
 def test_a_part_found_clean_is_not_walked_again_after_a_later_match_in_the_input(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    walked = in_use._reads_a_formula
+    walked = in_use._reads_a_version
     known: list[bool] = []
 
     def watched(
@@ -92,7 +92,7 @@ def test_a_part_found_clean_is_not_walked_again_after_a_later_match_in_the_input
         known.append(id(expression[1]) in clean)
         return walked(expression, reads, clean)
 
-    monkeypatch.setattr(in_use, "_reads_a_formula", watched)
+    monkeypatch.setattr(in_use, "_reads_a_version", watched)
     u: Expression = ["+", "s", "'x'"]
     first = given(["count", "s", "'z'"])
     in_use.gave((first,))

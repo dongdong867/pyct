@@ -15,7 +15,7 @@ class Helpers:
     reads engine state.
 
     ``seeds`` is asked once, before the first input, for seeds that run after the user's own.
-    ``summaries`` is asked between passes for a formula of the answer of a call pyct cannot
+    ``summaries`` is asked between passes for a version of a function pyct cannot
     follow (``pyct.run.summaries``). ``rewrites`` is asked at a stuck moment about a missed branch
     the solver cannot flip or records no fork at, for an expression it solves alone
     (``pyct.run.rewrites``).

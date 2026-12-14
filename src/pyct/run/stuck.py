@@ -141,8 +141,8 @@ class StuckTool(Protocol):
 
 
 class Between(Protocol):
-    """A tool that asks between two passes, with no moment: summaries, about each loss site an
-    input recorded a run of, then runs again the inputs the formulas it put in use were checked
+    """A tool that asks between two passes, with no moment: summaries, about each called function an
+    input recorded a run of, then runs again the inputs the versions it put in use were checked
     on. ``can_ask`` as a ``StuckTool``'s."""
 
     @property

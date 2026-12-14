@@ -32,9 +32,9 @@ from pyct.core.foundation.branch import (
     DropReason,
     Expression,
     Fact,
-    FormulaDrop,
     LossRun,
     Site,
+    VersionDrop,
 )
 from pyct.results.coverage import Reach
 from pyct.results.failure import Failure, FailureKind
@@ -101,8 +101,8 @@ class Reading:
     be read. ``bound`` says the writer stopped at the bound on what pyct
     keeps for one input, which is the input's own ending. ``reach`` is the
     functions the call entered and the ways their branches went,
-    ``losses`` the recorded runs of its loss sites, and ``drops`` the loss
-    sites' formulas dropped in the call.
+    ``losses`` the recorded runs of its loss sites, and ``drops`` the called
+    functions' versions dropped in the call.
     """
 
     lines: frozenset[int]
@@ -115,7 +115,7 @@ class Reading:
     facts: tuple[Fact, ...] = ()
     bound: str | None = None
     reach: Reach = field(default_factory=Reach)
-    drops: tuple[FormulaDrop, ...] = ()
+    drops: tuple[VersionDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
 
 
@@ -231,7 +231,7 @@ class _Facts:
     facts: list[Fact] = field(default_factory=list)
     downgrades: list[DowngradeCount] = field(default_factory=list)
     losses: list[LossRun] = field(default_factory=list)
-    drops: list[FormulaDrop] = field(default_factory=list)
+    drops: list[VersionDrop] = field(default_factory=list)
     parts: dict[int, list[Expression]] = field(default_factory=dict)
     sites: dict[tuple[str, int, int], Site] = field(default_factory=dict)
     started: bool = False
@@ -297,7 +297,7 @@ class _Facts:
         self.entered_branches.update(branches)
 
     def _written(self, kind: int, value: object) -> None:
-        """Add a record written as JSON: a part, a fork, a fact or a dropped formula."""
+        """Add a record written as JSON: a part, a fork, a fact or a dropped version."""
         if kind == PART:
             number, items = _numbered(value)
             self.parts[number] = [self._expression(item) for item in items]
@@ -368,9 +368,9 @@ class _Facts:
                 return fact.placed_after(len(self.branches))
         raise ValueError("a fact is [expression, taken, file, line, col, raising] and its place")
 
-    def _drop(self, value: object) -> FormulaDrop:
-        """A loss site's dropped formula, read from its site, its name, its two values, its reason
-        and the position of its run."""
+    def _drop(self, value: object) -> VersionDrop:
+        """A called function's dropped version, read from its site, its name, its two values, its
+        reason and the position of its run."""
         match value:
             case [
                 str() as file,
@@ -383,7 +383,7 @@ class _Facts:
                 int() | None as run,
             ]:
                 site = self._site(file, line, col)
-                return FormulaDrop(site, name, held, got, DropReason(why), run)
+                return VersionDrop(site, name, held, got, DropReason(why), run)
         raise ValueError("a drop is [file, line, col, name, value, got, reason, run]")
 
     def _site(self, file: str, line: int, col: int) -> Site:
@@ -471,7 +471,7 @@ def _ending(value: object) -> Failure | None:
 
 def _fork_notes(note: Sequence[object]) -> bool:
     """Whether a fork's items past its sixth are its notes: none, an `is`'s bool, or that bool or
-    null and ``true`` for a fork that reads a formula's value."""
+    null and ``true`` for a fork that reads a version's value."""
     if len(note) == 2:
         return note[1] is True and (note[0] is None or type(note[0]) is bool)
     return len(note) < 2 and all(type(each) is bool for each in note)

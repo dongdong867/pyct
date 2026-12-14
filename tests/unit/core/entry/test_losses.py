@@ -9,8 +9,17 @@ from collections.abc import Iterator
 
 from pyct.core.entry import losses, substitutes
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE
-from pyct.core.foundation.branch import Changed, GoingIn, LossKind, LossRun, SinkItem, Site
+from pyct.core.foundation.branch import (
+    Callee,
+    Changed,
+    GoingIn,
+    LossKind,
+    LossRun,
+    SinkItem,
+    Site,
+)
 from pyct.core.lists.lists import ConcolicList
+from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 
@@ -54,6 +63,7 @@ def test_an_operation_pyct_has_not_taught_records_its_values_going_in_and_its_an
         LossKind.OPERATION,
         (value("2", True, 1), value("13", False, 2)),
         (Changed("answer", "3"),),
+        Callee("builtins", "int.__rrshift__"),
     )
 
 
@@ -127,6 +137,38 @@ def test_a_math_call_pyct_does_not_follow_records_its_arguments_and_its_answer()
     [run] = runs(sink)
     assert (run.site.line, run.name, run.kind) == (line, "gcd", LossKind.MATH)
     assert run.going_in == (value("12", True, 1), value("8", False, 2))
+
+
+def test_an_operation_s_run_names_its_type_s_method() -> None:
+    with live() as sink:
+        n = ConcolicInt.made(2, expression="n", sink=sink)
+        s = ConcolicStr.made("a\tb", expression="s", sink=sink)
+        _ = 13 >> n
+        _ = s.expandtabs(4)
+
+    assert [run.callee for run in runs(sink)] == [
+        Callee("builtins", "int.__rrshift__"),
+        Callee("builtins", "str.expandtabs"),
+    ]
+
+
+def test_a_bool_receiver_s_run_names_the_method_it_runs() -> None:
+    with live() as sink:
+        flag = ConcolicBool.made(True, expression=[">", "x", 0], sink=sink)
+        _ = flag << 1
+
+    [run] = runs(sink)
+    assert run.name == "__lshift__"
+    assert run.callee == Callee("builtins", "int.__lshift__")
+
+
+def test_a_math_call_s_run_names_its_function() -> None:
+    gcd = substitutes.call(math.gcd)
+    with live() as sink:
+        _ = gcd(ConcolicInt.made(12, expression="n", sink=sink), 8)
+
+    [run] = runs(sink)
+    assert run.callee == Callee("math", "gcd")
 
 
 def test_with_the_recording_off_nothing_is_recorded() -> None:

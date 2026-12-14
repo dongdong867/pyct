@@ -2,7 +2,9 @@
 its run: each argument the watch was given, as it was given, the answer, and the callee's names."""
 
 import contextlib
+import re
 import sys
+import types
 from collections.abc import Iterator
 
 import pytest
@@ -20,6 +22,7 @@ from pyct.core.foundation.branch import (
     Site,
 )
 from pyct.core.numbers.ints import ConcolicInt
+from pyct.core.strs.strs import ConcolicStr
 
 
 @pytest.fixture(autouse=True)
@@ -94,6 +97,32 @@ def test_a_method_written_in_c_is_named_by_its_class() -> None:
     assert [each.value for each in run.going_in] == ['"7"', "3"]
 
 
+def test_a_bound_method_s_run_records_its_receiver_first() -> None:
+    alphabet = "abcdef"
+    with live() as sink:
+        c = ConcolicStr.made("c", expression="c", sink=sink)
+        found = answer(called(alphabet.index)(given(c)), "index")
+
+    assert found == 2
+    [run] = runs(sink)
+    assert run.going_in == (
+        GoingIn("arg1", '"abcdef"', False),
+        GoingIn("arg2", '"c"', True),
+    )
+    assert run.callee == Callee("builtins", "str.index")
+
+
+def test_a_class_receiver_s_run_leaves_the_class_out() -> None:
+    with live() as sink:
+        text = ConcolicStr.made("0x1p3", expression="text", sink=sink)
+        number = answer(called(float.fromhex)(given(text)), "fromhex")
+
+    assert number == 8.0
+    [run] = runs(sink)
+    assert run.going_in == (GoingIn("arg1", '"0x1p3"', tracked=True),)
+    assert run.callee == Callee("builtins", "float.fromhex")
+
+
 def test_a_call_site_writes_its_arguments_for_its_first_calls_alone() -> None:
     with live() as sink:
         for each in range(MOST_RUNS + 2):
@@ -118,3 +147,41 @@ def test_with_the_recording_off_a_watched_loss_records_no_run() -> None:
 
     assert runs(sink) == []
     assert len(sink) == 1
+
+
+def test_a_bound_method_of_a_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:
+    with live() as sink:
+        x = ConcolicInt.made(3, expression="x", sink=sink)
+        held = answer(called({1, 2}.__contains__)(given(x)), "__contains__")
+
+    assert held is False
+    [run] = runs(sink)
+    assert run.going_in == ()
+    assert run.callee == Callee("builtins", "set.__contains__")
+
+
+def test_an_operation_and_a_function_are_each_named_once() -> None:
+    assert losses.operation_callee(ConcolicInt, "__pow__") is losses.operation_callee(
+        ConcolicInt, "__pow__"
+    )
+    assert losses.callee_of(counted) is losses.callee_of(counted)
+
+
+def test_a_method_of_a_c_type_that_names_its_class_keeps_its_receiver() -> None:
+    pattern = re.compile(" ")
+
+    # Python's own type of the method is the one every such method has, or a subtype of it
+    assert isinstance(pattern.sub, types.BuiltinMethodType)
+    assert losses.receivers_of(pattern.sub) == [pattern]
+
+
+def test_a_regex_method_whose_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:
+    pattern = re.compile(" ")
+    with live() as sink:
+        s = ConcolicStr.made("a b", "s", sink)
+        written = answer(called(pattern.sub)(given("-"), given(s)), "sub")
+
+    assert written == "a-b"
+    [run] = runs(sink)
+    assert run.going_in == ()
+    assert run.callee == Callee("re", "Pattern.sub")

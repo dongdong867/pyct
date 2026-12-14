@@ -3,7 +3,7 @@ lines and branches, and the way each branch went."""
 
 from collections.abc import Callable, Mapping
 
-from pyct.core.foundation.branch import Branch, Fact, FormulaDrop, LossRun, Site
+from pyct.core.foundation.branch import Branch, Fact, LossRun, Site, VersionDrop
 from pyct.execution.execute import ExecutionContext, execute
 
 SOURCE = """\
@@ -67,7 +67,7 @@ class Heard:
     def loss(self, run: LossRun) -> None:
         self.rest.append(run)
 
-    def drop(self, drop: FormulaDrop) -> None:
+    def drop(self, drop: VersionDrop) -> None:
         self.rest.append(drop)
 
 

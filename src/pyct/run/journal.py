@@ -34,9 +34,9 @@ kind) and its payload, padded to 8 bytes:
   places hold it, and read back as one list in all of them.
 - fork: JSON ``[expression, taken, file, line, col, raising]``, the
   expression a leaf or ``[n]``, and a seventh item, a bool, for a fork an
-  `is` noted with whether it held (``Branch.is_held``). A formula's fork
-  (``Branch.summary``), one a loss site's formula recorded or one that reads a
-  value a formula gave, has a seventh item, that bool or null, and an
+  `is` noted with whether it held (``Branch.is_held``). A version's fork
+  (``Branch.summary``), one a called function's version recorded or one that
+  reads a value a version gave, has a seventh item, that bool or null, and an
   eighth, ``true``.
 - fact: a fact the path holds beside its forks (``Fact``), written as a fork
   is, its expression null for a fact that is only a place, and a seventh item
@@ -50,7 +50,7 @@ kind) and its payload, padded to 8 bytes:
   it to the entry before when that one has its name.
 - end: JSON ``null`` for a call that returned, else ``[kind, detail,
   traceback]``.
-- drop: a loss site's formula dropped in the call (``FormulaDrop``), as JSON
+- drop: a called function's version dropped in the call (``VersionDrop``), as JSON
   ``[file, line, col, name, value, got, reason, run]``, ``run`` null for a
   run not recorded.
 - loss: a recorded run of a loss site (``LossRun``), as ``journal_losses``
@@ -114,9 +114,9 @@ from pyct.core.foundation.branch import (
     Branch,
     Expression,
     Fact,
-    FormulaDrop,
     LossRun,
     Site,
+    VersionDrop,
 )
 from pyct.results.failure import Failure
 from pyct.run.journal_losses import loss_payload
@@ -245,8 +245,8 @@ class JournalWriter:
         it when it does not fit there."""
         self._record(LOSS, loss_payload(run))
 
-    def drop(self, drop: FormulaDrop) -> None:
-        """Write a loss site's formula dropped in the call, among the input's own facts."""
+    def drop(self, drop: VersionDrop) -> None:
+        """Write a called function's version dropped in the call, among the input's own facts."""
         site = drop.site
         fields = [site.file, site.line, site.col, drop.name, drop.value, drop.got, drop.reason]
         self._json(DROP, [*fields, drop.run])

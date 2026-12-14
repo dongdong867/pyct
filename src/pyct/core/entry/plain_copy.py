@@ -1,4 +1,4 @@
-"""The plain copy a loss site in use takes of a tracked list or dict going in whose form no longer
+"""The plain copy a version in use takes of a tracked list or dict going in whose form no longer
 describes it (`pyct.core.entry.in_use.as_it_went_in`), made with none of the methods the target
 wrote for its containers, and no hash or equality it wrote for its keys, run.
 

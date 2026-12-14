@@ -10,11 +10,11 @@ from pyct.core.foundation.branch import (
     Downgrade,
     DropReason,
     Fact,
-    FormulaDrop,
     GoingIn,
     LossKind,
     LossRun,
     Site,
+    VersionDrop,
 )
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
@@ -60,7 +60,7 @@ class Heard:
     def loss(self, run: LossRun) -> None:
         self.told.append(("loss", run))
 
-    def drop(self, drop: FormulaDrop) -> None:
+    def drop(self, drop: VersionDrop) -> None:
         self.told.append(("drop", drop))
 
 
@@ -400,10 +400,10 @@ def test_the_loss_runs_record_into_the_tally_from_its_going_live_until_its_seal(
     assert [run.going_in[0].value for run in tally.losses] == ["2"]
 
 
-DROP = FormulaDrop(SITE, "t", "2", "3", DropReason.MISMATCH)
+DROP = VersionDrop(SITE, "builtins.int.__pow__", "2", "3", DropReason.MISMATCH)
 
 
-def test_a_tally_keeps_each_dropped_formula_and_tells_the_watch() -> None:
+def test_a_tally_keeps_each_dropped_version_and_tells_the_watch() -> None:
     heard = Heard()
     tally = Tally(heard)
 

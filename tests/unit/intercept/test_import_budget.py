@@ -113,7 +113,7 @@ def test_a_warm_substituted_import_costs_at_most_a_quarter_and_1_ms_more(
 
 
 # a plain run of `WATCHED`'s `f` in pyct's own process, in a fresh interpreter: whether it loaded
-# core's module of the loss sites in use
+# core's module of the versions in use
 PLAIN_RUN = """
 import contextlib, io, sys
 sys.path.insert(0, ".")
