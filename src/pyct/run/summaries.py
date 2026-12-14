@@ -44,7 +44,14 @@ from pyct.config.llm import REWRITES_TOOL
 from pyct.core.foundation.branch import Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
-from pyct.results.llm_asks import AskCost, SummaryState, Unanswered, VersionSummary, Why
+from pyct.results.llm_asks import (
+    AskCost,
+    SummaryState,
+    Unanswered,
+    VersionOrigin,
+    VersionSummary,
+    Why,
+)
 from pyct.results.record import InputRecord, Source, Stop
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import AskedFunction
@@ -118,6 +125,16 @@ class Summaries:
         reached, by any tool's ask."""
         return not self.limit.reached
 
+    @property
+    def can_turn(self) -> bool:
+        """Whether a turn between passes can still give a function a version: while summaries
+        can ask, and after that while a waiting function's kept version was not looked up."""
+        if self.can_ask:
+            return True
+        looked = self.calls.looked
+        waiting = self.calls.functions.waiting()
+        return self.kept is not None and any(name not in looked for name in waiting)
+
     def take(self, entries: tuple[WhyEntry, ...], moment: Moment) -> Handled:
         """Ask nothing; ``took``, ``gave up`` or ``skipped`` each entry by what came of the
         functions its loss sites called (``pyct.run.summary_outcomes.outcome``)."""
@@ -147,7 +164,24 @@ class Summaries:
             state.last = SummaryState.FAILED
             self.told.note(ReplyIgnored(REWRITES_TOOL, answer.ignored))
             return
-        self._tried(function, state, answer, run, request.not_shown)
+        self._tried(function, state, answer.code, run, request.not_shown)
+
+    def from_cache(self, function: AskedFunction, key: VersionKey | None, run: Running) -> bool:
+        """Try the function's version kept under ``key`` as a reply's version is tried: whether it
+        settled the function's turn, by passing the checks or by a check that could not run. One
+        the checks refuse is deleted, and its function is asked about."""
+        if self.kept is None or key is None:
+            return False
+        version = self.kept.read(key)
+        if version is None:
+            return False
+        state = FunctionState(function.name, key, origin=VersionOrigin.CACHE)
+        self.functions[state.name] = state
+        self._tried(function, state, version, run, 0)
+        if state.last is not SummaryState.FAILED:
+            return True
+        self.kept.forget(key, version)
+        return False
 
     def key_of(self, function: AskedFunction) -> VersionKey | None:
         """The function's key among the kept versions, None when the run keeps none."""
@@ -163,21 +197,22 @@ class Summaries:
         self,
         function: AskedFunction,
         state: FunctionState,
-        reply: SummaryReply,
+        text: str,
         run: Running,
         not_shown: int,
     ) -> None:
-        """The reply's version read, its form checked, then checked on the function's runs,
-        those its request showed and the ``not_shown`` it did not, and for an answer pyct follows:
-        kept when it passes, said with ``not_shown``, else refused, said with its reason. A check
-        that could not run, or that the run's deadline ended, leaves the version unchecked."""
+        """The version's text, from a reply or kept across runs, read, its form checked, then
+        checked on the function's runs, those its request showed and the ``not_shown`` it did not,
+        and for an answer pyct follows: kept when it passes, said with ``not_shown``, else refused,
+        said with its reason. A check that could not run, or that the run's deadline ended, leaves
+        the version unchecked."""
         name = function.name
         file = f"<version {name}>"
-        code = compiled_version(reply.code, file)
+        code = compiled_version(text, file)
         if isinstance(code, Refused):
             self._refused(state, code.reason)
             return
-        self.told.note(VersionRead(name, reply.code))
+        self.told.note(VersionRead(name, text))
         failed = check_version(code, function.runs, function.written_name, run.bounds.until)
         if isinstance(failed, Ended):
             state.last = SummaryState.UNCHECKED
@@ -187,11 +222,16 @@ class Summaries:
             self._refused(state, failed)
             return
         state.checked_on = len(function.runs)
-        state.version = reply.code
-        self.told.note(VersionChecked(name, len(function.runs), not_shown))
-        if self.kept is not None and state.key is not None:
-            self.kept.keep(state.key, reply.code)
-        state.last = self.calls.kept(function, reply.code, file, code)
+        state.version = text
+        self.told.note(VersionChecked(name, len(function.runs), not_shown, state.origin))
+        self._kept_across_runs(state, text)
+        state.last = self.calls.kept(function, text, file, code)
+
+    def _kept_across_runs(self, state: FunctionState, text: str) -> None:
+        """A model's version that passed the checks, kept under its function's key when the run
+        keeps versions; a kept one is there already."""
+        if state.origin is VersionOrigin.MODEL and self.kept is not None and state.key is not None:
+            self.kept.keep(state.key, text)
 
     def run_again(self, run: Running) -> None:
         """Run again the inputs the versions put in use since the last time recorded calls of
@@ -214,7 +254,7 @@ class Summaries:
     def _refused(self, state: FunctionState, reason: str) -> None:
         """A refused version, said; its function is not asked about again this run."""
         state.last = SummaryState.FAILED
-        self.told.note(VersionRefused(state.name, reason))
+        self.told.note(VersionRefused(state.name, reason, state.origin))
 
     def _unanswered(self, state: FunctionState, answer: Unanswered) -> None:
         """An ask that got no answer, said and kept for its function; one the token limit refused
@@ -243,6 +283,7 @@ class Summaries:
                 state.last,
                 state.checked_on,
                 state.version,
+                state.origin,
             )
             for name, state in self.functions.items()
         )

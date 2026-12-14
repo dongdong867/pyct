@@ -66,8 +66,9 @@ _OTHER_KINDS: dict[type, str] = {list: "a list", dict: "a dict", type(None): "No
 class Asking(Protocol):
     """What a function's turn uses of the summaries tool: each state an ask was sent for, where
     its notes are said, the run's token limit, the files the asks read code from, whether the
-    run's inputs run in a process of their own, the inputs to run again after the turn, a note
-    said once, and the ask itself."""
+    run's inputs run in a process of their own, the inputs to run again after the turn, whether
+    a turn can still give a function a version, a note said once, the function's key and kept
+    version, and the ask itself."""
 
     functions: dict[str, FunctionState]
     told: Told
@@ -76,9 +77,14 @@ class Asking(Protocol):
     isolated: Callable[[], bool]
     again: list[int]
 
+    @property
+    def can_turn(self) -> bool: ...
+
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None: ...
 
     def key_of(self, function: AskedFunction) -> VersionKey | None: ...
+
+    def from_cache(self, function: AskedFunction, key: VersionKey | None, run: Running) -> bool: ...
 
     def asked(
         self, function: AskedFunction, state: FunctionState, request: SummaryRequest, run: Running
@@ -120,30 +126,48 @@ class CallTurns:
         self.tool = tool
         self.functions = CalledFunctions()
         self.in_use = VersionsInUse()
+        # the functions a turn came to this run, each once: its kept version looked up, or it was
+        # skipped before the lookup
+        self.looked: set[str] = set()
 
     def between(self, run: Running) -> None:
-        """Ask about each function an input recorded a run of that had no turn this run, one at
-        a time, in the order recorded, until the token limit is reached or the run is no longer
-        going."""
+        """Give each function an input recorded a run of that had no turn this run its turn, one
+        at a time, in the order recorded, while a turn can still give a function a version and
+        the run goes on. A function a turn came to once the token limit was reached, which no
+        kept version served, waits with no second turn."""
         for name in self.functions.waiting():
-            if self.tool.limit.reached or not going(run):
+            if not self.tool.can_turn or not going(run):
                 return
-            self.functions.turned.add(name)
-            self._turn(name, run)
+            if name not in self.looked:
+                self._turn(name, run)
 
     def _turn(self, name: str, run: Running) -> None:
-        """A function's one turn this run: skipped and said, or asked about."""
+        """A function's turn: skipped and said, its kept version used, or asked about. Once the
+        token limit is reached, a function no kept version serves waits, unsaid."""
         tool = self.tool
+        self.looked.add(name)
         if not tool.isolated():
-            tool.say_once(VersionNotUsed(name, IN_PYCT_S_PROCESS))
+            self._skipped(VersionNotUsed(name, IN_PYCT_S_PROCESS))
             return
         function = asked_function(name, run.records)
         reason = skipped_because(function)
         if reason is not None or not can_fork():
-            tool.say_once(VersionSkipped(name, reason or CANNOT_FORK))
+            self._skipped(VersionSkipped(name, reason or CANNOT_FORK))
             return
-        request = call_request(function, tool.files)
-        tool.asked(function, FunctionState(name, tool.key_of(function)), request, run)
+        key = tool.key_of(function)
+        if tool.from_cache(function, key, run):
+            self.functions.turned.add(name)
+        elif not tool.limit.reached:
+            self.functions.turned.add(name)
+            request = call_request(function, tool.files)
+            tool.asked(function, FunctionState(name, key), request, run)
+
+    def _skipped(self, note: VersionSkipped | VersionNotUsed) -> None:
+        """A function no version can serve at its turn: the turn ends, said once, while the token
+        limit is not reached; else it waits, unsaid."""
+        if not self.tool.limit.reached:
+            self.functions.turned.add(note.function)
+            self.tool.say_once(note)
 
     def kept(
         self, function: AskedFunction, text: str, file: str, code: types.CodeType
