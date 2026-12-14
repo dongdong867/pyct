@@ -176,7 +176,9 @@ def llm_of(result: CompletedProcess[str]) -> dict[str, object]:
 
 def entry_of(result: CompletedProcess[str]) -> dict[str, object]:
     """The summary line's one ``llm.rewrites`` entry."""
-    [entry] = llm_of(result)["rewrites"]
+    rewrites = llm_of(result)["rewrites"]
+    assert isinstance(rewrites, list)
+    [entry] = rewrites
     return entry
 
 
