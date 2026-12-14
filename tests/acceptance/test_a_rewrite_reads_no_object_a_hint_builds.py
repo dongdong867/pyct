@@ -36,24 +36,24 @@ REPLAY_LIMITS = ("--solver-timeout", "1", "--budget", "10")
 
 
 def recording(path: Path, place: str, replies: list[str]) -> Path:
-    """A recording of rewrites replies at ``place``, one for each try in order."""
-    head = {"pyct_llm_recording": 1, "provider": "openai", "model": "gpt-6-luna"}
-    lines = [json.dumps({**head, "tools": ["rewrites"]})]
+    """A recording of condition rewrite replies at ``place``, one for each try in order."""
+    head = {"pyct_llm_recording": 2, "provider": "openai", "model": "gpt-6-luna"}
+    lines = [json.dumps({**head, "tools": ["summaries"]})]
     for attempt, reply in enumerate(replies, start=1):
-        line = {"tool": "rewrites", "place": place, "try": attempt, "request": "", "reply": reply}
+        line = {"tool": "summaries", "place": place, "try": attempt, "request": "", "reply": reply}
         lines.append(json.dumps({**line, "tokens": {"in": 1, "out": 1}, "seconds": 0.0}))
     path.write_text("".join(f"{line}\n" for line in lines))
     return path
 
 
 def replayed(tmp_path: Path, spec: str, seed: str, replay: Path) -> tuple[int, str, str]:
-    """``pyct run`` of ``spec`` from ``seed`` with rewrites answered from ``replay``."""
+    """``pyct run`` of ``spec`` from ``seed`` with condition rewrites answered from ``replay``."""
     result = run_pyct(
         spec,
         "--args",
         seed,
         "--llm",
-        "rewrites",
+        "summaries",
         "--llm-replay",
         str(replay),
         *REPLAY_LIMITS,

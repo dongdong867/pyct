@@ -1,12 +1,12 @@
-"""The summaries tool writes the request text from a SummaryRequest, asks for the called function's
-version, and reads the reply's last code block."""
+"""The tool ``--llm rewrites`` switches on writes the request text from a SummaryRequest, asks for
+the called function's version, and reads the reply's last code block."""
 
 import dataclasses
 from dataclasses import dataclass, field
 
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm.connection import Connection
-from pyct.llm.summaries import SUMMARIES, LlmSummaries, request_text
+from pyct.llm.summaries import REWRITES, LlmSummaries, request_text
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from pyct.run.summaries import SummaryReply, SummaryRequest
@@ -43,14 +43,14 @@ def test_a_request_that_holds_runs_back_says_pyct_checks_the_version_on_them_too
     ) in text
 
 
-def test_a_summaries_ask_asks_about_the_function_and_reads_the_last_code_block() -> None:
+def test_a_rewrites_ask_asks_about_the_function_and_reads_the_last_code_block() -> None:
     caller = Answering(Reply(f"Sure:\n```python\n{VERSION}```\n", COST))
 
     reply = LlmSummaries(Connection(caller, NO_RECORDING)).summarize(REQUEST)
 
     assert reply == SummaryReply(VERSION, HANDED)
-    assert caller.asked == [(SUMMARIES, "m:3:8", request_text(REQUEST))]
-    assert (SUMMARIES.name, SUMMARIES.out_tokens) == ("summaries", 6000)
+    assert caller.asked == [(REWRITES, "m:3:8", request_text(REQUEST))]
+    assert (REWRITES.name, REWRITES.out_tokens) == ("rewrites", 6000)
 
 
 def test_a_reply_with_no_code_block_is_ignored() -> None:

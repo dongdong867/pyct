@@ -189,7 +189,7 @@ def test_a_failed_ask_is_skipped_and_the_run_goes_on() -> None:
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider)
 
-    assert llm_said(ran.said) == ["llm: rewrites ask skipped: provider error (HTTP 500)"]
+    assert llm_said(ran.said) == ["llm: summaries ask skipped: provider error (HTTP 500)"]
     assert ran.result.stopped.kind is StopKind.NO_FORK
     assert len(provider.requests) == 1
 

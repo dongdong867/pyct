@@ -87,7 +87,7 @@ def downgraded(record: InputRecord, name: str) -> list[str]:
 
 
 def state_of(done: Summarized) -> object:
-    use = LlmUse("openai:gpt-6-luna", ("summaries",))
+    use = LlmUse("openai:gpt-6-luna", ("rewrites",))
     [item] = json.loads(render_summary(done.result, use))["llm"]["rewrites"]
     return item["state"]
 

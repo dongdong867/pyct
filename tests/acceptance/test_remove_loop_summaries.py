@@ -1,5 +1,5 @@
-"""Acceptance tests for the remove-loop-summaries story: with summaries switched on, pyct asks
-nothing about a loop, prints no ``llm: summary for the loop`` line, and lists no loop in the
+"""Acceptance tests for the remove-loop-summaries story: with the version tool switched on, pyct
+asks nothing about a loop, prints no ``llm: summary for the loop`` line, and lists no loop in the
 summary line's ``llm.rewrites``, also when a recording holds a reply about one.
 
 Each run's base URLs point at a stub on localhost or at a local port nothing listens on, and
@@ -52,7 +52,7 @@ def test_pyct_run_prints_no_loop_summary_line_and_lists_no_loop(
     stub.reply = COUNT
 
     result = llm_run(
-        stub.port, tmp_path, ARGS, "--llm", "summaries", *PLATEAU, *where, target=COUNTS
+        stub.port, tmp_path, ARGS, "--llm", "rewrites", *PLATEAU, *where, target=COUNTS
     )
 
     assert result.returncode == 0, result.stderr
@@ -63,9 +63,9 @@ def test_pyct_run_prints_no_loop_summary_line_and_lists_no_loop(
 
 # llm-summary-for-a-stuck-loop, removed: a recorded reply about a loop is left unused
 def test_a_recording_that_holds_a_loop_s_reply_replays_without_it(tmp_path: Path) -> None:
-    reply = {"tool": "summaries", "place": "targets.why.stuck:10:4", "try": 1, "reply": COUNT}
+    reply = {"tool": "rewrites", "place": "targets.why.stuck:10:4", "try": 1, "reply": COUNT}
     recording = write_recording(tmp_path / "loop.jsonl", [reply])
-    replay = ("--llm", "summaries", "--llm-replay", str(recording), *PLATEAU)
+    replay = ("--llm", "rewrites", "--llm-replay", str(recording), *PLATEAU)
 
     replayed = llm_run(closed_port(), tmp_path, ARGS, *replay, target=COUNTS)
     plain = run_pyct(COUNTS, ARGS, *PLATEAU)

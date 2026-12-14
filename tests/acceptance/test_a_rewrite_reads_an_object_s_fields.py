@@ -187,7 +187,7 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
         "--args",
         seed,
         "--llm",
-        "rewrites",
+        "summaries",
         "--llm-replay",
         str(replay),
         "--solver-timeout",

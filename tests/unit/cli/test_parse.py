@@ -94,6 +94,17 @@ def test_the_run_help_says_the_code_a_lost_value_passes_through_goes_to_the_prov
     ) in help_text
 
 
+# llm-switch-per-tool
+def test_the_run_help_lists_seeds_summaries_rewrites_then_all(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_command(["run", "--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "seeds, summaries, rewrites, or all" in help_text
+
+
 def test_sweep_reads_the_package_the_list_flag_and_the_limits() -> None:
     assert parse_command(["sweep", "shop", "--list"]) == SweepCommand(
         package="shop", list_only=True

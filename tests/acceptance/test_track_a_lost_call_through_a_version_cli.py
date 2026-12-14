@@ -26,7 +26,6 @@ from tests.acceptance.llm_stub import (
     read_recording,
     recordings,
     sources,
-    write_recording,
 )
 from tests.acceptance.llm_summaries import (
     FakeSummaries,
@@ -43,7 +42,6 @@ from tests.acceptance.lost_calls import (
     POW,
     POW_CODE,
     POW_WRONG,
-    QUARTER,
     SHIFTED,
     at,
 )
@@ -53,7 +51,7 @@ from tests.acceptance.test_track_a_lost_call_through_a_version_in_use import ver
 SEED = '{"n": 3}'
 POW_NAME = "builtins.int.__pow__"
 KEYS = {"function", "sites", "state", "checked_on", "version"}
-SUMMARIES = ("--llm", "summaries")
+REWRITES = ("--llm", "rewrites")
 
 
 def entries(stdout: str) -> list[dict[str, object]]:
@@ -70,8 +68,8 @@ def test_the_summary_line_shows_a_function_once_whichever_sites_share_it(
     # Given `deep`, whose four `pow` calls each lose the tracked `n` at int's `__pow__`
     stub.reply = POW
 
-    # When pyct runs it with summaries
-    result = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=DEEP)
+    # When pyct runs it with `--llm rewrites`
+    result = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=DEEP)
 
     # Then the summary line lists int's `__pow__` once, with the four sites in code order
     assert result.returncode == 0, result.stderr
@@ -87,8 +85,8 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
     # Given `shifted`, whose `pow(n, 1, 4)` loses the tracked `n`, and a version of int's `__pow__`
     stub.reply = POW
 
-    # When pyct runs it with summaries
-    result = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    # When pyct runs it with `--llm rewrites`
+    result = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
 
     # Then its entry holds the function, its one site, its state, the runs the version was
     # checked on and the version, and no other key
@@ -105,7 +103,7 @@ def test_the_summary_line_lists_one_entry_per_function_with_its_sites_state_and_
 
 
 def listed(done: Summarized) -> list[dict[str, object]]:
-    use = LlmUse("openai:gpt-6-luna", ("summaries",))
+    use = LlmUse("openai:gpt-6-luna", ("rewrites",))
     return json.loads(render_summary(done.result, use))["llm"]["rewrites"]
 
 
@@ -177,11 +175,11 @@ def test_checked_on_and_version_are_null_when_no_version_passed(stub: Stub, tmp_
     # Given a run whose reply holds no code block, one whose ask got no answer, and one whose
     # version a check refused
     stub.reply = "I cannot write one."
-    no_code = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    no_code = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
     stub.reply = POW_WRONG
-    refused = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    refused = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
     stub.status = 400
-    no_answer = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    no_answer = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
 
     # When each summary line is read
     [empty] = entries(no_code.stdout)
@@ -205,8 +203,8 @@ def test_the_stdout_line_of_an_input_the_version_gave_holds_source_rewrite(
     # Given `shifted` and a version of int's `__pow__`
     stub.reply = POW
 
-    # When pyct runs it with summaries
-    result = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    # When pyct runs it with `--llm rewrites`
+    result = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
 
     # Then an input line says `"source": "rewrite"`, the version having given that input
     assert result.returncode == 0, result.stderr
@@ -220,14 +218,14 @@ def test_a_replay_answers_the_version_ask_by_the_function_s_name_with_no_key(
 ) -> None:
     # Given a recording of a run that asked for a version of int's `__pow__`
     stub.reply = POW
-    recorded = llm_run(stub.port, tmp_path, SEED, *SUMMARIES, target=SHIFTED)
+    recorded = llm_run(stub.port, tmp_path, SEED, *REWRITES, target=SHIFTED)
     assert recorded.returncode == 0, recorded.stderr
     [recording] = recordings(tmp_path)
     [_, reply] = read_recording(recording)
-    assert (reply["tool"], reply["place"], reply["try"]) == ("summaries", POW_NAME, 1)
+    assert (reply["tool"], reply["place"], reply["try"]) == ("rewrites", POW_NAME, 1)
 
     # When pyct replays it with no key, against a port nothing listens on
-    replay = (*SUMMARIES, "--llm-replay", str(recording))
+    replay = (*REWRITES, "--llm-replay", str(recording))
     replayed = llm_run(closed_port(), tmp_path, SEED, *replay, key=None, target=SHIFTED)
 
     # Then no model is asked, the version comes into use, and the summary line lists it as the
@@ -241,26 +239,30 @@ def test_a_replay_answers_the_version_ask_by_the_function_s_name_with_no_key(
     assert "rewrite" in sources(replayed.stdout)
 
 
-# llm-version-replayed, an old recording
-def test_a_recording_of_formula_replies_gives_no_version_and_the_run_goes_on_plain(
-    stub: Stub, tmp_path: Path
-) -> None:
-    # Given a recording made before versions, which keys its formula reply by the loss site's
-    # `module:line:col`
-    site = "targets.summaries.calls:11:11"
-    old = write_recording(
-        tmp_path / "old.jsonl", [{"tool": "summaries", "place": site, "reply": QUARTER}]
+# llm-switch-per-tool, the version lines
+def test_llm_rewrites_alone_prints_version_lines_for_binned(stub: Stub, tmp_path: Path) -> None:
+    # Given `binned`, whose `bin(n)` loses the tracked `n`, and a version of `bin`
+    stub.reply = BIN
+
+    # When pyct runs it from `{"n": 0}` with `--llm rewrites` alone
+    result = llm_run(stub.port, tmp_path, '{"n": 0}', *REWRITES, target=BINNED)
+
+    # Then stderr prints an `llm: version of builtins.bin:` line
+    assert result.returncode == 0, result.stderr
+    assert any(
+        line.startswith("llm: version of builtins.bin:") for line in llm_lines(result.stderr)
     )
 
-    # When pyct replays it
-    replay = (*SUMMARIES, "--llm-replay", str(old))
-    result = llm_run(stub.port, tmp_path, SEED, *replay, target=SHIFTED)
 
-    # Then the ask finds no reply and is skipped, the function is listed unanswered with no
-    # version, and no input comes from a version
+# llm-rewrite-switch, no version line
+def test_llm_summaries_alone_prints_no_version_line_for_binned(stub: Stub, tmp_path: Path) -> None:
+    # Given `binned`, whose `bin(n)` loses the tracked `n`, and a version of `bin`
+    stub.reply = BIN
+
+    # When pyct runs it from `{"n": 0}` with `--llm summaries` alone
+    result = llm_run(stub.port, tmp_path, '{"n": 0}', "--llm", "summaries", target=BINNED)
+
+    # Then stderr prints no `llm: version of` line, and no request asks for a version
     assert result.returncode == 0, result.stderr
-    assert "llm: summaries ask skipped: not in the replay file" in llm_lines(result.stderr)
-    [entry] = entries(result.stdout)
-    assert (entry["state"], entry["checked_on"], entry["version"]) == ("unanswered", None, None)
-    assert "rewrite" not in sources(result.stdout)
-    assert stub.received == []
+    assert not any(line.startswith("llm: version of") for line in llm_lines(result.stderr))
+    assert not any("Write a Python version of" in str(each.body) for each in stub.received)

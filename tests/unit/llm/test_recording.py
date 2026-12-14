@@ -32,7 +32,7 @@ def test_a_recording_starts_with_a_line_naming_the_model_and_the_tools(cache: Pa
     assert recording.path is not None
     assert recording.path.parent == cache / "llm" / "runs"
     assert json.loads(recording.path.read_text()) == {
-        "pyct_llm_recording": 1,
+        "pyct_llm_recording": 2,
         "provider": "openai",
         "model": "gpt-6-luna",
         "tools": ["seeds"],
