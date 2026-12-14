@@ -15,11 +15,11 @@ run's inputs run in a process of their own and a version can stand for
 every answer its runs recorded (`pyct.core.entry.in_use.stands_for`); else
 it is kept as checked, and why is said once. Once it is in use, the latest
 input that recorded a call of its function runs again after the turn,
-labeled ``rewrite``. An input that
-dropped a version takes it out of use at every call site of its function,
-said with why, and its function is not asked about again this run. Once the
-run's inputs run in pyct's own process, each version in use goes out of use
-and is kept as checked, said once for each function.
+labeled ``rewrite``. An input that dropped a version takes it out of use at
+every call site of its function, said with why, and its function is not
+asked about again this run. Once the run's inputs run in pyct's own process,
+each version in use goes out of use and is kept as checked, said once for
+each function.
 """
 
 from __future__ import annotations
