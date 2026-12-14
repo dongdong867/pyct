@@ -44,9 +44,10 @@ ESCAPE_SENTENCE = (
     ' "!__class__".'
 )
 # a recording pyct wrote at 2e3ac4fa, before this ticket, for a run of kind_of whose seeds
-# reply builds a Box, then gives a dict holding "__complex__"
+# reply builds a Box, then gives a dict holding "__complex__"; its first line moved to version 2
+# when the tools were renamed
 OLD_RECORDING = (
-    '{"pyct_llm_recording": 1, "provider": "openai", "model": "gpt-6-luna", "tools": '
+    '{"pyct_llm_recording": 2, "provider": "openai", "model": "gpt-6-luna", "tools": '
     '["seeds"]}\n'
     '{"tool": "seeds", "place": "targets.dicts.class_key::kind_of", "try": 1, "reques'
     't": "pyct tests one Python function by running it on starting inputs, called see'

@@ -8,7 +8,8 @@ callee, each argument passes through ``given``, and ``answer`` reads the
 call's answer. The callee runs from the target's own frame, with no frame of
 pyct's above it, and every function here hands back what it was given, but
 for a plain dict's own `get`, which ``called`` hands back as the router that
-reads it as a lookup (`pyct.core.entry.lookups`).
+reads it as a lookup (`pyct.core.entry.lookups`), and that records the loss
+of a lookup it does not follow itself.
 
 pyct sees inside a function of the target's package, whose module runs with
 the builtins pyct binds, so a call of one, reached directly or through at
@@ -22,16 +23,18 @@ callee is, as one written in C or one outside the target's package
 tracked value, or a list or tuple holding one among its first `MOST_ITEMS`
 items, or a dict among its first `MOST_ITEMS` entries, key or value, no fork
 or downgrade was recorded once the last argument was in hand, which is one
-the call made inside itself, and the answer is a plain int, float, bool, str or bytes, or
-a list, tuple, set, frozenset or dict holding only those. The loss is a
+the call made inside itself, and the answer is plain data, a plain int,
+float, bool, str or bytes, or a list, tuple, set, frozenset or dict holding
+only those (`losses.is_plain_data`). The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
 runs, a judged call keeps its callee and writes each argument as JSON text
-as it is given, while the call has started fewer than 3 times in the input,
-and a loss records its run (`pyct.core.entry.losses`). In a file that holds
-a loss site in use, a judged call also keeps each argument as it is given,
-a list or dict as a copy, and at a site in use its answer may come back
-tracked, with no downgrade (`pyct.core.entry.calls_in_use`).
+as it is given, its receiver first when its callee is a bound method or a
+method written in C that belongs to an object, while the call has started
+fewer than 3 times in the input, and a loss records its run
+(`pyct.core.entry.losses`). A judged call of a function with a version in use also keeps its
+receiver and each argument as it is given, a list or dict as a copy, and its answer may come
+back tracked, with no downgrade (`pyct.core.entry.calls_in_use`).
 
 The calls start and answer in the order Python runs them, so the calls
 that started and have not answered are a stack, one per thread, and each
@@ -85,19 +88,14 @@ _DISPATCH_BOUND = getattr(functools, "_singledispatchmethod_get", None)
 _DISPATCH_METHOD = functools.singledispatchmethod
 _chain, _islice = itertools.chain, itertools.islice
 
-# the types a plain answer is made of, and the containers that may hold them
-_PLAIN = frozenset({int, float, bool, str, bytes})
-_CONTAINERS = frozenset({list, tuple, set, frozenset})
-
 
 class _Open:
     """One call that started and has not answered: the frame that started it and the instruction
     it started at, whether its callee is judged, its first tracked value, how many forks and
     downgrades the process had recorded when its last argument was in hand, and, while a live
     input records loss runs, its callee and its arguments as JSON text
-    (`pyct.core.entry.losses`), and, in a file that holds a loss site in use, its arguments as
-    it was given them, unless an earlier start of it answered at a site not in use
-    (`pyct.core.entry.calls_in_use`)."""
+    (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
+    arguments as it was given them (`pyct.core.entry.calls_in_use`)."""
 
     __slots__ = ("at", "callee", "count", "frame", "given", "judged", "tracked", "values")
 
@@ -145,11 +143,10 @@ def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_fi
     frame = sys._getframe(1)
     call = _Open(frame, _judged(callee), escapes.RECORDED[0])
     if call.judged:
-        call.values = losses.watching(frame)
+        call.values = losses.watching(frame, callee)
         call.callee = callee
-        code = frame.f_code
-        if losses.watched_in(code.co_filename) and losses.keeps_given(code, call.at):
-            call.given = []
+        if losses.keeps_given(callee):
+            call.given = [as_it_went_in(each) for each in losses.receivers_of(callee)]
     _drop_left_at(calls, call)
     if _len(calls) == MOST_OPEN:
         del calls[0]
@@ -186,14 +183,12 @@ def answer[Result](
     if top is None:
         return result
     calls.pop()
-    if top.given is not None:
-        losses.answered_at(top.frame.f_code, top.at, caller_site())
     tracked = top.tracked
-    if tracked is None or escapes.RECORDED[0] != top.count or not _plain(result):
+    if tracked is None or escapes.RECORDED[0] != top.count or not losses.is_plain_data(result):
         return result
     lost = Downgrade(name=name, site=caller_site())
     sink = tracked.sink  # pyrefly: ignore[missing-attribute]
-    # at a loss site in use, the answer tracked, which records no downgrade
+    # for a function with a version in use, the answer tracked, which records no downgrade
     got = losses.call_lost(lost, top.values, result, top.callee, top.given)
     if got is not result:
         escapes.escape_keys(sink, (tracked,))
@@ -330,26 +325,3 @@ def _tracked_in(value: object) -> object:
     else:
         return None
     return _next((item for item in items if _type(item) in TRACKED_CLASSES), None)
-
-
-def _plain(value: object) -> bool:
-    """Whether a value is a plain int, float, bool, str or bytes, or a container of only those,
-    each container read once."""
-    stack = [value]
-    read: set[int] = _set()
-    while stack:
-        part = stack.pop()
-        kind = _type(part)
-        if kind in _PLAIN:
-            continue
-        if kind not in _CONTAINERS and kind is not _dict:
-            return False
-        if _id(part) in read:
-            continue
-        read.add(_id(part))
-        if kind is _dict:
-            stack.extend(part.keys())  # pyrefly: ignore[missing-attribute]
-            stack.extend(part.values())  # pyrefly: ignore[missing-attribute]
-        else:
-            stack.extend(part)  # pyrefly: ignore[bad-argument-type]
-    return True

@@ -18,10 +18,10 @@ from pyct.core.foundation.branch import (
     Branch,
     Downgrade,
     Fact,
-    FormulaDrop,
     LossRun,
     SinkItem,
     Site,
+    VersionDrop,
 )
 from pyct.results.coverage import Reach
 from pyct.results.failure import Failure, FailureKind
@@ -57,8 +57,8 @@ class Watch(Protocol):
     last entry grew by one. The tally decides what an entry is; a watch only
     mirrors it. ``bound`` comes once, when the call goes past the forks it
     keeps, with the words its line ends on. A recorded run of a loss site comes as it is
-    recorded (`pyct.core.entry.losses`), and a loss site's formula dropped in the call as it is
-    dropped (`pyct.core.entry.calls_in_use`).
+    recorded (`pyct.core.entry.losses`), and a called function's version dropped in the call as
+    it is dropped (`pyct.core.entry.calls_in_use`).
     """
 
     def fork(self, branch: Branch) -> None: ...
@@ -77,7 +77,7 @@ class Watch(Protocol):
 
     def loss(self, run: LossRun) -> None: ...
 
-    def drop(self, drop: FormulaDrop) -> None: ...
+    def drop(self, drop: VersionDrop) -> None: ...
 
 
 class Tally:
@@ -110,8 +110,8 @@ class Tally:
         self.facts: list[Fact] = []
         # each recorded run of a loss site (`pyct.core.entry.losses`)
         self.losses: list[LossRun] = []
-        # each loss site's formula dropped in the call (`pyct.core.entry.calls_in_use`)
-        self.drops: list[FormulaDrop] = []
+        # each called function's version dropped in the call (`pyct.core.entry.calls_in_use`)
+        self.drops: list[VersionDrop] = []
         self.watch = watch
         self.sealed = False
         self.past_bound = False
@@ -129,7 +129,7 @@ class Tally:
         that took it: a truth test's `__bool__`, a walk's `__iter__`, an index's `__getitem__`.
         """
         if self.sealed:
-            if isinstance(item, LossRun | FormulaDrop):
+            if isinstance(item, LossRun | VersionDrop):
                 return
             live = _LIVE[0]
             # a place names no check the target ran, so it names no loss
@@ -149,7 +149,7 @@ class Tally:
         if isinstance(item, LossRun):
             self._run(item)
             return
-        if isinstance(item, FormulaDrop):
+        if isinstance(item, VersionDrop):
             self._drop(item)
             return
         self._downgrade(item.name, item.site)
@@ -160,15 +160,15 @@ class Tally:
         if self.watch is not None:
             self.watch.loss(run)
 
-    def _drop(self, drop: FormulaDrop) -> None:
-        """Keep a dropped formula, and tell the watch."""
+    def _drop(self, drop: VersionDrop) -> None:
+        """Keep a dropped version, and tell the watch."""
         self.drops.append(drop)
         if self.watch is not None:
             self.watch.drop(drop)
 
     def _fork(self, fork: Branch) -> None:
-        """Keep a fork, up to `MOST_FORKS`, marked when a formula recorded it or it reads a value a
-        formula gave (`pyct.core.entry.in_use.summed`), and tell the watch. Past the bound,
+        """Keep a fork, up to `MOST_FORKS`, marked when a version recorded it or it reads a value a
+        version gave (`pyct.core.entry.in_use.summed`), and tell the watch. Past the bound,
         the fork is counted alone."""
         # a watched call around the one that forked saw inside it (`pyct.core.entry.watch`)
         escapes.RECORDED[0] += 1
@@ -227,9 +227,9 @@ class Tally:
     def go_live(self, *, alone: bool = False, losses_on: bool = False) -> None:
         """Make this the tally of the call running now, which a value from a call that is over
         names its loss to. The walk keys an earlier call handed out are no keys of its path, and
-        no fork reads a value a formula gave yet (`pyct.core.entry.in_use`). With ``losses_on``
+        no fork reads a value a version gave yet (`pyct.core.entry.in_use`). With ``losses_on``
         the runs of its loss sites are recorded into it (`pyct.core.entry.losses`), and a call
-        that runs ``alone`` in a process of its own uses the loss sites in use
+        that runs ``alone`` in a process of its own uses the versions in use
         (`pyct.core.entry.calls_in_use`)."""
         _LIVE[0] = self
         escapes.forget()

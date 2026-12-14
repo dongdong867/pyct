@@ -84,7 +84,7 @@ def lost(sink: BranchSink, downgrade: Downgrade, on: Iterable[object] = ()) -> N
 def escape_keys(sink: BranchSink, on: Iterable[object] = ()) -> None:
     """Escape each walk key handed out into ``sink``, as a downgrade there does, unless the
     operation was given ``on``, its operands, and none may hold a key: an operation whose answer
-    a loss site's formula stands for still ran Python's own code on them."""
+    a version stands for still ran Python's own code on them."""
     operands = tuple(on)
     if operands and not any(_may_hold_a_key(operand) for operand in operands):
         return

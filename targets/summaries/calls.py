@@ -1,8 +1,8 @@
-"""Values lost at an operation pyct has not taught, at a call into code it cannot see inside,
-and inside the standard library, for the summaries story summarize-a-lost-call and its next."""
+"""Values lost at an operation pyct has not taught, a call it cannot see inside, or a math call."""
 
 import io
 import json
+import math
 import re
 import textwrap
 
@@ -108,4 +108,19 @@ def forked(n: int) -> str:
     r = pow(n, 2, 10)
     if r == 9:
         return "nine"
+    return "other"
+
+
+def common(n: int) -> str:
+    g = math.gcd(n, 12)
+    if g == 4:
+        return "four"
+    return "other"
+
+
+def both(n: int) -> str:
+    t = bin(n)
+    k = pow(n, 1, 4)
+    if t == "0b111" and k == 3:
+        return "seven"
     return "other"

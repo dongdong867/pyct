@@ -47,7 +47,7 @@ from tests.acceptance.test_a_rewrite_reads_no_object_a_hint_builds import record
 TAGGED = f"{OBJECTS}::tagged"
 # `Till.pay(self)`: `if float(self.code) == 1e-30:` on line 59, `return 1` on line 60
 TILL_PAY = f"{OBJECTS}::Till.pay"
-TILL_AT = f"llm: rewrite for {file_of('objects')}:59:11"
+TILL_AT = f"llm: summary for {file_of('objects')}:59:11"
 
 
 # llm-rewrite-object-fields-reads-a-seed-named-object
@@ -108,7 +108,7 @@ def test_a_field_of_self_is_read_when_the_seed_names_self_after_another_paramete
 
     ran = run_rewrites(f"{OBJECTS}::Till.pay_over", {"n": 1, "self": {"code": "0"}}, provider)
 
-    at = f"llm: rewrite for {file_of('objects')}:64:11"
+    at = f"llm: summary for {file_of('objects')}:64:11"
     # n is left free, so the check finds 3 more inputs
     assert f"{at}: took the wanted side on 4 inputs" in llm_said(ran.said)
     assert {"n": 1, "self": {"code": "1e-30"}} in covers(ran, 66)
@@ -128,7 +128,7 @@ def test_an_item_of_a_list_in_a_field_is_read() -> None:
 
     ran = run_rewrites(TAGGED, seed, FakeRewrites(['order.tags[0] == "1e-30"']))
 
-    assert f"llm: rewrite for {file_of('objects')}:17:7: {TOOK}" in llm_said(ran.said)
+    assert f"llm: summary for {file_of('objects')}:17:7: {TOOK}" in llm_said(ran.said)
     assert {"order": form("Tagged", tags=["1e-30"])} in covers(ran, 18)
 
 
@@ -192,7 +192,7 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
         "--args",
         seed,
         "--llm",
-        "rewrites",
+        "summaries",
         "--llm-replay",
         str(replay),
         "--solver-timeout",
@@ -205,7 +205,7 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
 
     assert result.returncode == 0, result.stderr
     assert f"{PAY_AT}: {TOOK}" in stderr_lines(result.stderr)
-    rewritten = [line for line in input_lines(result.stdout) if line["source"] == "rewrite"]
+    rewritten = [line for line in input_lines(result.stdout) if line["source"] == "summary"]
     assert any(6 in numbers_of(line, "covered")[file_of("objects")] for line in rewritten)
 
 

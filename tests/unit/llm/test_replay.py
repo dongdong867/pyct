@@ -65,8 +65,8 @@ def refusal(path: Path) -> str:
         "",
         "not json",
         json.dumps({"provider": "openai", "model": "gpt-6-luna"}),
-        json.dumps({"pyct_llm_recording": 1, "provider": "gemini", "model": "pro"}),
-        json.dumps({"pyct_llm_recording": 1, "provider": "openai", "model": ""}),
+        json.dumps({"pyct_llm_recording": 2, "provider": "gemini", "model": "pro"}),
+        json.dumps({"pyct_llm_recording": 2, "provider": "openai", "model": ""}),
     ],
 )
 def test_a_first_line_that_names_no_recording_s_model_is_refused(tmp_path: Path, head: str) -> None:
@@ -129,8 +129,8 @@ def test_a_line_with_a_number_too_long_to_read_is_refused_by_its_number(tmp_path
     assert refusal(path) == f"--llm-replay: {path}:3 is not a recorded reply"
 
 
-@pytest.mark.parametrize("version", ["true", "1.0"])
-def test_a_first_line_whose_version_is_not_the_number_1_is_refused(
+@pytest.mark.parametrize("version", ["0", "3", "true", "2.0"])
+def test_a_first_line_whose_version_is_not_the_number_2_is_refused(
     tmp_path: Path, version: str
 ) -> None:
     path = tmp_path / "head.jsonl"
@@ -138,4 +138,16 @@ def test_a_first_line_whose_version_is_not_the_number_1_is_refused(
 
     assert refusal(path) == (
         f"--llm-replay: {path}:1 does not name a recording's provider and model"
+    )
+
+
+def test_a_version_1_head_is_refused_for_its_version_whatever_model_it_names(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "head.jsonl"
+    path.write_text('{"pyct_llm_recording": 1, "provider": "gemini", "model": "pro"}\n')
+
+    assert refusal(path) == (
+        f"--llm-replay: {path}:1 is a version 1 recording, made before the LLM tools were"
+        " renamed; record the run again with a model"
     )

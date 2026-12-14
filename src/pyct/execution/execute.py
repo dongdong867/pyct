@@ -15,7 +15,7 @@ from pyct.binding.annotations import Check
 from pyct.binding.bind import bind_call
 from pyct.binding.builds import Build, BuildError, CallPlan, SelfBuild, plan_call
 from pyct.binding.built import NO_TERMS
-from pyct.core.foundation.branch import Branch, Expression, Fact, FormulaDrop, LossRun
+from pyct.core.foundation.branch import Branch, Expression, Fact, LossRun, VersionDrop
 from pyct.execution import line_events
 from pyct.execution.blame import blame, one_line
 from pyct.execution.branch_ways import CodeWays
@@ -67,7 +67,7 @@ class ExecutionResult:
     path holds beside the forks, each placed after the forks recorded before it. ``reach`` is
     the functions of the file it entered and the ways their branches went. ``losses`` are the
     recorded runs of its loss sites, in the order recorded, none with the context's ``losses``
-    off (`pyct.core.entry.losses`), and ``drops`` the loss sites' formulas dropped in it
+    off (`pyct.core.entry.losses`), and ``drops`` the called functions' versions dropped in it
     (`pyct.core.entry.calls_in_use`).
     """
 
@@ -77,7 +77,7 @@ class ExecutionResult:
     failure: Failure | None = None
     facts: tuple[Fact, ...] = ()
     reach: Reach = field(default_factory=Reach)
-    drops: tuple[FormulaDrop, ...] = ()
+    drops: tuple[VersionDrop, ...] = ()
     losses: tuple[LossRun, ...] = ()
 
 

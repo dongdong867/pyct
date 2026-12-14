@@ -6,9 +6,11 @@ A tracked key into a plain dict forks on which key the lookup finds: one `==` fo
 the dict's order, until one holds, as `in` on a dict searches (`pyct.core.entry.hashed`), up to
 `LOOKED_UP_MOST` keys. A tracked int or bool into a plain list or tuple forks on `n >= 0` and then
 on `n == i` for each position, or `n == -i` counted from the end, up to `LOOKED_UP_MOST` items,
-and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`, or
-with a dict key pyct does not compare, Python answers and a downgrade named `__getitem__` or `get`
-follows. Every other read is Python's own.
+and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`,
+with a dict key pyct does not compare, or into a str that holds a character past the last one cvc5
+holds, Python answers, and its loss, a downgrade named `__getitem__` or `get`, is heard as a loss
+of the container's base type's method (`pyct.core.entry.losses.lookup_lost`). Every other read is
+Python's own.
 
 `item` and `_Get.__call__` are routers: they run Python's own read, and none of the target's
 code in their own lines, so blame reads through their frames (`PASSING`): a raise under
@@ -18,11 +20,13 @@ one, from Python's read or from the target's own `__getitem__`, is the target's.
 from __future__ import annotations
 
 import types
+from collections.abc import Callable
 from typing import TypeGuard, cast
 
+from pyct.core.entry import losses
 from pyct.core.entry.hashed import HASHABLE, NOT_FOUND, Tracked, element_pairs, found
 from pyct.core.foundation.branch import Downgrade, caller_site
-from pyct.core.foundation.escapes import lost
+from pyct.core.foundation.escapes import escape_keys, lost
 from pyct.core.foundation.values import own
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt
@@ -47,7 +51,7 @@ def item(container: object, key: object) -> object:
     if type(key) in HASHABLE and _plain_dict(container):
         element = _search(container, key)
         if element is _UNSEARCHED:
-            return _unsearched(container[key], key)
+            return _unfollowed(container[key], _dict_getitem, (container, key))
         if element is not NOT_FOUND:
             return _dict_getitem(container, element)
     elif type(key) in _POSITIONS:
@@ -55,17 +59,28 @@ def item(container: object, key: object) -> object:
             return _character(container, cast(ConcolicInt, key))
         if type(container) is list or type(container) is tuple:
             if len(container) > LOOKED_UP_MOST:
-                return _unsearched(container[key], key)  # pyrefly: ignore[bad-index]
+                answer = container[key]  # pyrefly: ignore[bad-index]
+                return _unfollowed(answer, type(container).__getitem__, (container, key))
             at = _position(container, cast(ConcolicInt, key))
             if at is not None:
                 return container[at]
     return container[key]  # pyrefly: ignore[bad-index]
 
 
-def _unsearched(answer: object, key: object) -> object:
-    """The answer of Python's own read, with a downgrade named `__getitem__` for a lookup pyct
-    does not follow. The caller reads in its own frame, which blame reads through."""
-    lost(cast(Tracked, key).sink, Downgrade(name="__getitem__", site=caller_site()))
+def _unfollowed(
+    answer: object, method: Callable[..., object], operands: tuple[object, ...]
+) -> object:
+    """What the target gets from ``answer``, Python's own read for a lookup pyct does not follow,
+    which ran ``method`` on ``operands``, the container then the lookup's arguments, the tracked
+    key first among them. The caller reads in its own frame, which blame reads through."""
+    lost_as = Downgrade(name=method.__name__, site=caller_site())
+    key = operands[1]
+    sink = cast(Tracked, key).sink
+    got = losses.lookup_lost(lost_as, method, operands, answer)
+    if got is not answer:
+        escape_keys(sink, (key,))
+        return got
+    lost(sink, lost_as)
     return answer
 
 
@@ -83,9 +98,7 @@ class _Get:
             return self.bound(*args, **kwargs)
         element = _search(self.container, args[0])
         if element is _UNSEARCHED:
-            answer = self.bound(*args)
-            lost(cast(Tracked, args[0]).sink, Downgrade(name="get", site=caller_site()))
-            return answer
+            return _unfollowed(self.bound(*args), _dict_get, (self.container, *args))
         if element is NOT_FOUND:
             return args[1] if len(args) == 2 else None
         return _dict_getitem(self.container, element)
@@ -136,13 +149,11 @@ def _position(container: list[object] | tuple[object, ...], key: ConcolicInt) ->
 
 def _character(text: str, key: ConcolicInt) -> object:
     """``text[key]``: a tracked str made from the text, indexed as a tracked str is, or str's own
-    read and a downgrade named `__getitem__` for a text holding a character past the last one
-    cvc5 holds."""
+    read, unfollowed, for a text holding a character past the last one cvc5 holds."""
     form = literal(text, ConcolicStr)
     if form is None:
         answer = own(str.__getitem__, text, key)
-        lost(key.sink, Downgrade(name="__getitem__", site=caller_site()))
-        return answer
+        return _unfollowed(answer, str.__getitem__, (text, key))
     return ConcolicStr.made(text, expression=form, sink=key.sink)[key]
 
 

@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from pyct.core.foundation.branch import Site
+
 
 class Why(StrEnum):
     """Why an ask got no reply, or why no ask could be made.
@@ -86,13 +88,13 @@ class LlmUse:
 
 
 class SummaryState(StrEnum):
-    """What came of the last ask summaries sent about a loss site.
+    """What came of the last ask summaries sent about a called function.
 
-    ``IN_USE``: its formula passed the checks and is in use. ``CHECKED``: its formula passed the
-    checks and is not used. ``DROPPED``: its formula passed the checks, came into use, and an
-    input's run of the site dropped it. ``FAILED``: its formula failed a check, or the reply held
-    no code block. ``UNANSWERED``: the ask got no answer. ``UNCHECKED``: pyct could not check
-    its formula, since no child could run it or the run's deadline ended the check.
+    ``IN_USE``: its version passed the checks and is in use. ``CHECKED``: its version passed the
+    checks and is not used. ``DROPPED``: its version passed the checks, came into use, and an
+    input's call of the function dropped it. ``FAILED``: its version failed a check, or the reply
+    held no code block. ``UNANSWERED``: the ask got no answer. ``UNCHECKED``: pyct could not check
+    its version, since no child could run it or the run's deadline ended the check.
     """
 
     IN_USE = "in use"
@@ -104,19 +106,14 @@ class SummaryState(StrEnum):
 
 
 @dataclass(frozen=True)
-class SiteSummary:
-    """One loss site summaries sent an ask for, as the summary line's ``llm.summaries`` lists it:
-    its downgrade's name, the file and the line and column of the site, the names its formula
-    gives a value, the last formula a reply held, None when no reply held one, what came of its
-    last ask sent, the connection's last try number at its place, and the past runs its formula
-    was checked on, None unless its state is ``IN_USE``, ``CHECKED`` or ``DROPPED``."""
+class VersionSummary:
+    """One called function the version tool sent an ask for, as the summary line's ``llm.rewrites``
+    lists it: its module and qualified name, the sites that called it, in code order, what came
+    of its last ask sent, the past runs its version was checked on, None unless its state is
+    ``IN_USE``, ``CHECKED`` or ``DROPPED``, and the version that passed them, None likewise."""
 
-    name: str
-    file: str
-    line: int
-    col: int
-    changes: tuple[str, ...]
-    formula: str | None
+    function: str
+    sites: tuple[Site, ...]
     state: SummaryState
-    tries: int
-    checked_on: int | None = None
+    checked_on: int | None
+    version: str | None

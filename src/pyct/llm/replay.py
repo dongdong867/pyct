@@ -21,6 +21,9 @@ from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 # why an ask a replay's file holds no reply for is skipped
 NOT_IN_THE_FILE = "not in the replay file"
 
+# the recording versions that are refused, each with the reason it gives
+EARLIER_VERSIONS = {1: "made before the LLM tools were renamed"}
+
 # one recorded reply's key: its tool, place and try
 type Key = tuple[str, str, int]
 
@@ -44,16 +47,15 @@ class Replay:
 
 def read_replay(path: Path) -> Replay:
     """The recording at ``path``, or a UsageError naming the file and the line or lines at fault:
-    a file that cannot be read, a first line that names no provider and model, a later line
-    that is not a recorded reply, or two lines that hold the same tool, place and try."""
+    a file that cannot be read, a first line of an earlier version or that names no provider
+    and model, a later line that is not a recorded reply, or two lines that hold the same tool,
+    place and try."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as error:
         reason = getattr(error, "strerror", None) or type(error).__name__
         raise UsageError(f"--llm-replay cannot read {path}: {reason}") from error
-    model = _model(_json(lines[0]) if lines else None)
-    if model is None:
-        raise UsageError(f"--llm-replay: {path}:1 does not name a recording's provider and model")
+    model = _head(path, lines[0] if lines else "")
     replies: dict[Key, Recorded] = {}
     first_line: dict[Key, int] = {}
     for number, text in enumerate(lines[1:], start=2):
@@ -77,6 +79,21 @@ def _json(text: str) -> object:
         return json.loads(text)
     except (ValueError, RecursionError):
         return None
+
+
+def _head(path: Path, line: str) -> Model:
+    """The model the first line names, or the UsageError that refuses it."""
+    head = _json(line)
+    version = head.get(HEAD_KEY) if isinstance(head, dict) else None
+    if type(version) is int and version in EARLIER_VERSIONS:
+        raise UsageError(
+            f"--llm-replay: {path}:1 is a version {version} recording, "
+            f"{EARLIER_VERSIONS[version]}; record the run again with a model"
+        )
+    model = _model(head)
+    if model is None:
+        raise UsageError(f"--llm-replay: {path}:1 does not name a recording's provider and model")
+    return model
 
 
 def _model(head: object) -> Model | None:

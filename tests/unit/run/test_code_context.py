@@ -1,6 +1,5 @@
 """The code a seeds ask sends: the target's, then its same-package callees, breadth first; and the
-code a rewrites ask sends: the function around one line; and the code a summaries ask sends: the
-function around a piece, the piece marked, then its callees."""
+code a rewrites ask sends: the function around one line."""
 
 import inspect
 import sys
@@ -9,11 +8,8 @@ from typing import ClassVar
 
 import pytest
 
-from pyct.run.code_context import code_around, code_context, code_with_piece, marks
+from pyct.run.code_context import code_around, code_context
 from pyct.run.target import Target, load_target
-
-# the comments that mark a loss site's first and last line
-MARK_START, MARK_END = marks("call")
 
 
 def headers(code: str) -> list[str]:
@@ -215,34 +211,6 @@ class Box:
 """
 
 
-def test_the_code_around_a_piece_marks_it_and_brings_the_function_s_callees(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    package = tmp_path / "piece_context"
-    package.mkdir()
-    (package / "__init__.py").write_text("")
-    (package / "m.py").write_text(LOOPED)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    target = load_target("piece_context.m::helper")
-
-    code = code_with_piece(target, str(package / "m.py"), (8, 9), "call")
-
-    assert code == (
-        "# piece_context.m.Box.f\n"
-        "def f(self, s):\n"
-        "    t = 0\n"
-        f"    {MARK_START}\n"
-        "    for c in s:\n"
-        "        t = helper(t)\n"
-        f"    {MARK_END}\n"
-        "    return t\n"
-        "\n"
-        "# piece_context.m.helper\n"
-        "def helper(n):\n"
-        "    return n + 1"
-    )
-
-
 # globals whose class, read through ``__class__``, runs code: one raises, as a lazy object's
 # setup can, and one keeps a mark in ``SEEN``
 LAZY = """
@@ -268,33 +236,6 @@ marked = Marks()
 Box.settings = Raises()
 Box.marked = Marks()
 """
-
-
-class Unreadable:
-    """An entry of ``sys.modules`` each of whose attribute reads raises, as a lazy module's load
-    can."""
-
-    def __getattribute__(self, name: str) -> object:
-        raise RuntimeError(f"read {name}")
-
-
-def test_reading_the_loaded_module_for_a_piece_runs_none_of_its_code(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    package = tmp_path / "lazy_context"
-    package.mkdir()
-    (package / "__init__.py").write_text("")
-    (package / "m.py").write_text(LOOPED + LAZY)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.setitem(sys.modules, "lazy_entry", Unreadable())
-    target = load_target("lazy_context.m::helper")
-    module = sys.modules["lazy_context.m"]
-
-    code = code_with_piece(target, str(package / "m.py"), (8, 9), "call")
-
-    assert code.startswith(f"# lazy_context.m.Box.f\ndef f(self, s):\n    t = 0\n    {MARK_START}")
-    assert code.endswith("# lazy_context.m.helper\ndef helper(n):\n    return n + 1")
-    assert vars(module)["SEEN"] == []
 
 
 CALLS_LAZY = """
@@ -355,14 +296,12 @@ def test_reading_a_class_method_s_wrapper_of_a_subclass_runs_none_of_its_code(
     target = load_target("wrapped_calls.m::builds")
 
     code = code_context(target)
-    piece = code_with_piece(target, str(package / "m.py"), (8, 9), "call")
 
     assert headers(code) == [
         "# wrapped_calls.m.builds",
         "# wrapped_calls.m.Shelf.build",
         "# wrapped_calls.m.helper",
     ]
-    assert piece.startswith("# wrapped_calls.m.Box.f\n")
     assert vars(sys.modules["wrapped_calls.m"])["SEEN"] == []
 
 
@@ -420,10 +359,8 @@ def test_unwrapping_a_class_or_static_method_of_a_hooked_subclass_runs_none_of_i
     (package / "m.py").write_text(text)
     monkeypatch.syspath_prepend(str(tmp_path))
     target = load_target("hooked_calls.m::builds")
-    loop = text.splitlines().index("        for d in s:") + 1
 
     code = code_context(target)
-    piece = code_with_piece(target, str(package / "m.py"), (loop, loop + 1), "call")
 
     assert headers(code) == [
         "# hooked_calls.m.builds",
@@ -431,23 +368,4 @@ def test_unwrapping_a_class_or_static_method_of_a_hooked_subclass_runs_none_of_i
         "# hooked_calls.m.Shelf.build",
         "# hooked_calls.m.helper",
     ]
-    assert piece.startswith(f"# hooked_calls.m.Shelf.make\n@Pinned\ndef make(s):\n    {MARK_START}")
     assert vars(sys.modules["hooked_calls.m"])["SEEN"] == []
-
-
-def test_the_code_around_a_piece_of_a_module_not_loaded_is_its_function_marked(
-    tmp_path: Path,
-) -> None:
-    file = write(tmp_path, "def f(s):\n    t = [c for c in s]\n    return t\n")
-
-    code = code_with_piece(load_target("targets.llm.seeds::f"), file, (2, 2), "call")
-
-    assert (
-        code == f"def f(s):\n    {MARK_START}\n    t = [c for c in s]\n    {MARK_END}\n    return t"
-    )
-
-
-def test_a_piece_in_a_file_that_does_not_read_gives_no_code(tmp_path: Path) -> None:
-    target = load_target("targets.llm.seeds::f")
-
-    assert code_with_piece(target, str(tmp_path / "gone.py"), (1, 2), "call") == ""

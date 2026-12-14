@@ -27,7 +27,7 @@ from tests.acceptance.llm_summaries import (
     FakeSummaries,
     one_thread,  # noqa: F401
 )
-from tests.acceptance.lost_calls import HALF, QUARTER, SHIFTED
+from tests.acceptance.lost_calls import POW, POW_WRONG, SHIFTED
 
 # limits under which a run would hold a moment every 5 inputs, up to the cap of 3 that ask
 LONG = Limits(budget=Budget(60), plateau=Plateau(40), solver_timeout=SolverTimeout(1.0))
@@ -65,8 +65,8 @@ def ran(
 def test_a_summaries_reply_that_reaches_the_limit_ends_every_tool_s_asks(
     causes: list[int],
 ) -> None:
-    # a formula that fails its check, so that the line after the loss site stays missed
-    summaries = FakeSummaries([HALF], limit=sum(TOKENS))
+    # a version that fails its check, so that the line after the loss site stays missed
+    summaries = FakeSummaries([POW_WRONG], limit=sum(TOKENS))
     rewrites = FakeRewrites(["n == 2"])
 
     # inputs in processes of their own, since summaries ask nothing while they run in pyct's
@@ -82,7 +82,7 @@ def test_a_rewrites_reply_that_reaches_the_limit_ends_every_tool_s_asks(
 ) -> None:
     # the first moment's fourth and last ask reaches the limit
     rewrites = FakeRewrites(['s == "1e-29"'], limit=4 * sum(TOKENS))
-    summaries = FakeSummaries([QUARTER])
+    summaries = FakeSummaries([POW])
 
     ran(LOOPS, {"s": "0", "n": 0}, Helpers(summaries=summaries, rewrites=rewrites))
 
@@ -92,7 +92,7 @@ def test_a_rewrites_reply_that_reaches_the_limit_ends_every_tool_s_asks(
 
 def test_a_seeds_reply_that_reaches_the_limit_leaves_no_moment(causes: list[int]) -> None:
     seeds = FakeSeeds(SeedReply(('{"n": 7}',), AskCost(1, *TOKENS, tokens_left=0)))
-    summaries = FakeSummaries([HALF])
+    summaries = FakeSummaries([POW_WRONG])
 
     result = ran(SHIFTED, SEED, Helpers(seeds=seeds, summaries=summaries), Isolation.AUTO)
 

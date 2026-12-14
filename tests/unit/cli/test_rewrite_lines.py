@@ -21,32 +21,32 @@ SITE = Site("/t/m.py", 7, 7)
 @pytest.mark.parametrize(
     ("note", "line"),
     [
-        (RewriteRead(SITE, 's == "1e-30"'), 'llm: rewrite for /t/m.py:7:7: s == "1e-30"'),
-        (RewriteTook(SITE, None), "llm: rewrite for /t/m.py:7:7: took the wanted side"),
+        (RewriteRead(SITE, 's == "1e-30"'), 'llm: summary for /t/m.py:7:7: s == "1e-30"'),
+        (RewriteTook(SITE, None), "llm: summary for /t/m.py:7:7: took the wanted side"),
         (
             RewriteTook(SITE, Checked(4, False)),
-            "llm: rewrite for /t/m.py:7:7: took the wanted side on 4 inputs",
+            "llm: summary for /t/m.py:7:7: took the wanted side on 4 inputs",
         ),
         (
             RewriteTook(SITE, Checked(2, True)),
-            "llm: rewrite for /t/m.py:7:7: took the wanted side on all 2 inputs it holds for",
+            "llm: summary for /t/m.py:7:7: took the wanted side on all 2 inputs it holds for",
         ),
         (
             RewriteTook(SITE, Checked(1, True)),
-            "llm: rewrite for /t/m.py:7:7: took the wanted side on the only input it holds for",
+            "llm: summary for /t/m.py:7:7: took the wanted side on the only input it holds for",
         ),
         (
             RewriteFailed(SITE, 2, "the solver answered unknown"),
-            "llm: rewrite for /t/m.py:7:7, try 2: the solver answered unknown",
+            "llm: summary for /t/m.py:7:7, try 2: the solver answered unknown",
         ),
-        (RewriteSkipped(SITE, "cannot fork"), "llm: rewrite for /t/m.py:7:7 skipped: cannot fork"),
+        (RewriteSkipped(SITE, "cannot fork"), "llm: summary for /t/m.py:7:7 skipped: cannot fork"),
         (
             RewriteGivenUp(SITE, "no argument a rewrite may read"),
-            "llm: rewrite for /t/m.py:7:7 given up: no argument a rewrite may read",
+            "llm: summary for /t/m.py:7:7 given up: no argument a rewrite may read",
         ),
         (
             RewriteDropped(SITE, 5),
-            "llm: rewrite for /t/m.py:7:7 dropped at input 5: took the other side",
+            "llm: summary for /t/m.py:7:7 dropped at input 5: took the other side",
         ),
     ],
 )
@@ -58,6 +58,6 @@ def test_a_character_a_terminal_reads_is_written_escaped() -> None:
     note = RewriteFailed(SITE, 1, "it raised on the input: LookupError: unknown encoding: \x1b[2J")
 
     assert note_line(note) == (
-        "llm: rewrite for /t/m.py:7:7, try 1: it raised on the input: LookupError: unknown"
+        "llm: summary for /t/m.py:7:7, try 1: it raised on the input: LookupError: unknown"
         " encoding: \\x1b[2J"
     )

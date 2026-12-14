@@ -5,9 +5,8 @@ The command line words each note; a note holds only the facts.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from pyct.core.foundation.branch import Site
 from pyct.rewrite.notes import RewriteNote
 
 
@@ -49,75 +48,67 @@ class LimitReached:
 
 
 @dataclass(frozen=True)
-class SummaryRead:
-    """The formula the model's reply holds for the loss site at ``site``, once it passes the form
-    check: one line, or, with ``below``, statements the lines below it hold."""
+class VersionRead:
+    """The version the model's reply holds for the called ``function``, once it passes the form
+    check, as the reply wrote it."""
 
-    site: Site
-    formula: str
-    below: bool = False
-    call: str = field(kw_only=True)
+    function: str
+    code: str
 
 
 @dataclass(frozen=True)
-class SummaryChecked:
-    """The formula for the loss site at ``site`` gave the answer of each of its ``runs`` recorded
-    runs, and pyct follows the values it gives: it is kept. ``not_shown`` of those runs had values
-    going in that no run its request showed had."""
+class VersionChecked:
+    """The version of ``function`` gave the answer of each of its ``runs`` recorded calls, and pyct
+    follows the answer it gives: it is kept. ``not_shown`` of those calls had values going in that
+    no call its request showed had."""
 
-    site: Site
+    function: str
     runs: int
     not_shown: int = 0
-    call: str = field(kw_only=True)
 
 
 @dataclass(frozen=True)
-class SummaryFailed:
-    """Try ``attempt`` at the loss site at ``site``, the connection's number, failed, and why."""
+class VersionRefused:
+    """The version of ``function`` is refused, and why: it is outside the form, or a check found a
+    call it got wrong."""
 
-    site: Site
-    attempt: int
+    function: str
     reason: str
-    call: str = field(kw_only=True)
 
 
 @dataclass(frozen=True)
-class SummarySkipped:
-    """No summary is asked for or checked for the loss site at ``site`` at its turn, and why."""
+class VersionSkipped:
+    """No version of ``function`` is asked for or checked at its turn, and why."""
 
-    site: Site
+    function: str
     reason: str
-    call: str = field(kw_only=True)
 
 
 @dataclass(frozen=True)
-class SummaryNotUsed:
-    """The formula for the loss site at ``site`` passed its checks and is not put in use, or goes
-    out of use, and why: it is kept as checked. Said right after its ``SummaryChecked``, or after
-    the input on which the run's inputs fell back to pyct's own process."""
+class VersionNotUsed:
+    """A version of ``function`` is not put in use, and why: said once its version is checked, or
+    in place of an ask when none could come into use."""
 
-    site: Site
+    function: str
     reason: str
-    call: str = field(kw_only=True)
 
 
 @dataclass(frozen=True)
-class SummaryDropped:
-    """The formula in use for the loss site at ``site`` is dropped at the run's input ``number``,
-    from 1, and why: the site gives its real answer from the next input on."""
+class VersionDropped:
+    """The version of ``function`` in use was dropped at the run's input ``number``, from 1, and
+    why: a call it got wrong, or one that ran past its time limit."""
 
-    site: Site
+    function: str
     number: int
     reason: str
-    call: str = field(kw_only=True)
 
 
-# each summaries note names its loss site by its downgrade's name in ``call``
-type SummaryNote = (
-    SummaryRead | SummaryChecked | SummaryFailed | SummarySkipped | SummaryNotUsed | SummaryDropped
+# each summaries note names its called function by its module and qualified name
+type VersionNote = (
+    VersionRead | VersionChecked | VersionRefused | VersionSkipped | VersionNotUsed | VersionDropped
 )
 
 # rewrites' own notes are declared in ``pyct.rewrite.notes``, which says them below this layer
 type Note = (
-    AskSkipped | ReplyIgnored | SeedDropped | SeedsKept | LimitReached | SummaryNote | RewriteNote
+    AskSkipped | ReplyIgnored | SeedDropped | SeedsKept | LimitReached | VersionNote | RewriteNote
 )

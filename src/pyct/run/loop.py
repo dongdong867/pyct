@@ -209,7 +209,7 @@ class Loop:
         a rewrite's check ends with an answer, and that stop is kept for later.
         """
         stop = self._stopped or _spent_or_covered(self.bounds, self.progress)
-        if source is Source.REWRITE and stop is not None and stop.kind is StopKind.FULL:
+        if source is Source.SUMMARY and stop is not None and stop.kind is StopKind.FULL:
             self._stopped = stop
             stop = Stop(StopKind.BUDGET) if _spent(_seconds_left(self.bounds.until)) else None
         if stop is None:
@@ -422,7 +422,7 @@ def _unanswered(
 
 def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float | None) -> Attempt:
     """The pass that runs the input the answer gave, labeled with the answer's source, or
-    ``summary`` for a fork a formula gave (`source_of`)."""
+    ``rewrite`` for a fork a version gave (`source_of`)."""
     try:
         executed = ways.call(found.args, until, found.terms)
     except InputStartError as error:

@@ -178,7 +178,7 @@ def write_recording(
     """A recording as a run writes one: the first line naming ``model``, then one line per reply.
     Each reply's fields not given take a seeds ask's about ``targets.llm.seeds::f``, try 1."""
     provider, _, name = model.partition(":")
-    head = {"pyct_llm_recording": 1, "provider": provider, "model": name, "tools": ["seeds"]}
+    head = {"pyct_llm_recording": 2, "provider": provider, "model": name, "tools": ["seeds"]}
     lines = [json.dumps(head)]
     for reply in replies:
         line = {

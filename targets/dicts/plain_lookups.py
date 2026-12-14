@@ -44,6 +44,13 @@ def past_limit(s):
     return "other"
 
 
+def past_limit_read(s):
+    count = LARGE[s]
+    if count == 300:
+        return "last"
+    return "other"
+
+
 class Doubled(dict):
     def __getitem__(self, key):
         return dict.__getitem__(self, key) * 2

@@ -38,8 +38,8 @@ def test_a_rewrite_s_input_that_takes_the_side_covers_the_line() -> None:
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED]))
 
     assert llm_said(ran.said) == [
-        f"llm: rewrite for {F}:2:7: {WANTED}",
-        f"llm: rewrite for {F}:2:7: took the wanted side on the only input it holds for",
+        f"llm: summary for {F}:2:7: {WANTED}",
+        f"llm: summary for {F}:2:7: took the wanted side on the only input it holds for",
     ]
     [found] = [record for record in ran.result.records if record.args == {"s": "1e-30"}]
     assert 3 in found.covered_lines
@@ -54,13 +54,13 @@ ONE_VALUE = 's == "1000000000000000000000000000001"'
 def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     ran = run_rewrites(DIGITS, {"s": "5"}, FakeRewrites([ONE_VALUE]))
 
-    at = f"llm: rewrite for {file_of('digits')}:2:23"
+    at = f"llm: summary for {file_of('digits')}:2:23"
     assert llm_said(ran.said) == [
         f"{at}: {ONE_VALUE}",
         f"{at}: took the wanted side on the only input it holds for",
     ]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
-    assert line_3.source is Source.REWRITE
+    assert line_3.source is Source.SUMMARY
     assert line_3.args == {"s": "1000000000000000000000000000001"}
 
 
@@ -100,7 +100,7 @@ def test_a_condition_whose_flip_is_unsat_is_asked_about_and_each_failed_try_says
 
     assert provider.requests[0].answer == "unsat"
     assert "could not answer" not in request_text(provider.requests[0])
-    at = f"llm: rewrite for {file_of('never')}:3:11"
+    at = f"llm: summary for {file_of('never')}:3:11"
     assert f"{at}, try 1: the solver answered unsat" in llm_said(ran.said)
     assert 4 in ran.result.coverage.uncovered[file_of("never")]
 
@@ -194,16 +194,16 @@ def test_a_failed_ask_is_skipped_and_the_run_goes_on() -> None:
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider)
 
-    assert llm_said(ran.said) == ["llm: rewrites ask skipped: provider error (HTTP 500)"]
+    assert llm_said(ran.said) == ["llm: summaries ask skipped: provider error (HTTP 500)"]
     assert ran.result.stopped.kind is StopKind.NO_FORK
     assert len(provider.requests) == 1
 
 
 # llm-rewrite-input-says-rewrite
-def test_the_rewrite_s_input_says_rewrite_and_aims_at_the_condition() -> None:
+def test_the_rewrite_s_input_says_summary_and_aims_at_the_condition() -> None:
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED]))
 
-    [found] = [record for record in ran.records if record.source is Source.REWRITE]
+    [found] = [record for record in ran.records if record.source is Source.SUMMARY]
     assert found.args == {"s": "1e-30"}
     assert found.aim is not None
     assert (found.aim.site.file, found.aim.site.line, found.aim.site.col) == (F, 2, 7)

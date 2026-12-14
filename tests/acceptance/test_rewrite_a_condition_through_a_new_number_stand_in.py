@@ -51,7 +51,7 @@ def test_a_kept_number_form_rewrite_stands_in_for_its_condition_in_a_later_ask()
     # Then a later input, solved with the rewrite in place of line 8, runs line 10, says
     # rewrite and holds no n
     later = later_input(ran.records)
-    assert later.source is Source.REWRITE
+    assert later.source is Source.SUMMARY
     assert RETURN_LINE not in ran.result.coverage.uncovered[F]
     assert isinstance(later.args["s"], str)
     assert later.args["s"].isdigit() and later.args["s"].endswith("7")

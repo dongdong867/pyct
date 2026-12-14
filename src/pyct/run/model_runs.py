@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pyct.binding.annotations import Check
 from pyct.binding.builds import SelfBuild
 from pyct.binding.built import NO_TERMS
-from pyct.core.entry.in_use import CALLS_IN_USE
+from pyct.core.entry.in_use import VERSIONS_IN_USE
 from pyct.core.entry.plain_json import plain_json
 from pyct.core.foundation.branch import Expression
 from pyct.core.numbers.bools import ConcolicBool
@@ -153,9 +153,9 @@ def _serve(
     call: ModelCall, until: float, answers: mmap.mmap, watch: JournalWriter
 ) -> Failure | None:
     """In the child: call the function under the time limit, then write its answer, or the
-    text of the ending error that ended it. The child meets no loss site in use: its call is no
+    text of the ending error that ended it. The child meets no version in use: its call is no
     input's."""
-    CALLS_IN_USE.clear()
+    VERSIONS_IN_USE.clear()
     returned: list[object] = []
     ended: list[str] = []
     building = call.building

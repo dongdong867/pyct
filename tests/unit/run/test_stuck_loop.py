@@ -259,7 +259,7 @@ def test_an_input_run_between_passes_that_left_its_plan_turns_no_path(
     turned: list[object] = []
     monkeypatch.setattr(Tree, "turn", lambda self: turned.append(self))
 
-    record = loop.run_input(Seed.of({"x": 0}), Source.REWRITE, left)
+    record = loop.run_input(Seed.of({"x": 0}), Source.SUMMARY, left)
 
     # the input took the seed's side, so it left the plan and covered no new line
     assert isinstance(record, InputRecord) and record.mismatch_at == 0

@@ -101,7 +101,7 @@ def test_an_object_in_a_list_fails_its_try() -> None:
 
     ran = run_rewrites(FIRST, seed, provider)
 
-    at = f"llm: rewrite for {file_of('objects')}:23:7"
+    at = f"llm: summary for {file_of('objects')}:23:7"
     assert tries(ran, at)[0] == "try 1: a rewrite may not read orders, which holds an object"
     assert provider.requests[0].holders == ("orders",)
 
@@ -112,7 +112,7 @@ def test_a_field_of_a_field_fails_its_try() -> None:
 
     ran = run_rewrites(OWNED, seed, FakeRewrites(['account.owner.code == "1e-30"']))
 
-    at = f"llm: rewrite for {file_of('objects')}:29:7"
+    at = f"llm: summary for {file_of('objects')}:29:7"
     assert tries(ran, at)[0] == "try 1: a rewrite may not read the attribute code"
 
 
@@ -130,7 +130,7 @@ def test_an_attribute_of_a_plain_value_fails_its_try_as_before() -> None:
     # `exponent(s)`: `if float(s) == 1e-30:` on line 2, which the solver gives up on
     ran = run_rewrites("targets.rewrites.text::exponent", {"s": "0"}, FakeRewrites(["s.real > 0"]))
 
-    at = f"llm: rewrite for {file_of('text')}:2:7"
+    at = f"llm: summary for {file_of('text')}:2:7"
     assert tries(ran, at)[0] == "try 1: a rewrite may not read the attribute real"
 
 

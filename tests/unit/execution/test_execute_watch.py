@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from pyct.core.foundation.branch import Branch, Fact, FormulaDrop, LossRun, Site
+from pyct.core.foundation.branch import Branch, Fact, LossRun, Site, VersionDrop
 from pyct.execution.execute import ExecutionContext, execute
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.record import DowngradeCount
@@ -40,7 +40,7 @@ class Heard:
     def loss(self, run: LossRun) -> None:
         self.told.append(("loss", run))
 
-    def drop(self, drop: FormulaDrop) -> None:
+    def drop(self, drop: VersionDrop) -> None:
         self.told.append(("drop", drop))
 
 

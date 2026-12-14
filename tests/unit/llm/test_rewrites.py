@@ -1,12 +1,12 @@
-"""The rewrites tool writes the request text from a RewriteRequest and hands the reply back as it
-came, asking about the condition's site."""
+"""The tool ``--llm summaries`` switches on writes the request text from a RewriteRequest and hands
+the reply back as it came, asking about the condition's site."""
 
 import dataclasses
 from dataclasses import dataclass, field
 
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm.connection import Connection
-from pyct.llm.rewrites import CONCRETE, REWRITES, TIGHT, LlmRewrites, request_text
+from pyct.llm.rewrites import CONCRETE, SUMMARIES, TIGHT, LlmRewrites, request_text
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from pyct.rewrite.condition import FORM
@@ -149,14 +149,14 @@ def test_a_request_whose_earlier_try_writes_an_escaped_key_says_how_the_code_rea
     assert ESCAPE_SAID in request_text(tried)
 
 
-def test_a_rewrites_ask_asks_about_the_site_and_hands_the_reply_back() -> None:
+def test_a_summaries_ask_asks_about_the_site_and_hands_the_reply_back() -> None:
     caller = Answering(Reply('s == "-1e-30"', COST))
 
     reply = LlmRewrites(Connection(caller, NO_RECORDING)).rewrite(REQUEST)
 
     assert reply == RewriteReply('s == "-1e-30"', HANDED)
-    assert caller.asked == [(REWRITES, "m:3:11", request_text(REQUEST))]
-    assert (REWRITES.name, REWRITES.out_tokens) == ("rewrites", 6000)
+    assert caller.asked == [(SUMMARIES, "m:3:11", request_text(REQUEST))]
+    assert (SUMMARIES.name, SUMMARIES.out_tokens) == ("summaries", 6000)
 
 
 def test_an_ask_with_no_answer_comes_back_as_it_is() -> None:

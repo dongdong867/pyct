@@ -226,3 +226,19 @@ def test_a_replay_file_holding_one_ask_twice_is_refused_naming_both_lines(tmp_pa
     assert (code, stdout) == (2, "")
     assert f"{recording}:2" in stderr
     assert f"{recording}:3" in stderr
+
+
+# llm-run-replayed
+def test_a_version_1_recording_is_refused_before_any_input(tmp_path: Path) -> None:
+    recording = write_recording(tmp_path / "old.jsonl", [{"reply": '[{"x": 7}]'}])
+    version_2_head, *replies = recording.read_text().splitlines()
+    version_1_head = version_2_head.replace('"pyct_llm_recording": 2', '"pyct_llm_recording": 1')
+    recording.write_text("".join(f"{line}\n" for line in [version_1_head, *replies]))
+
+    code, stdout, stderr = replay_refused(tmp_path, recording)
+
+    assert (code, stdout) == (2, "")
+    assert stderr.strip() == (
+        f"--llm-replay: {recording}:1 is a version 1 recording, made before the LLM tools were"
+        " renamed; record the run again with a model"
+    )

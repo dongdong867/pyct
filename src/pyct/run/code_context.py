@@ -16,12 +16,12 @@ import sys
 import textwrap
 import types
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from typing import TypeGuard
 
 from pyct.intercept.hook import in_package
 from pyct.results.source_files import SourceFiles, read_source
-from pyct.run.namespaces import file_of, namespace
+from pyct.run.namespaces import namespace
 from pyct.run.target import Target
 
 # the characters of code a request holds at most
@@ -37,51 +37,13 @@ _STATIC_FUNC = vars(staticmethod)["__func__"]
 _CLASS_FUNC = vars(classmethod)["__func__"]
 
 
-def marks(word: str) -> tuple[str, str]:
-    """The comments that mark the first and last line of a piece the ``word`` names, such as
-    ``call``, in the code a summaries ask sends."""
-    return f"# >>> the {word}", f"# <<< the {word}"
-
-
 def code_context(target: Target, limit: int = CODE_LIMIT) -> str:
     """The target's code, then its same-package callees', each headed by its module and name.
 
     The target's own code goes whole whatever its size. A callee whose code would take the
     whole past ``limit`` is left out, and the ones after it may still fit.
     """
-    return _gathered(_starts(target), {}, _package(target), limit)
-
-
-def code_with_piece(
-    target: Target,
-    file: str,
-    lines: tuple[int, int],
-    word: str,
-    files: SourceFiles | None = None,
-) -> str:
-    """The source of the innermost function in ``file`` that holds a piece's first and last
-    ``lines``, dedented, the piece between the two lines ``marks(word)`` gives; then, when
-    its module is loaded and holds the function at its top level or in a class there, it is
-    headed by its module and name, and its callees in the target's package follow, as
-    ``code_context`` gives them, within ``CODE_LIMIT``. The file is read through the run's
-    ``files``. Empty when the file does not read or parse, or no function holds the piece."""
-    read = (files or SourceFiles()).read(file)
-    found = None if read is None else _innermost(read[1], lines[0])
-    if read is None or found is None:
-        return ""
-    first, last = found
-    written = read[0].splitlines()[first - 1 : last]
-    start, end = lines[0] - first, lines[1] - first + 1
-    indent = written[start][: len(written[start]) - len(written[start].lstrip())]
-    above, below = marks(word)
-    written[end:end] = [f"{indent}{below}"]
-    written[start:start] = [f"{indent}{above}"]
-    marked = textwrap.dedent("\n".join(written))
-    function = _function_at(file, first)
-    if function is None:
-        return marked
-    head = f"# {function.__module__}.{function.__qualname__}\n{marked}"
-    return _gathered([function], {id(function): head}, _package(target), CODE_LIMIT)
+    return _gathered(_starts(target), _package(target), limit)
 
 
 def function_code(file: str, first: int, head: str, files: SourceFiles | None = None) -> str | None:
@@ -116,16 +78,16 @@ def code_around(file: str, line: int, most: int = AROUND_LINES) -> str:
     return textwrap.dedent("\n".join(lines[start - 1 : end]))
 
 
-def _gathered(starts: list[Code], written: Mapping[int, str], package: str, limit: int) -> str:
+def _gathered(starts: list[Code], package: str, limit: int) -> str:
     """The starts' code, then their callees' in ``package``, breadth first, each once, up to
-    ``limit``; a function in ``written`` as written there."""
+    ``limit``."""
     waiting = deque(starts)
     seen = {id(each) for each in waiting}
     parts: list[str] = []
     used = 0
     while waiting:
         function = waiting.popleft()
-        part = written.get(id(function)) or _part(function)
+        part = _part(function)
         if part is None or (parts and used + len(part) + 2 > limit):
             continue
         parts.append(part)
@@ -152,24 +114,6 @@ def _innermost(tree: ast.Module, line: int) -> tuple[int, int] | None:
             if first <= line <= last and (found is None or last - first < found[1] - found[0]):
                 found = (first, last)
     return found
-
-
-def _function_at(file: str, first: int) -> Code | None:
-    """The function whose code starts at line ``first`` of ``file``, at the top level of the
-    loaded module whose file it is or in a class there, read without running code; None when
-    no module of that file is loaded or none holds it there."""
-    for module in list(sys.modules.values()):
-        if file_of(module) != file:
-            continue
-        held = list(namespace(module).values())
-        held += [each for owner in held if _is_class(owner) for each in namespace(owner).values()]
-        for each in held:
-            found = _unwrapped(each)
-            if not _is_function(found):
-                continue
-            if (found.__code__.co_filename, found.__code__.co_firstlineno) == (file, first):
-                return found
-    return None
 
 
 def _is_class(value: object) -> TypeGuard[type]:

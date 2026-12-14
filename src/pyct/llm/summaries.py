@@ -1,30 +1,31 @@
-"""The summaries tool: the request text a summaries ask sends, and its reply's last code block.
+"""The version tool, which ``--llm rewrites`` switches on: the request text a version ask sends,
+and its reply's last code block.
 
 It implements ``pyct.run.summaries.SummaryProvider`` on top of ``Connection.ask``. The place is
-the loss site's site, ``module:line:col``, so the connection numbers each place's tries across the
-run; the request text names the site by its place too, never by its file's path.
+the function's module and qualified name, such as ``builtins.bin``, so the connection numbers
+each function's tries across the run and a recording keys its reply by the name; the request text
+names the function the same way, never by its file's path.
 """
 
 from __future__ import annotations
 
-from pyct.config.llm import SUMMARIES_TOOL
+from pyct.config.llm import REWRITES_TOOL
 from pyct.llm.connection import Connection
 from pyct.llm.replies import last_code_block
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Unanswered
-from pyct.run.code_context import marks
-from pyct.run.summary_asks import CallAsk, SummaryReply, SummaryRequest
-from pyct.run.summary_checks import answer_form
-from pyct.run.summary_runs import ShownRun
+from pyct.rewrite.condition import READS_FIELDS
+from pyct.run.summary_asks import SummaryReply, SummaryRequest
+from pyct.run.version_form import VERSION_CALLS
 
-SUMMARIES = Tool(SUMMARIES_TOOL, 6000)
+REWRITES = Tool(REWRITES_TOOL, 6000)
 
-# why a reply with no code block gives no formula
+# why a reply with no code block gives no version
 NO_CODE_BLOCK = "no code block"
 
 # the operations pyct follows a value through, checked against core on 2026-11-14
 FOLLOWS = (
-    "pyct follows a value through these operations, so a formula built from them gives a value"
+    "pyct follows a value through these operations, so a version built from them gives a value"
     " pyct can solve for:\n"
     "- int: compares, + - * / // %, divmod, unary -, abs, x ** n with a plain n, int, float,"
     " str, chr, min, max, sum, sorted, round, math.floor, math.ceil, math.trunc.\n"
@@ -47,14 +48,20 @@ FOLLOWS = (
 )
 
 
+# the functions a version may call by name, less the built-in exception classes it may raise
+_CALLS = ", ".join(sorted(name for name in VERSION_CALLS if name.islower()))
+_NOT_METHODS = " and ".join(sorted(READS_FIELDS))
+
+
 class LlmSummaries:
-    """Asks the connection for a loss site's summary and reads the reply's last code block."""
+    """Asks the connection for a called function's version and reads the reply's last code
+    block."""
 
     def __init__(self, connection: Connection) -> None:
         self.connection = connection
 
     def summarize(self, request: SummaryRequest) -> SummaryReply | Unanswered:
-        answer = self.connection.ask(SUMMARIES, request.place, request_text(request))
+        answer = self.connection.ask(REWRITES, request.place, request_text(request))
         if isinstance(answer, Unanswered):
             return answer
         return summary_reply(answer.text, answer.cost)
@@ -69,62 +76,55 @@ def summary_reply(text: str, cost: AskCost) -> SummaryReply:
 
 
 def request_text(request: SummaryRequest) -> str:
-    """The exact text a summaries ask sends: what it says of the call (``_call_parts``), the
-    earlier tries at this call, the operations pyct follows, and the answer's form."""
-    parts = _call_parts(request, request.call)
-    if request.tries:
-        tried = "\n".join(
-            f"```python\n{each.formula.rstrip()}\n```\nIt failed: {each.reason}"
-            for each in request.tries
-        )
-        parts.append(f"Your earlier formulas at this call, and why each failed:\n{tried}")
-    parts.append(FOLLOWS)
-    parts.append(answer_form(request.parameters, request.changed))
-    return "\n\n".join(parts)
-
-
-def _call_parts(request: SummaryRequest, call: CallAsk) -> list[str]:
-    """What an ask about a loss site says before the earlier tries: the task, the code with the
-    site marked and its callee's source or name, the parameters and the runs shown."""
-    above, below = marks("call")
-    then = "" if not call.callee_source else f", then the source of its callee, {call.callee}"
-    parts = [
-        "pyct tests one Python function by running it on inputs a solver finds by flipping the"
-        " branches each input took. pyct no longer follows the value the call below answers,"
-        " since it does not follow the operation or the function it calls, so a condition that"
-        " reads the answer gets no branch. Write a formula that gives the call's answer from"
-        " the values going into it, without making the call. " + _checks(request),
-        f"Call `{call.written}` at {request.place}, marked in the code by the comments `{above}`"
-        f" and `{below}`. The function's code, then the code of the functions it calls in its"
-        f" package{then}:\n```python\n{request.code}\n```",
-    ]
-    if call.callee is not None and not call.callee_source:
-        parts.append(f"The call's callee is {call.callee}, whose source is not shown.")
-    parts += [
-        f"Values going in, the formula's parameters: {', '.join(request.parameters)}\n"
-        f"The formula's answer: {', '.join(request.changed)}",
-        "Recorded runs of the call, each as the values going in, then its answer, as JSON:\n"
-        + "\n".join(_run(each) for each in request.runs),
-    ]
-    return parts
-
-
-def _checks(request: SummaryRequest) -> str:
-    """What the request says pyct checks the formula on: the runs it does not show too, when it
-    holds some back."""
-    if not request.not_shown:
-        return (
-            "pyct checks the formula on the call's recorded runs, then that it can follow the"
-            " values the formula gives."
-        )
-    return (
-        "pyct checks the formula on the call's recorded runs, the ones shown below and ones"
-        " this request does not show, so a formula that only writes down the runs shown can"
-        " fail. Then it checks that it can follow the values the formula gives."
+    """The exact text a summaries ask sends: the task, the function's source or name, its recorded
+    calls, the operations pyct follows, and the version's form."""
+    function = request.function
+    if request.source is None:
+        shown = f"Its source is not shown: pyct has no file of {function} to read."
+    else:
+        shown = f"The source of {function}:\n```python\n{request.source}\n```"
+    calls = (
+        "Recorded calls of it, each with its arguments, a method's receiver first, then its"
+        " answer:\n" + "\n".join(request.calls)
     )
+    return "\n\n".join([_task(request), shown, calls, FOLLOWS, _form(function)])
 
 
-def _run(run: ShownRun) -> str:
-    going_in = ", ".join(f"{name} = {value}" for name, value in run.going_in)
-    changed = ", ".join(f"{name} = {value}" for name, value in run.changed)
-    return f"{going_in}  ->  {changed}"
+def _task(request: SummaryRequest) -> str:
+    """What the ask asks for, and what pyct checks the version on: the calls it does not show
+    too, when it holds some back."""
+    task = (
+        "pyct tests one Python function by running it on inputs a solver finds by flipping the"
+        " branches each input took. pyct does not follow the answer of the function below, so a"
+        " condition that reads its answer gets no branch. Write a Python version of"
+        f" {request.function}: a function that gives the answer the real one gives on the same"
+        " arguments, built from operations pyct follows."
+    )
+    if not request.not_shown:
+        checks = (
+            "pyct checks the version on the function's recorded calls, then that it can follow"
+            " the answer the version gives."
+        )
+    else:
+        checks = (
+            "pyct checks the version on the function's recorded calls, the ones shown below and"
+            " ones this request does not show, so a version that only writes down the calls"
+            " shown can fail. Then it checks that it can follow the answer the version gives."
+        )
+    return f"{task} {checks}"
+
+
+def _form(function: str) -> str:
+    """How the reply writes a version of the function."""
+    return (
+        "Answer with one fenced Python code block that defines one function and nothing else: a"
+        f" version of {function} of any name, which takes the function's parameters in its"
+        " order, a method's receiver first as self, each parameter a bare name with a literal"
+        " default when the function has one, and returns the function's answer. Its body may"
+        " assign to names and use if, for, while, break, continue, pass, return, and raise of a"
+        " built-in exception class. It may read its parameters, the names it assigns, and their"
+        ' items, written x[i] or d["k"]; literals; comparisons; and, or, not; arithmetic;'
+        f" {_CALLS}; math.<function>; the methods of the values whose names do not start with _,"
+        f" other than {_NOT_METHODS}; and itself. It has no import, other function, class,"
+        " lambda, try, with, decorator or annotation."
+    )
