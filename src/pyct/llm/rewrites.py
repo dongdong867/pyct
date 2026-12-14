@@ -16,6 +16,7 @@ from pyct.results.causes import Reason
 from pyct.results.llm_asks import Unanswered
 from pyct.results.record import MissWhy
 from pyct.rewrite.condition import FORM
+from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 
 REWRITES = Tool(REWRITES_TOOL, 6000)
@@ -43,12 +44,12 @@ OTHER_PATH = (
     "The input's path cannot reach the wanted side as it stands. Write an expression whose"
     " inputs reach it along another path, one you read from the code."
 )
-WIDEST = (
-    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
-    " that each input meeting it reaches the condition and takes the wanted side. Make it the"
-    " widest such expression the solver can handle: leave each value it reads free wherever the"
-    " condition allows more than one, such as `n > 10 and n % 2 == 0` over `n == 12`, so that"
-    " later inputs can still flip the branches that read it."
+TIGHT = (
+    "Write an expression on the parameters, or a new number with the parameters built from it,"
+    " that is equivalent to the condition or narrower, never wider than the condition, so that"
+    " every input it holds for reaches the condition and takes the wanted side. Leave a value"
+    " free only where every value it allows meets the condition, such as `n > 10` for the"
+    " condition `n > 5`, and never `n > 3`."
 )
 CONCRETE = (
     "Write an expression on the parameters that is equivalent to the condition or narrower, so"
@@ -78,8 +79,9 @@ def request_text(request: RewriteRequest) -> str:
     parts = [
         "pyct tests one Python function by running it on inputs a solver finds by flipping the"
         f" branches each input took. {opening} {_expression_asked(request.tries)} pyct"
-        " solves your expression alone, with none of the path's earlier conditions, then runs"
-        " its input on the real code, and keeps it only when the input takes the wanted side.",
+        " solves your expression, or the condition on your number, alone, with none of the"
+        " path's earlier conditions, then runs its input on the real code, and keeps it only when"
+        " the input takes the wanted side.",
         f"Condition at {request.place}: {request.condition.text}\n"
         f"Wanted side: {_side(request.condition)}",
     ]
@@ -98,7 +100,7 @@ def request_text(request: RewriteRequest) -> str:
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)
         parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
-    parts.append(FORM)
+    parts.extend((FORM, NUMBER_FORM))
     return "\n\n".join(parts)
 
 
@@ -112,7 +114,7 @@ def _opening(answer: str, no_fork: bool) -> str:
 
 
 def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
-    return CONCRETE if any(each.solver_gave_up for each in tries) else WIDEST
+    return CONCRETE if any(each.solver_gave_up for each in tries) else TIGHT
 
 
 def _answer(answer: str, no_fork: bool) -> tuple[str, ...]:

@@ -56,11 +56,12 @@ MOST_DEPTH = 100
 CALLS = frozenset({"len", "int", "float", "str", "bool", "abs", "min", "max", "ord", "chr"})
 # what a rewrite may read, as the request's answer form says it
 FORM = (
-    "Answer with one Python expression and nothing else: a condition on the function's"
-    " parameters that every input it holds for takes the side the line needs. It may be"
-    " narrower than the condition. It may read the parameters, a method's self among them, and"
-    ' their items, written x[i] or d["k"]; a field of a parameter that is an object, written'
-    " order.code, one level deep, but never the object whole and never its methods; literals;"
+    "Answer with one of two forms, and nothing else. The first form is one Python expression: a"
+    " condition on the function's parameters that every input it holds for takes the side the"
+    " line needs. It may be narrower than the condition. It may read the parameters, a"
+    ' method\'s self among them, and their items, written x[i] or d["k"]; a field of a'
+    " parameter that is an object, written order.code, one level deep, but never the object"
+    " whole and never its methods; literals;"
     " comparisons; and, or, not; arithmetic; len, int, float, str, bool, abs, min, max, ord and"
     " chr; math.<function>; and the methods of the values whose names do not start with _,"
     " other than format and format_map. It reads no other name, and no parameter that holds an"

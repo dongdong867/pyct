@@ -36,6 +36,18 @@ BUILD = "__build__"
 # the number's value for its condition's first run
 START = 1
 
+# what a reply of the number form is, as the request's answer form says it
+NUMBER_FORM = (
+    "The second form is a new integer with the parameters built from it, as Python statements"
+    " and nothing else: first `n: int`, which names the number, then one expression statement,"
+    " a condition on the number alone that every integer it holds for makes the line take the"
+    " side it needs, then one line `param = expression` for each parameter built from the"
+    " number, such as `s = str(n)`, whose expression reads the number alone and gives an int,"
+    " float, str or bool. Name the number with a name that is no parameter, and build no"
+    " parameter that is an object or holds one. A parameter with no build line keeps the input's"
+    " value. The condition and each build follow the rules of the first form, with the number as"
+    " the only name they read, and each build reads the number."
+)
 # what the parser raises on text it refuses, a reply too deep for it included
 _REFUSALS = (SyntaxError, ValueError, RecursionError, MemoryError)
 
