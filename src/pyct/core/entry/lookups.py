@@ -20,9 +20,10 @@ from __future__ import annotations
 import types
 from typing import TypeGuard, cast
 
+from pyct.core.entry import losses
 from pyct.core.entry.hashed import HASHABLE, NOT_FOUND, Tracked, element_pairs, found
 from pyct.core.foundation.branch import Downgrade, caller_site
-from pyct.core.foundation.escapes import lost
+from pyct.core.foundation.escapes import escape_keys, lost
 from pyct.core.foundation.values import own
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt
@@ -47,7 +48,7 @@ def item(container: object, key: object) -> object:
     if type(key) in HASHABLE and _plain_dict(container):
         element = _search(container, key)
         if element is _UNSEARCHED:
-            return _unsearched(container[key], key)
+            return _unfollowed(container[key], key, "__getitem__")
         if element is not NOT_FOUND:
             return _dict_getitem(container, element)
     elif type(key) in _POSITIONS:
@@ -55,17 +56,33 @@ def item(container: object, key: object) -> object:
             return _character(container, cast(ConcolicInt, key))
         if type(container) is list or type(container) is tuple:
             if len(container) > LOOKED_UP_MOST:
-                return _unsearched(container[key], key)  # pyrefly: ignore[bad-index]
+                return _unfollowed(container[key], key, "__getitem__")  # pyrefly: ignore[bad-index]
             at = _position(container, cast(ConcolicInt, key))
             if at is not None:
                 return container[at]
     return container[key]  # pyrefly: ignore[bad-index]
 
 
-def _unsearched(answer: object, key: object) -> object:
-    """The answer of Python's own read, with a downgrade named `__getitem__` for a lookup pyct
-    does not follow. The caller reads in its own frame, which blame reads through."""
-    lost(cast(Tracked, key).sink, Downgrade(name="__getitem__", site=caller_site()))
+def _unfollowed(
+    answer: object,
+    key: object,
+    name: str,
+    callee: object = None,
+    values: tuple[object, ...] = (),
+) -> object:
+    """What the target gets from Python's own read, for a lookup pyct does not follow: the answer
+    tracked by a version of ``callee`` in use, else the answer, with a downgrade named ``name``.
+    Given a ``callee``, the container's base type's method, and ``values``, the container then
+    the lookup's arguments, the loss is heard as a run of ``callee`` (`losses.lookup_lost`).
+    The caller reads in its own frame, which blame reads through."""
+    lost_as = Downgrade(name=name, site=caller_site())
+    sink = cast(Tracked, key).sink
+    if callee is not None:
+        got = losses.lookup_lost(lost_as, values, answer, callee)
+        if got is not answer:
+            escape_keys(sink, (key,))
+            return got
+    lost(sink, lost_as)
     return answer
 
 
@@ -83,9 +100,9 @@ class _Get:
             return self.bound(*args, **kwargs)
         element = _search(self.container, args[0])
         if element is _UNSEARCHED:
-            answer = self.bound(*args)
-            lost(cast(Tracked, args[0]).sink, Downgrade(name="get", site=caller_site()))
-            return answer
+            return _unfollowed(
+                self.bound(*args), args[0], "get", _dict_get, (self.container, *args)
+            )
         if element is NOT_FOUND:
             return args[1] if len(args) == 2 else None
         return _dict_getitem(self.container, element)

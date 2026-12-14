@@ -187,6 +187,36 @@ def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee:
     )
 
 
+def lookup_lost(
+    lost: Downgrade, args: tuple[object, ...], answer: object, callee: object
+) -> object:
+    """A lookup's loss, given the container and then the arguments the lookup got, and the
+    method of the container's base type it ran: what the target gets. A container that is not
+    kept gives a run with no values, which says the method was called and is not asked about."""
+    if _LOSSES.sink is None:
+        return answer
+    return _heard(
+        lost,
+        args,
+        answer,
+        lambda: callee_of(callee),
+        lambda found: _run(lost, LossKind.CALL, _lookup_values(args), answer, found),
+    )
+
+
+def _lookup_values(args: tuple[object, ...]) -> tuple[GoingIn, ...] | None:
+    """The container, then each argument, as `written` writes them: none when the container is
+    not kept, and None when an argument is not."""
+    values = written([], args[0])
+    if values is None:
+        return ()
+    for value in args[1:]:
+        values = written(values, value)
+        if values is None:
+            return None
+    return tuple(values)
+
+
 def receivers_of(callee: object) -> list[object]:
     """The object a bound method or a method written in C belongs to, as a list of one; none for
     any other callee, a function of a module, a static method and a class method included, since
