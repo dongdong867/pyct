@@ -316,10 +316,12 @@ class _Facts:
         downgrade record, and stays its own however far it grows.
         """
         count, line, col = COUNTED.unpack_from(payload)
-        name, file = payload[COUNTED.size :].decode(errors="surrogatepass").split("\0")
-        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col))
+        name, file, *places = payload[COUNTED.size :].decode(errors="surrogatepass").split("\0")
+        changed = tuple(int(place) for place in places[0].split(",")) if places else ()
+        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col), changed)
         last = self.downgrades[-1] if self.downgrades else None
-        if carries_on and last is not None and (last.name, last.site) == (name, entry.site):
+        counted = (name, entry.site, changed)
+        if carries_on and last is not None and (last.name, last.site, last.changed) == counted:
             self.downgrades[-1] = entry
         else:
             self.downgrades.append(entry)
@@ -331,7 +333,7 @@ class _Facts:
             return
         (count,) = WORD.unpack_from(view, self.counted_at + HEAD.size)
         last = self.downgrades[-1]
-        self.downgrades[-1] = DowngradeCount(last.name, count, last.site)
+        self.downgrades[-1] = DowngradeCount(last.name, count, last.site, last.changed)
 
     def _fork(self, value: object) -> Branch:
         match value:

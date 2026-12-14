@@ -175,11 +175,14 @@ class Downgrade:
     """One operation pyct has not taught, and where it was called.
 
     ``name`` is a method name or a dunder. ``site`` is found as a fork's is:
-    the innermost code outside pyct that made the call.
+    the innermost code outside pyct that made the call. ``changed`` holds, for a watched call
+    that changed a tracked list or dict it was given, the place of each such argument among
+    those the watch was given, its receiver at 0 (`pyct.core.entry.changed_arguments`).
     """
 
     name: str
     site: Site
+    changed: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

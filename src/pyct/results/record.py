@@ -57,12 +57,15 @@ class Aim:
 class DowngradeCount:
     """A run of consecutive calls of one method or dunder, at one site, that dropped the condition.
 
-    ``site`` is where the calls were made, found as a fork's site is.
+    ``site`` is where the calls were made, found as a fork's site is. ``changed`` holds the
+    places of the arguments a watched call changed (``Downgrade.changed``), empty for any other
+    downgrade.
     """
 
     name: str
     count: int
     site: Site
+    changed: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -326,7 +329,8 @@ def why_uncovered(
                 Walked(record.forks, record.failure is not None, record.covered_lines, record.facts)
                 for record in records
             ]
-            run = Run(walked, tries, stop_at=stop_at, lost=_lost(records, pace))
+            lost, changed = _losses(records, pace)
+            run = Run(walked, tries, stop_at=stop_at, lost=lost, changed=changed)
     # what the inputs ran, without the import's lines: a function only the import called is
     # one no input entered, and its lines the import skipped are not called
     ran = frozenset[int]().union(*(record.covered_lines for record in records))
@@ -346,14 +350,22 @@ def _from_a_pass(record: InputRecord) -> bool:
     return record.source is Source.SOLVER
 
 
-def _lost(records: Sequence[InputRecord], pace: Pace) -> dict[Site, tuple[str, ...]]:
-    """The names of the downgrades the inputs recorded at each site, in the order first
-    recorded, each a step of ``pace``."""
+def _losses(
+    records: Sequence[InputRecord], pace: Pace
+) -> tuple[dict[Site, tuple[str, ...]], dict[Site, dict[str, frozenset[int]]]]:
+    """The names of the downgrades the inputs recorded at each site that changed no argument, in
+    the order first recorded, and, by site, the places each call that changed arguments changed
+    in any input (``DowngradeCount.changed``), by its name. Each entry is a step of ``pace``."""
     names: dict[Site, dict[str, None]] = {}
+    changed: dict[Site, dict[str, frozenset[int]]] = {}
     for record in records:
         for entry in pace.each(record.downgrades):
-            names.setdefault(entry.site, {})[entry.name] = None
-    return {site: tuple(held) for site, held in names.items()}
+            if entry.changed:
+                calls = changed.setdefault(entry.site, {})
+                calls[entry.name] = calls.get(entry.name, frozenset()) | set(entry.changed)
+            else:
+                names.setdefault(entry.site, {})[entry.name] = None
+    return {site: tuple(held) for site, held in names.items()}, changed
 
 
 def _tries(

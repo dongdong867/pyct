@@ -52,10 +52,10 @@ class Watch(Protocol):
     A fork as it is taken, a fact as the path comes to hold it, and a line the
     first time the call reaches it. A function of the file as the call first
     enters it, with its lines and branches, and a way a branch went the first
-    time it goes that way. A downgrade comes with its site and its
-    count so far: a count of 1 starts an entry, and a higher count means the
-    last entry grew by one. The tally decides what an entry is; a watch only
-    mirrors it. ``bound`` comes once, when the call goes past the forks it
+    time it goes that way. A downgrade comes with its site, its count so far and the places of
+    the arguments a call changed (``Downgrade.changed``): a count of 1 starts an entry, and a
+    higher count means the last entry grew by one. The tally decides what an entry is; a watch
+    only mirrors it. ``bound`` comes once, when the call goes past the forks it
     keeps, with the words its line ends on. A recorded run of a loss site comes as it is
     recorded (`pyct.core.entry.losses`), and a called function's version dropped in the call as
     it is dropped (`pyct.core.entry.calls_in_use`).
@@ -71,7 +71,7 @@ class Watch(Protocol):
 
     def went(self, line: int, to: int) -> None: ...
 
-    def downgrade(self, name: str, site: Site, count: int) -> None: ...
+    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None: ...
 
     def bound(self, note: str) -> None: ...
 
@@ -87,8 +87,8 @@ class Tally:
 
     It is the call's sink, so core pushes forks and downgrades into it, and
     the line tracer feeds it lines. Consecutive downgrades of one name at one
-    site collapse into one entry as they arrive; a fork between them does not
-    split them, because the entries run over the downgrades alone, as the line
+    site that changed the same places collapse into one entry as they arrive; a fork between
+    them does not split them, because the entries run over the downgrades alone, as the line
     lists them. After the call it is sealed: pyct's own text calls on a tracked
     value, such as writing the failure, are not the target's and record
     nothing.
@@ -135,8 +135,8 @@ class Tally:
             # a place names no check the target ran, so it names no loss
             placed = isinstance(item, Fact) and not item.decided
             if live is not None and live is not self and not placed:
-                name = item.name if isinstance(item, Downgrade) else item.lost_as
-                live.append(Downgrade(name=name, site=item.site))
+                kept = isinstance(item, Downgrade)
+                live.append(item if kept else Downgrade(name=item.lost_as, site=item.site))
                 escapes.RECORDED[0] += 1
             return
         if isinstance(item, Branch):
@@ -152,7 +152,7 @@ class Tally:
         if isinstance(item, VersionDrop):
             self._drop(item)
             return
-        self._downgrade(item.name, item.site)
+        self._downgrade(item)
 
     def _run(self, run: LossRun) -> None:
         """Keep a recorded run of a loss site, and tell the watch."""
@@ -249,27 +249,31 @@ class Tally:
     def counted(self) -> tuple[DowngradeCount, ...]:
         """The downgrades as the line lists them, one entry per run of one name at one site."""
         return tuple(
-            DowngradeCount(name=entry.name, count=entry.count, site=entry.site)
+            DowngradeCount(entry.name, entry.count, entry.site, entry.changed)
             for entry in self._entries
         )
 
-    def _downgrade(self, name: str, site: Site) -> None:
+    def _downgrade(self, lost: Downgrade) -> None:
         last = self._entries[-1] if self._entries else None
+        name, site = lost.name, lost.site
         # a site found again is the one object caller_site keeps, so `is` settles most repeats
-        if last is not None and last.name == name and (last.site is site or last.site == site):
+        repeats = last is not None and last.name == name and last.changed == lost.changed
+        if last is not None and repeats and (last.site is site or last.site == site):
             last.count += 1
         else:
-            self._entries.append(_Entry(name, site))
+            self._entries.append(_Entry(name, site, lost.changed))
         if self.watch is not None:
-            self.watch.downgrade(name, site, self._entries[-1].count)
+            self.watch.downgrade(name, site, self._entries[-1].count, lost.changed)
 
 
 class _Entry:
-    """One run of calls of one name at one site, counted as they come."""
+    """One run of calls of one name at one site that changed the same places, counted as they
+    come."""
 
-    __slots__ = ("count", "name", "site")
+    __slots__ = ("changed", "count", "name", "site")
 
-    def __init__(self, name: str, site: Site) -> None:
+    def __init__(self, name: str, site: Site, changed: tuple[int, ...]) -> None:
         self.name = name
         self.site = site
+        self.changed = changed
         self.count = 1

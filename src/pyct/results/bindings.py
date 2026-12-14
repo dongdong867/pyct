@@ -1,30 +1,58 @@
 """What a function's statements and expressions bind: each name, with the expression it is
-made from, the loop around it, and the name an augmented assignment reads first."""
+made from, the loop around it, the name an augmented assignment reads first, and the call that
+changed the list or dict a name holds."""
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+
+# the calls an input recorded changing a tracked list or dict, by the line and column each is
+# written at, each by the name of what it called with the places of the arguments it changed
+# (`pyct.core.entry.changed_arguments`)
+type ChangedCalls = Mapping[tuple[int, int], Mapping[str, frozenset[int]]]
 
 
 @dataclass(frozen=True)
 class Binding:
     """One place the function binds a name: the expression it reads, if any, the innermost
-    loop around it, or the loop itself for a ``for`` target, and the name an augmented
-    assignment reads before it binds it again."""
+    loop around it, or the loop itself for a ``for`` target, the name an augmented
+    assignment reads before it binds it again, and, for a call that changed the list or dict
+    the name holds, the name the call's downgrade gives it, ``value`` being the call."""
 
     value: ast.expr | None
     loop: ast.AST | None
     before: ast.Name | None = None
+    changed: str | None = None
 
 
-def bound_by(node: ast.AST, loop: ast.AST | None) -> Iterator[tuple[str, Binding]]:
-    """The names one statement or expression binds, each with how."""
+def bound_by(
+    node: ast.AST, loop: ast.AST | None, changed: ChangedCalls
+) -> Iterator[tuple[str, Binding]]:
+    """The names one statement or expression binds, each with how, a call among them binding
+    each bare name it was written with at a place it changed, by ``changed``."""
     yield from _assigned(node, loop)
     # a value no loop can summarize, so even one made in a loop is no loop source
     for name in _named(node):
         yield name, Binding(None, None)
+    if isinstance(node, ast.Call):
+        for called, places in changed.get((node.lineno, node.col_offset), {}).items():
+            for place in sorted(places):
+                written = _written_at(node, place)
+                if isinstance(written, ast.Name):
+                    yield written.id, Binding(node, loop, changed=called)
+
+
+def _written_at(call: ast.Call, place: int) -> ast.expr | None:
+    """What a call writes at a place as its watch counts them: the callee's object at 0, then
+    each argument by position and then by keyword, but a constant, which the call passes as
+    written and its watch is never given (`pyct.intercept.watch`)."""
+    if place == 0:
+        return call.func.value if isinstance(call.func, ast.Attribute) else None
+    written = [*call.args, *(keyword.value for keyword in call.keywords)]
+    given = [each for each in written if not isinstance(each, ast.Constant)]
+    return given[place - 1] if 0 < place <= len(given) else None
 
 
 def _assigned(node: ast.AST, loop: ast.AST | None) -> Iterator[tuple[str, Binding]]:

@@ -48,6 +48,11 @@ class SourceKind(StrEnum):
 
     LOOP = "loop"
     LOST = "lost"
+    CHANGED = "changed"
+
+
+# the kinds that name a loss at a call: a value it lost, or a list or dict it changed
+LOSS_KINDS = frozenset({SourceKind.LOST, SourceKind.CHANGED})
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,8 @@ class Source:
 
     A loop's ``site`` is its own ``for`` or ``while``, or its comprehension's
     start. A lost one's is the call's, and ``call`` names the downgrade the
-    call recorded.
+    call recorded. A changed one's is the call that changed the list or dict
+    the name holds, and ``call`` names it as its downgrade does.
     """
 
     kind: SourceKind

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from pyct.core.foundation.branch import Site
-from pyct.results.causes import Source, SourceKind, WhyEntry
+from pyct.results.causes import LOSS_KINDS, Source, SourceKind, WhyEntry
 from pyct.results.llm_asks import SummaryState
 from pyct.run.stuck import Outcome
 
@@ -25,16 +25,17 @@ class FunctionState:
     last: SummaryState = SummaryState.UNANSWERED
 
 
-def sources_of(entry: WhyEntry, kind: SourceKind) -> list[Source]:
-    return [each for each in entry.sources or () if each.kind is kind]
+def sources_of(entry: WhyEntry, kinds: frozenset[SourceKind]) -> list[Source]:
+    return [each for each in entry.sources or () if each.kind in kinds]
 
 
 def outcome(entry: WhyEntry, came: Callable[[Site | None], Outcome]) -> Outcome:
-    """``took`` when the function each loss site the entry names called has a checked version;
+    """``took`` when the function each loss site the entry names called, where a value was lost
+    or a list or dict changed, has a checked version;
     ``gave up`` when one's came to nothing (``came``); ``skipped`` else. An entry that names no
     loss site, such as one that names only a loop, is ``gave up`` once no function waits for its
     turn."""
-    calls = [came(each.site) for each in sources_of(entry, SourceKind.LOST)]
+    calls = [came(each.site) for each in sources_of(entry, LOSS_KINDS)]
     if not calls:
         return came(None)
     if Outcome.GAVE_UP in calls:

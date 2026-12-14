@@ -8,9 +8,11 @@ place when the code can run from it to there with no other binding of its
 name in between (`pyct.results.reaching`). A path ends at a parameter, at a
 binding inside a loop that does not run the condition on its passes, a
 ``for`` or ``while`` of the function or a comprehension, which is a loop
-source, and at a call, an operator or a subscript where an input recorded a
+source, at a call, an operator or a subscript where an input recorded a
 downgrade of that part's name, which is a lost source named by the first
-value it reads that came from a parameter. A binding inside a loop around
+value it reads that came from a parameter, and at a call an input recorded
+changing the list or dict a bare name it was written with holds, which binds
+that name and is a changed source of it. A binding inside a loop around
 the condition is read through like any other. A name no binding reaches, a
 global or another function's local, ends a path with no source, and so does
 an attribute's value, which is read through the name it hangs off.
@@ -19,13 +21,14 @@ an attribute's value, which is read through the name it hangs off.
 from __future__ import annotations
 
 import ast
+import functools
 import itertools
 import types
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import Site
-from pyct.results.bindings import Binding, bound_by, names_in
+from pyct.results.bindings import Binding, ChangedCalls, bound_by, names_in
 from pyct.results.causes import Source, SourceKind
 from pyct.results.reaching import reaching
 
@@ -59,13 +62,15 @@ class Origins:
     """The sources of one file's conditions, its source read once when first asked.
 
     ``lost`` holds the names of the downgrades the run's inputs recorded in
-    the file, by site. ``step`` takes one step of the analysis's pace, and
+    the file, by site, and ``changed`` the calls they recorded changing a
+    tracked list or dict. ``step`` takes one step of the analysis's pace, and
     raises when its stop has come.
     """
 
     file: str
     lost: Mapping[At, tuple[str, ...]]
     step: Callable[[], None]
+    changed: ChangedCalls = field(default_factory=dict)
     _read: bool = False
     _functions: dict[tuple[int, str], ast.AST] = field(default_factory=dict)
     _known: dict[int, _Function] = field(default_factory=dict)
@@ -80,7 +85,7 @@ class Origins:
             return ()
         known = self._known.get(id(function))
         if known is None:
-            known = self._known[id(function)] = _read_function(function, self.step)
+            known = self._known[id(function)] = _read_function(function, self.step, self.changed)
         # the names the test reads that a comprehension around it binds are the comprehension's
         inner = _comprehension_names(test, known.parents)
         in_test = _carried_in(known.carried, inner, self.step)
@@ -168,15 +173,17 @@ def _own_nodes(scope: ast.AST, step: Callable[[], None]) -> Iterator[ast.AST]:
         pending.extend(reversed(list(ast.iter_child_nodes(node))))
 
 
-def _read_function(function: ast.AST, step: Callable[[], None]) -> _Function:
+def _read_function(function: ast.AST, step: Callable[[], None], changed: ChangedCalls) -> _Function:
     """Each name the function binds, with every place it binds it, a parameter none, each
-    node's parent, the names a parameter carries to, and the bindings that reach each read."""
+    node's parent, the names a parameter carries to, and the bindings that reach each read,
+    a call in ``changed`` binding the names it changed."""
+    bind = functools.partial(bound_by, changed=changed)
     bound: dict[str, list[Binding]] = {}
     parents: dict[int, ast.AST] = {}
     for node, loop in _with_loops(function, step, parents):
-        for name, binding in bound_by(node, loop):
+        for name, binding in bind(node, loop):
             bound.setdefault(name, []).append(binding)
-    reaches = reaching(function, bound_by, step)
+    reaches = reaching(function, bind, step)
     return _Function(bound, parents, _carried(function, bound, step), reaches)
 
 
@@ -327,7 +334,11 @@ class _Reading:
         )
 
     def _followed(self, name: str, binding: Binding) -> Iterator[ast.Name]:
-        """The names to read next from one binding of ``name``, after any source it is."""
+        """The names to read next from one binding of ``name``, after any source it is: a call
+        that changed it ends the path."""
+        if binding.changed is not None and binding.value is not None:
+            self._add(SourceKind.CHANGED, name, binding.value, binding.changed)
+            return
         if binding.loop is not None and id(binding.loop) not in self.around:
             self._add(SourceKind.LOOP, name, binding.loop)
             return

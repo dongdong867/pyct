@@ -475,9 +475,7 @@ def test_notices_a_change_outside_the_methods() -> None:
     seed = first_line(result.stdout)
     downgrades = seed["downgrades"]
     assert isinstance(downgrades, list), seed
-    # the call that changed the list, on line 5
-    named = [(entry["name"], entry["count"], entry["line"]) for entry in downgrades]
-    assert named == [("heappush", 1, 5)]
+    assert [(e["name"], e["count"], e["line"]) for e in downgrades] == [("heappush", 1, 5)]
     assert [fork for fork in listed(seed) if fork[0] == 6] == []
     assert summary_line(result.stdout)["stopped"] == "no fork to flip"
 
