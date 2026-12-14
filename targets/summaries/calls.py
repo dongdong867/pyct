@@ -164,3 +164,12 @@ def updated(d: dict[str, int], n: int) -> str:
     if d["k"] == 7:
         return "seven"
     return "other"
+
+
+def popped(items: list[int]) -> str:
+    import heapq
+
+    smallest = heapq.heappop(items)
+    if smallest + items[0] == 8:
+        return "eight"
+    return "other"

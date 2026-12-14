@@ -81,6 +81,47 @@ HEAPPUSH = code_reply(
 # a version of `_heapq.heappush` that puts the pushed item first: the list it changes differs from
 # the real call's
 HEAPPUSH_REVERSED = code_reply("def heappush(heap, item):\n    heap.insert(0, item)")
+# a version of `_heapq.heappush` that inserts the item where the list stays sorted: right on a list
+# of one item, and on a longer one wrong where the real call leaves the list unsorted
+HEAPPUSH_SORTED_CODE = (
+    "def heappush(heap, item):\n"
+    "    pos = 0\n"
+    "    while pos < len(heap):\n"
+    "        if item <= heap[pos]:\n"
+    "            break\n"
+    "        pos = pos + 1\n"
+    "    heap.insert(pos, item)"
+)
+HEAPPUSH_SORTED = code_reply(HEAPPUSH_SORTED_CODE)
+# a version of `_heapq.heappop` written as the real function is: it changes the list it is given
+# and answers with the item it took out
+HEAPPOP = code_reply(
+    "def heappop(heap):\n"
+    "    last = heap.pop()\n"
+    "    if len(heap) == 0:\n"
+    "        return last\n"
+    "    top = heap[0]\n"
+    "    end = len(heap)\n"
+    "    pos = 0\n"
+    "    child = 1\n"
+    "    while child < end:\n"
+    "        right = child + 1\n"
+    "        if right < end:\n"
+    "            if heap[right] <= heap[child]:\n"
+    "                child = right\n"
+    "        heap[pos] = heap[child]\n"
+    "        pos = child\n"
+    "        child = 2 * pos + 1\n"
+    "    while pos > 0:\n"
+    "        parent = (pos - 1) // 2\n"
+    "        if last < heap[parent]:\n"
+    "            heap[pos] = heap[parent]\n"
+    "            pos = parent\n"
+    "        else:\n"
+    "            break\n"
+    "    heap[pos] = last\n"
+    "    return top"
+)
 
 
 def at(line: int, col: int) -> str:
