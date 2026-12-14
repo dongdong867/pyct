@@ -20,6 +20,9 @@ that recorded a call of its function runs again, labeled ``rewrite``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
 run's deadline ended, leaves the version unchecked, said.
 
+A version that passes both checks is also written to the run's kept versions
+(``pyct.run.kept_versions``), when it has any, under its function's key.
+
 The summary line lists each function an ask was sent for, once, with its sites
 and what came of its last ask sent (``SummaryState``): its version in use,
 checked, or dropped by an input; failed, by a check or a reply with no code
