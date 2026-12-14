@@ -24,7 +24,7 @@ from pyct.run.formula_runner import (
     handed_formulas,
     install,
 )
-from pyct.run.fresh import _request
+from pyct.run.fresh import _request, fresh_for
 from pyct.run.isolation import Inputs, Isolation
 from pyct.run.summary_form import compiled_formula
 from pyct.run.target import load_target
@@ -82,7 +82,7 @@ def test_a_loss_site_in_use_is_handed_as_text_with_its_name_and_positions() -> N
 
     target = load_target("targets.summaries.calls::shifted")
     with (
-        _request(target.spec, target.file, {"n": 3}, None) as request,
+        _request(fresh_for(target.spec, target.file), {"n": 3}, None) as request,
         os.fdopen(os.dup(request), "rb") as handed,
     ):
         pickle.load(handed)

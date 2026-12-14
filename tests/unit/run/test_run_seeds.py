@@ -144,7 +144,7 @@ def test_a_seed_that_raises_does_not_stop_the_seeds() -> None:
     assert result.records[1].failure is None
 
 
-def refused(args: object, until: float | None) -> object:
+def refused(args: object, until: float | None, terms: object) -> object:
     raise InputStartError("could not start a child process: refused")
 
 

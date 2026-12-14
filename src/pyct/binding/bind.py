@@ -13,7 +13,7 @@ from pyct.binding.seed_keys import written_key
 from pyct.binding.shapes import DictShape, ListShape, dict_shaped, shaped
 from pyct.binding.walk import Place, Walk
 from pyct.core.dicts.dicts import ConcolicDict
-from pyct.core.foundation.branch import ACCESS_STEPS, BranchSink, Expression
+from pyct.core.foundation.branch import ACCESS_STEPS, BranchSink, Expression, Fact
 from pyct.core.lists.list_state import kinds_of
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.bools import ConcolicBool
@@ -177,12 +177,35 @@ class Seed:
             copied, noted.leaves, noted.shapes(), checks or {}, noted.values, noted.dicts, home
         )
 
+    @property
+    def terms(self) -> Mapping[str, Expression]:
+        """Each built parameter's term on the number, by the parameter's name."""
+        return NO_TERMS if self.built is None else self.built.terms
+
+    @property
+    def links(self) -> tuple[Fact, ...]:
+        """The facts ``param == term`` an ask from this input holds, so the solver's answer gives
+        each built parameter the value its term gives the number."""
+        if self.built is None:
+            return ()
+        site = self.built.site
+        return tuple(Fact(["==", name, term], True, site) for name, term in self.terms.items())
+
     def numbered(self, built: Built, value: int) -> "Seed":
         """This input with ``built``'s number added as a leaf holding ``value``."""
         number = built.number
         leaves = {**self.leaves, number: int}
         values = {**self.values, number: value}
         return dataclasses.replace(self, leaves=leaves, values=values, built=built)
+
+    def plain(self) -> "Seed":
+        """This input with its number removed, its parameters' values kept."""
+        if self.built is None:
+            return self
+        number = self.built.number
+        leaves = {name: kind for name, kind in self.leaves.items() if name != number}
+        values = {name: value for name, value in self.values.items() if name != number}
+        return dataclasses.replace(self, leaves=leaves, values=values, built=None)
 
     def containers(self) -> dict[str, ListShape | DictShape]:
         """Each tracked list and dict with its shape, by name: what the solver declares."""

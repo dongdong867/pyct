@@ -74,13 +74,15 @@ class Attempt:
 
 @dataclass(frozen=True)
 class Solved:
-    """The answer for a pass's fork, the seconds its ask took, the ask with its programs, and
-    the source its input takes: the solver's, or a kept rewrite's."""
+    """The answer for a pass's fork, the seconds its ask took, the ask with its programs, the
+    source its input takes: the solver's, or a kept rewrite's, and the input the ask declared
+    its values from when it is not the pass's own."""
 
     answer: Answer
     seconds: float
     asked: Ask
     source: Source = Source.SOLVER
+    origin: Seed | None = None
 
 
 class Asker:
@@ -172,7 +174,8 @@ class Loop:
         """
         first = starts[0]
         try:
-            seeded = _from(first, self._ways.call(first.copy.args, self.bounds.until))
+            executed = self._ways.call(first.copy.args, self.bounds.until, first.copy.terms)
+            seeded = _from(first, executed)
         except InputStartError as error:
             return Looped((), (), _could_not_start(error))
         self._keep(seeded, first.copy)
@@ -211,7 +214,7 @@ class Loop:
             stop = Stop(StopKind.BUDGET) if _spent(_seconds_left(self.bounds.until)) else None
         if stop is None:
             try:
-                executed = self._ways.call(seed.args, self.bounds.until)
+                executed = self._ways.call(seed.args, self.bounds.until, seed.terms)
             except InputStartError as error:
                 stop = _could_not_start(error)
             else:
@@ -400,7 +403,8 @@ def _attempt(
     answer = solved.answer
     if not isinstance(answer, Sat):
         return _unanswered(wanted, answer, solved, unrun)
-    return _input(ways, wanted, apply(origin, answer.model), solved, bounds.until)
+    found = apply(solved.origin or origin, answer.model)
+    return _input(ways, wanted, found, solved, bounds.until)
 
 
 def _unanswered(
@@ -420,7 +424,7 @@ def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float |
     """The pass that runs the input the answer gave, labeled with the answer's source, or
     ``summary`` for a fork a formula gave (`source_of`)."""
     try:
-        executed = ways.call(found.args, until)
+        executed = ways.call(found.args, until, found.terms)
     except InputStartError as error:
         unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
         return Attempt(stop=_could_not_start(error), unrun=unrun, asked=solved.asked)
@@ -434,9 +438,9 @@ def solver_answer(
 ) -> Solved:
     """The solver's answer for the fork aimed at, the seconds from the start of writing the ask
     to its answer, and the ask with each program pyct gave cvc5 for it. ``asked`` is what the
-    solver is asked, the plan's own when None."""
+    solver is asked, the plan's own when None, after ``origin``'s links (``Seed.links``)."""
     started = time.monotonic()
-    held = wanted.asked if asked is None else asked
+    held = (*origin.links, *(wanted.asked if asked is None else asked))
     with taking() as programs:
         answer = solve(held, origin.leaves, limit, origin.containers(), origin.values)
     ask = Ask(0, wanted.aim, wanted.path, tuple(programs))

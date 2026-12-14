@@ -68,7 +68,7 @@ def test_an_input_that_cannot_start_leaves_its_fork_untried() -> None:
     tree = Tree()
     tree.add(run(target, seed, setup=Setup(isolation=Isolation.IN_PROCESS)).records[0].forks)
 
-    def refused(args: object, until: float | None) -> object:
+    def refused(args: object, until: float | None, terms: object) -> object:
         raise InputStartError("could not start a child process")
 
     attempt = _attempt(Ways(refused), {0: Seed.of(seed)}, tree, Bounds(), no_input_yet())  # pyrefly: ignore[bad-argument-type]

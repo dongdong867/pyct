@@ -60,8 +60,11 @@ from pyct.run.threads import running
 
 logger = logging.getLogger(__name__)
 
-# one input in, what it did out: the arguments and the monotonic instant it must end by
-type Call = Callable[[Mapping[str, object], float | None], ExecutionResult]
+# one input in, what it did out: the arguments, the monotonic instant it must end by, and the
+# term of each parameter built from a number
+type Call = Callable[
+    [Mapping[str, object], float | None, Mapping[str, Expression]], ExecutionResult
+]
 
 
 class Isolation(StrEnum):
@@ -118,13 +121,18 @@ class Inputs:
         """Whether every input ran in a process of its own."""
         return self.isolation is not Isolation.IN_PROCESS and Isolation.IN_PROCESS not in self.ran
 
-    def __call__(self, args: Mapping[str, object], until: float | None) -> ExecutionResult:
+    def __call__(
+        self,
+        args: Mapping[str, object],
+        until: float | None,
+        terms: Mapping[str, Expression] = NO_TERMS,
+    ) -> ExecutionResult:
         # target code that caught a stop and went on starts nothing more, and a call in this
         # process that caught one gets no line, nor a solve after it
         refuse_after_a_stop()
         where = self._where()
         self.ran.append(where)
-        result = self._calls[where](args, until)
+        result = self._calls[where](args, until, terms)
         refuse_after_a_stop()
         return result
 

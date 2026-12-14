@@ -8,7 +8,8 @@ which imports the target by name and runs the one call. It costs about
 library, so it is the way only when forking is unsafe.
 
 Only the input crosses on the way in: pyct's import path, the target's name
-and file, the arguments, the deadline and the interception pyct's own
+and file, the arguments, the terms of the parameters built from a number,
+the deadline and the interception pyct's own
 process holds open, then the text of each loss site's formula in use as the
 request is made (`pyct.run.formula_runner`), pickled into a file the new
 interpreter reads. The new interpreter compiles and puts in use those
@@ -37,7 +38,8 @@ from collections.abc import Generator, Mapping
 from dataclasses import dataclass
 from typing import NoReturn
 
-from pyct.core.foundation.branch import PYCT_ROOT
+from pyct.binding.built import NO_TERMS
+from pyct.core.foundation.branch import PYCT_ROOT, Expression
 from pyct.execution.execute import ExecutionResult, execute
 from pyct.intercept.hook import Interception, current, intercepting
 from pyct.results.failure import Failure
@@ -86,10 +88,14 @@ def fresh_for(spec: str, file: str, *, losses: bool = False) -> Fresh:
 
 
 def in_a_fresh_interpreter(
-    fresh: Fresh, args: Mapping[str, object], until: float | None
+    fresh: Fresh,
+    args: Mapping[str, object],
+    until: float | None,
+    terms: Mapping[str, Expression] = NO_TERMS,
 ) -> ExecutionResult:
-    """Run one input of the run's target in a new interpreter, and read what it did."""
-    handed = _request(fresh.spec, fresh.file, args, until, losses=fresh.losses)
+    """Run one input of the run's target in a new interpreter, and read what it did. ``terms``
+    gives each parameter built from a number its term on it (``bind_call``)."""
+    handed = _request(fresh, args, until, terms)
     with _journal() as (journal, buffer), handed as request:
         start = functools.partial(_spawned, request, journal, fresh.hash_seed)
         reader = JournalReader(buffer)
@@ -107,12 +113,12 @@ def _requested(request: int, watch: JournalWriter) -> Failure | None:
     """The one call the request asks for, told to the journal as it happens."""
     with os.fdopen(request, "rb") as handed:
         sys.path[:] = pickle.load(handed)
-        spec, file, args, until, losses, interception = pickle.load(handed)
+        spec, file, args, terms, until, losses, interception = pickle.load(handed)
         install(pickle.load(handed))
     with _intercepting(interception):
         target = dataclasses.replace(load_target(spec, keep_import_lines=False), file=file)
         context = execution_context(target, alone=True, losses=losses)
-        return execute(context, args, until, watch=watch).failure
+        return execute(context, args, until, terms, watch=watch).failure
 
 
 def _intercepting(interception: Interception | None) -> contextlib.AbstractContextManager[None]:
@@ -137,7 +143,10 @@ def _journal() -> Generator[tuple[int, mmap.mmap]]:
 
 @contextlib.contextmanager
 def _request(
-    spec: str, file: str, args: Mapping[str, object], until: float | None, *, losses: bool = False
+    fresh: Fresh,
+    args: Mapping[str, object],
+    until: float | None,
+    terms: Mapping[str, Expression] = NO_TERMS,
 ) -> Generator[int]:
     """The input, pickled into an unlinked file: the import path first, then the call, then
     the formulas in use.
@@ -150,7 +159,8 @@ def _request(
         try:
             handed = stack.enter_context(tempfile.TemporaryFile())
             pickle.dump(list(sys.path), handed)
-            pickle.dump((spec, file, dict(args), until, losses, current()), handed)
+            call = (fresh.spec, fresh.file, dict(args), dict(terms), until, fresh.losses)
+            pickle.dump((*call, current()), handed)
             pickle.dump(handed_formulas(), handed)
             handed.flush()
         except (OSError, pickle.PicklingError, TypeError, AttributeError, RecursionError) as error:
