@@ -69,7 +69,8 @@ class CalledFunctions:
                 sites.append(run.site)
 
     def waiting(self) -> list[str]:
-        """The noted functions that had no turn this run, in the order noted."""
+        """The noted functions that had no turn this run, in the order noted. A function past the
+        token limit whose kept version was looked up and found none had a turn, but stays here."""
         return [name for name in self.sites if name not in self.turned]
 
     def calling(self, site: Site) -> str | None:

@@ -14,7 +14,8 @@ clock.
 A reply's version is read and checked for its form (``pyct.run.version_form``),
 then checked on the function's recorded runs and for an answer pyct follows
 (``pyct.run.version_checks``). A version that fails a check is refused, said
-with its reason, and not asked for again this run; one that passes both
+with its reason, and a model's version is not asked for again this run (a refused kept
+version is deleted and its function is asked about); one that passes both
 comes into use, or is kept as checked when it cannot, and the latest input
 that recorded a call of its function runs again, labeled ``rewrite``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
@@ -259,7 +260,8 @@ class Summaries:
         self.calls.in_use.close()
 
     def _refused(self, state: FunctionState, reason: str) -> None:
-        """A refused version, said; its function is not asked about again this run."""
+        """A refused version, said. A model's version is not asked for again this run; a kept
+        version is deleted by ``from_cache``, and its function is asked about."""
         state.last = SummaryState.FAILED
         self.told.note(VersionRefused(state.name, reason, state.origin))
 
