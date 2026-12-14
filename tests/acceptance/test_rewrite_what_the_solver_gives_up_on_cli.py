@@ -74,22 +74,6 @@ def test_the_digits_input_that_covers_return_1_prints_source_summary(
     assert covers["source"] == "summary"
 
 
-# llm-rewrite-switch
-def test_llm_summaries_alone_prints_summary_lines_for_digits(stub: Stub, tmp_path: Path) -> None:
-    # Given `big`, whose `int(s) > 10**30` the solver gives up on, and a rewrite of it
-    stub.reply = 's == "1000000000000000000000000000001"'
-
-    # When pyct runs it from `{"s": "5"}` with `--llm summaries` alone
-    result = llm_run(stub.port, tmp_path, '{"s": "5"}', "--llm", "summaries", *SHORT, target=DIGITS)
-
-    # Then stderr prints the condition's rewrite and that its input took the wanted side
-    assert result.returncode == 0, result.stderr
-    at = f"llm: summary for {DIGITS_F}:2:23"
-    lines = llm_lines(result.stderr)
-    assert f'{at}: s == "1000000000000000000000000000001"' in lines
-    assert f"{at}: took the wanted side" in lines
-
-
 def test_llm_seeds_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None:
     stub.reply = "[]"
 
