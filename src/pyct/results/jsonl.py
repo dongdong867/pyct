@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 
+from pyct.config.llm import REWRITES_TOOL
 from pyct.core.foundation.branch import Branch, Expression, as_the_code_read_it
 from pyct.results.coverage import Coverage
 from pyct.results.failure import Failure
@@ -51,7 +52,7 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
     carries. The coverage is written the way an input line writes its own,
     and ``uncovered`` is keyed like ``total``: a file with nothing left over
     carries an empty list rather than dropping out. ``llm`` is what the
-    run's LLM tools did, with each loss site summaries asked about, null for a
+    run's LLM tools did, with each called function a version was asked for, null for a
     run with no ``--llm``.
     """
     payload = {
@@ -73,7 +74,7 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
 
 def _llm(use: LlmUse, summaries: tuple[VersionSummary, ...]) -> dict[str, object]:
     """The LLM's model, tools and counts, its tokens in and out, its wait to the millisecond, and
-    each called function summaries asked about, an empty list when none."""
+    each called function a version was asked for, an empty list when none."""
     return {
         "model": use.model,
         "tools": list(use.tools),
@@ -82,12 +83,12 @@ def _llm(use: LlmUse, summaries: tuple[VersionSummary, ...]) -> dict[str, object
         "skipped": use.skipped,
         "tokens": {"in": use.tokens_in, "out": use.tokens_out},
         "seconds": round(use.seconds, 3),
-        "summaries": [_summary(each) for each in summaries],
+        REWRITES_TOOL: [_summary(each) for each in summaries],
     }
 
 
 def _summary(summary: VersionSummary) -> dict[str, object]:
-    """One called function summaries asked about, its sites each written ``file:line:col``."""
+    """One called function a version was asked for, its sites each written ``file:line:col``."""
     return {
         "function": summary.function,
         "sites": [f"{site.file}:{site.line}:{site.col}" for site in summary.sites],

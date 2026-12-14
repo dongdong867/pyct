@@ -38,9 +38,9 @@ def test_a_no_fork_line_whose_sources_are_loops_covers_its_line() -> None:
     assert request.place == "targets.why.stuck:13:7"
     assert request.answer == "no fork"
     assert request.args == (("s", '"a"'),)
-    assert f"llm: rewrite for {STUCK}:13:7: took the wanted side" in llm_said(ran.said)
+    assert f"llm: summary for {STUCK}:13:7: took the wanted side" in llm_said(ran.said)
     [line_14] = [record for record in ran.records if 14 in record.covered_lines]
-    assert line_14.source is Source.REWRITE
+    assert line_14.source is Source.SUMMARY
 
 
 # llm-rewrite-no-fork-lost-values-go-to-summaries

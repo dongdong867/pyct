@@ -241,6 +241,6 @@ def test_a_moment_comes_after_a_loss_site_s_ask_that_failed(moments: list[int]) 
     done = run_summaries(LATE, LATE_SEED, provider)
 
     assert places(provider) == [POW_NAME]
-    assert "llm: summaries ask skipped: provider error 500" in done.said
+    assert "llm: rewrites ask skipped: provider error 500" in done.said
     assert moments
     assert provider.inputs_then[0] <= moments[0]

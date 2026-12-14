@@ -53,6 +53,17 @@ def test_a_tool_pyct_does_not_have_is_refused_naming_it_and_the_tools(text: str)
     assert "all" in str(refused.value)
 
 
+# llm-switch-per-tool
+def test_an_unknown_tool_is_refused_listing_the_tools_in_order() -> None:
+    with pytest.raises(UsageError) as refused:
+        parse_llm("bogus", None)
+
+    assert str(refused.value) == (
+        "--llm has no tool 'bogus': it takes seeds, summaries, rewrites, joined by commas,"
+        " or all for every one"
+    )
+
+
 def test_llm_model_picks_the_provider_and_the_model() -> None:
     settings = parse_llm("seeds", "anthropic:claude-sonnet-5-5")
 

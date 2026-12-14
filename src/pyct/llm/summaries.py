@@ -1,4 +1,5 @@
-"""The summaries tool: the request text a summaries ask sends, and its reply's last code block.
+"""The version tool, which ``--llm rewrites`` switches on: the request text a version ask sends,
+and its reply's last code block.
 
 It implements ``pyct.run.summaries.SummaryProvider`` on top of ``Connection.ask``. The place is
 the function's module and qualified name, such as ``builtins.bin``, so the connection numbers
@@ -8,7 +9,7 @@ names the function the same way, never by its file's path.
 
 from __future__ import annotations
 
-from pyct.config.llm import SUMMARIES_TOOL
+from pyct.config.llm import REWRITES_TOOL
 from pyct.llm.connection import Connection
 from pyct.llm.replies import last_code_block
 from pyct.llm.tool import Tool
@@ -17,7 +18,7 @@ from pyct.rewrite.condition import READS_FIELDS
 from pyct.run.summary_asks import SummaryReply, SummaryRequest
 from pyct.run.version_form import VERSION_CALLS
 
-SUMMARIES = Tool(SUMMARIES_TOOL, 6000)
+REWRITES = Tool(REWRITES_TOOL, 6000)
 
 # why a reply with no code block gives no version
 NO_CODE_BLOCK = "no code block"
@@ -60,7 +61,7 @@ class LlmSummaries:
         self.connection = connection
 
     def summarize(self, request: SummaryRequest) -> SummaryReply | Unanswered:
-        answer = self.connection.ask(SUMMARIES, request.place, request_text(request))
+        answer = self.connection.ask(REWRITES, request.place, request_text(request))
         if isinstance(answer, Unanswered):
             return answer
         return summary_reply(answer.text, answer.cost)

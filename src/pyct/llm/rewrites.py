@@ -1,4 +1,5 @@
-"""The rewrites tool: the request text a rewrites ask sends, and its reply handed back as it came.
+"""The condition tool, which ``--llm summaries`` switches on: the request text a condition rewrite
+ask sends, and its reply handed back as it came.
 
 It implements ``pyct.rewrite.provider.RewriteProvider`` on top of ``Connection.ask``. The place
 is the condition's site, ``module:line:col``, so the connection numbers each place's tries across
@@ -9,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from pyct.config.llm import REWRITES_TOOL
+from pyct.config.llm import SUMMARIES_TOOL
 from pyct.llm.connection import Connection
 from pyct.llm.tool import Tool
 from pyct.results.causes import Reason
@@ -18,7 +19,7 @@ from pyct.results.record import MissWhy
 from pyct.rewrite.condition import FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 
-REWRITES = Tool(REWRITES_TOOL, 6000)
+SUMMARIES = Tool(SUMMARIES_TOOL, 6000)
 
 # how the code reads a plain dict's key that seed JSON writes escaped (``pyct.binding.seed_keys``)
 ESCAPED_KEY = (
@@ -65,7 +66,7 @@ class LlmRewrites:
         self.connection = connection
 
     def rewrite(self, request: RewriteRequest) -> RewriteReply | Unanswered:
-        answer = self.connection.ask(REWRITES, request.place, request_text(request))
+        answer = self.connection.ask(SUMMARIES, request.place, request_text(request))
         if isinstance(answer, Unanswered):
             return answer
         return RewriteReply(answer.text, answer.cost)

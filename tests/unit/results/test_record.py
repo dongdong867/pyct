@@ -175,9 +175,9 @@ def test_the_sat_count_is_the_inputs_the_solver_gave() -> None:
     assert result.solver.sat == 1
 
 
-def test_a_rewrite_input_from_a_pass_s_ask_counts_as_sat_and_one_a_try_ran_does_not() -> None:
-    from_a_pass = dataclasses.replace(input_from(Source.REWRITE), solver_seconds=0.25)
-    from_a_try = input_from(Source.REWRITE)
+def test_a_summary_input_from_a_pass_s_ask_counts_as_sat_and_one_a_try_ran_does_not() -> None:
+    from_a_pass = dataclasses.replace(input_from(Source.SUMMARY), solver_seconds=0.25)
+    from_a_try = input_from(Source.SUMMARY)
     solved = dataclasses.replace(input_from(Source.SOLVER), solver_seconds=0.5)
 
     result = result_of(input_from(Source.SEED), solved, from_a_try, from_a_pass)

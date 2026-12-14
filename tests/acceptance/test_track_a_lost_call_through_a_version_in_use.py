@@ -87,8 +87,8 @@ def downgraded(record: InputRecord, name: str) -> list[str]:
 
 
 def state_of(done: Summarized) -> object:
-    use = LlmUse("openai:gpt-6-luna", ("summaries",))
-    [item] = json.loads(render_summary(done.result, use))["llm"]["summaries"]
+    use = LlmUse("openai:gpt-6-luna", ("rewrites",))
+    [item] = json.loads(render_summary(done.result, use))["llm"]["rewrites"]
     return item["state"]
 
 
@@ -141,10 +141,10 @@ def test_the_latest_input_that_recorded_a_call_runs_again() -> None:
     # When pyct runs it with a version of int's `__pow__`
     done = versioned(SQUARED, [{"n": 2}, {"n": 4}], POW)
 
-    # Then the first input after the check is the second seed's again, labeled summary, aimed at
+    # Then the first input after the check is the second seed's again, labeled rewrite, aimed at
     # no fork, and it forks on the version's term
     again = after_checked(done)[0]
-    assert (again.args, again.source, again.aim) == ({"n": 4}, Source.SUMMARY, None)
+    assert (again.args, again.source, again.aim) == ({"n": 4}, Source.REWRITE, None)
     [fork] = forks_at(again, 30)
     assert holds(fork.expression, "n")
 
@@ -173,20 +173,20 @@ def test_inputs_in_pyct_s_own_process_use_no_version_and_say_so(
 
 
 # llm-summary-input
-def test_an_input_aimed_at_a_version_s_fork_says_summary() -> None:
+def test_an_input_aimed_at_a_version_s_fork_says_rewrite() -> None:
     # Given `shifted` and a version of int's `__pow__`
     # When pyct runs it
     done = versioned(SHIFTED, {"n": 3}, POW)
 
-    # Then some input is aimed at a fork the version made, and its stdout line says summary
+    # Then some input is aimed at a fork the version made, and its stdout line says rewrite
     aimed = [
         line
         for record, (line, _) in zip(done.records, done.printed, strict=True)
-        if record.aim is not None and record.source is Source.SUMMARY
+        if record.aim is not None and record.source is Source.REWRITE
     ]
     assert aimed, done.said
     for line in aimed:
-        assert json.loads(line)["source"] == "summary"
+        assert json.loads(line)["source"] == "rewrite"
 
 
 # inputs in a fresh interpreter

@@ -107,7 +107,7 @@ class SummaryState(StrEnum):
 
 @dataclass(frozen=True)
 class VersionSummary:
-    """One called function summaries sent an ask for, as the summary line's ``llm.summaries``
+    """One called function the version tool sent an ask for, as the summary line's ``llm.rewrites``
     lists it: its module and qualified name, the sites that called it, in code order, what came
     of its last ask sent, the past runs its version was checked on, None unless its state is
     ``IN_USE``, ``CHECKED`` or ``DROPPED``, and the version that passed them, None likewise."""

@@ -1,5 +1,5 @@
 """The summary line's ``llm`` entry: what the run's LLM tools asked, replayed, skipped, spent and
-waited, and each called function summaries asked about, or null for a run with no ``--llm``."""
+waited, and each called function a version was asked for, or null for a run with no ``--llm``."""
 
 import dataclasses
 import json
@@ -40,7 +40,7 @@ def test_the_entry_names_the_model_the_tools_and_the_counts() -> None:
         "skipped": 0,
         "tokens": {"in": 1200, "out": 300},
         "seconds": 12.3,
-        "summaries": [],
+        "rewrites": [],
     }
 
 
@@ -75,9 +75,9 @@ def test_the_entry_lists_each_function_summaries_asked_about_once_with_its_sites
     unchecked = VersionSummary("m.g", (Site("n.py", 30, 4),), SummaryState.UNCHECKED, None, version)
     result = dataclasses.replace(RESULT, summaries=(pow_, failed, unanswered, unchecked))
 
-    payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("summaries",))))
+    payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("rewrites",))))
 
-    assert payload["llm"]["summaries"] == [
+    assert payload["llm"]["rewrites"] == [
         written("builtins.int.__pow__", ["m.py:3:4", "m.py:8:4"], "checked", 5, version),
         written("builtins.bin", ["m.py:9:8"], "failed", None, None),
         written("m.f", ["n.py:20:4"], "unanswered", None, None),

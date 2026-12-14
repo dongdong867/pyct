@@ -111,8 +111,8 @@ def test_inputs_the_version_gave_before_the_drop_keep_their_lines() -> None:
     assert before
     for record in before:
         number = done.records.index(record)
-        assert done.result.records[number].source is Source.SUMMARY
-        assert '"source": "summary"' in done.printed[number][0]
+        assert done.result.records[number].source is Source.REWRITE
+        assert '"source": "rewrite"' in done.printed[number][0]
 
 
 # llm-version-dropped, the mismatch line
