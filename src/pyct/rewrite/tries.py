@@ -17,8 +17,8 @@ or its input took the other side or, for a condition with no fork, ran none
 of the lines that side guards. A reply of the number form (``pyct.rewrite.number``) is tried
 through ``pyct.rewrite.number_try``: its condition is solved on the number, each input is built
 from the answer, and the check builds each further input the same way; a number-form rewrite is
-not kept. A reply that got no answer ends the
-condition's tries at this moment, and so does a rewrite pyct cannot run,
+kept with its first input, which holds the number (``pyct.rewrite.kept``). A reply that got no
+answer ends the condition's tries at this moment, and so does a rewrite pyct cannot run,
 found before an ask or after it, a spent budget, checked before the solver's
 ask, and an input that met the run's stop.
 For a condition with a fork, a rewrite whose input took the wanted side is
@@ -41,6 +41,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from pyct.binding.bind import Seed
 from pyct.execution.execute import ExecutionResult
 from pyct.intercept.model_code import Refused
 from pyct.results.llm_asks import Unanswered
@@ -108,6 +109,7 @@ class _Took:
     fork, which is kept with no check."""
 
     checked: Checked | None
+    seed: Seed
 
 
 @dataclass(frozen=True)
@@ -237,7 +239,7 @@ class Asking:
 
     def _number(self, reply: NumberReply, around: Around) -> EarlierTry | Ended | None:
         """One try of a reply of the number form: None when its input took the wanted side, else
-        how it failed. The rewrite is not kept."""
+        how it failed. The rewrite is kept with its first input (``Kept.keep_number``)."""
         site = self.given.condition.site
         text = reply.text
         around.note(RewriteRead(site, text))
@@ -257,6 +259,7 @@ class Asking:
         if not isinstance(took, _Took):
             return took
         around.note(RewriteTook(site, took.checked))
+        self.kept.keep_number(self.given.condition, rewrite, took.seed)
         return None
 
     def _input(
@@ -296,10 +299,10 @@ class Asking:
             missed = NO_GUARDED_LINE if given.no_fork else "took the other side"
             return EarlierTry(expression, f"the input {written} {missed}")
         if given.no_fork:
-            return _Took(None)
+            return _Took(None, ran.seed)
         checked = check(items, ran, given, around, making)
         if isinstance(checked, Checked):
-            return _Took(checked)
+            return _Took(checked, ran.seed)
         if isinstance(checked, Ran):
             written = _written(checked.record.args, self.kinds)
             return EarlierTry(expression, f"the input {written} meets it, yet took the other side")
