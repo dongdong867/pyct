@@ -17,14 +17,14 @@ from tests.acceptance.llm_rewrites import (
 
 BIG = "targets.rewrites.digits::big"
 F = file_of("digits")
-AT = f"llm: rewrite for {F}:2:23"
+AT = f"llm: summary for {F}:2:23"
 NUMBER = "n: int\nn > 10**30\ns = str(n)"
 # the number a parameter of the target's own name cannot be
 NAMED_AS_A_PARAMETER = "s: int\ns > 10**30\ns = str(s)"
 
 
 def rewrite_inputs(records: list[InputRecord]) -> list[InputRecord]:
-    return [record for record in records if record.source is Source.REWRITE]
+    return [record for record in records if record.source is Source.SUMMARY]
 
 
 # llm-rewrite-new-number
