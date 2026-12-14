@@ -8,7 +8,8 @@ callee, each argument passes through ``given``, and ``answer`` reads the
 call's answer. The callee runs from the target's own frame, with no frame of
 pyct's above it, and every function here hands back what it was given, but
 for a plain dict's own `get`, which ``called`` hands back as the router that
-reads it as a lookup (`pyct.core.entry.lookups`).
+reads it as a lookup (`pyct.core.entry.lookups`), and that records the loss
+of a lookup it does not follow itself.
 
 pyct sees inside a function of the target's package, whose module runs with
 the builtins pyct binds, so a call of one, reached directly or through at
@@ -22,8 +23,9 @@ callee is, as one written in C or one outside the target's package
 tracked value, or a list or tuple holding one among its first `MOST_ITEMS`
 items, or a dict among its first `MOST_ITEMS` entries, key or value, no fork
 or downgrade was recorded once the last argument was in hand, which is one
-the call made inside itself, and the answer is a plain int, float, bool, str or bytes, or
-a list, tuple, set, frozenset or dict holding only those. The loss is a
+the call made inside itself, and the answer is plain data, a plain int,
+float, bool, str or bytes, or a list, tuple, set, frozenset or dict holding
+only those (`losses.is_plain_data`). The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
 runs, a judged call keeps its callee and writes each argument as JSON text
@@ -85,10 +87,6 @@ _LRU_WRAPPER = functools._lru_cache_wrapper  # pyrefly: ignore[missing-attribute
 _DISPATCH_BOUND = getattr(functools, "_singledispatchmethod_get", None)
 _DISPATCH_METHOD = functools.singledispatchmethod
 _chain, _islice = itertools.chain, itertools.islice
-
-# the types a plain answer is made of, and the containers that may hold them
-_PLAIN = frozenset({int, float, bool, str, bytes})
-_CONTAINERS = frozenset({list, tuple, set, frozenset})
 
 
 class _Open:
@@ -186,7 +184,7 @@ def answer[Result](
         return result
     calls.pop()
     tracked = top.tracked
-    if tracked is None or escapes.RECORDED[0] != top.count or not _plain(result):
+    if tracked is None or escapes.RECORDED[0] != top.count or not losses.is_plain_data(result):
         return result
     lost = Downgrade(name=name, site=caller_site())
     sink = tracked.sink  # pyrefly: ignore[missing-attribute]
@@ -327,26 +325,3 @@ def _tracked_in(value: object) -> object:
     else:
         return None
     return _next((item for item in items if _type(item) in TRACKED_CLASSES), None)
-
-
-def _plain(value: object) -> bool:
-    """Whether a value is a plain int, float, bool, str or bytes, or a container of only those,
-    each container read once."""
-    stack = [value]
-    read: set[int] = _set()
-    while stack:
-        part = stack.pop()
-        kind = _type(part)
-        if kind in _PLAIN:
-            continue
-        if kind not in _CONTAINERS and kind is not _dict:
-            return False
-        if _id(part) in read:
-            continue
-        read.add(_id(part))
-        if kind is _dict:
-            stack.extend(part.keys())  # pyrefly: ignore[missing-attribute]
-            stack.extend(part.values())  # pyrefly: ignore[missing-attribute]
-        else:
-            stack.extend(part)  # pyrefly: ignore[bad-argument-type]
-    return True

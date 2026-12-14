@@ -8,7 +8,10 @@ the dict's order, until one holds, as `in` on a dict searches (`pyct.core.entry.
 on `n == i` for each position, or `n == -i` counted from the end, up to `LOOKED_UP_MOST` items,
 and into a plain str reads the str as a tracked str made from its text. Past `LOOKED_UP_MOST`, or
 with a dict key pyct does not compare, Python answers and a downgrade named `__getitem__` or `get`
-follows. Every other read is Python's own.
+follows. While a live input records loss runs, such a `get` that answers plain data is heard as a
+run of `dict.get` on the dict and the arguments it got (`pyct.core.entry.losses.lookup_lost`), so
+a version of `dict.get` in use answers it as it answers a watched call. Every other read is
+Python's own.
 
 `item` and `_Get.__call__` are routers: they run Python's own read, and none of the target's
 code in their own lines, so blame reads through their frames (`PASSING`): a raise under
@@ -73,11 +76,12 @@ def _unfollowed(
     """What the target gets from Python's own read, for a lookup pyct does not follow: the answer
     tracked by a version of ``callee`` in use, else the answer, with a downgrade named ``name``.
     Given a ``callee``, the container's base type's method, and ``values``, the container then
-    the lookup's arguments, the loss is heard as a run of ``callee`` (`losses.lookup_lost`).
+    the lookup's arguments, the loss of an answer that is plain data is heard as a run of
+    ``callee`` (`losses.lookup_lost`).
     The caller reads in its own frame, which blame reads through."""
     lost_as = Downgrade(name=name, site=caller_site())
     sink = cast(Tracked, key).sink
-    if callee is not None:
+    if callee is not None and losses.is_plain_data(answer):
         got = losses.lookup_lost(lost_as, values, answer, callee)
         if got is not answer:
             escape_keys(sink, (key,))

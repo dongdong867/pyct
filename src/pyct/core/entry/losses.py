@@ -5,18 +5,22 @@ an operation pyct has not taught on a tracked int, float, bool or str, in
 any code, which `pyct.core.foundation.values` hands on through the slot
 `start` fills (`HEARS`); a `math` call pyct does not follow
 (`pyct.core.entry.math_calls`); and a watched call
-(`pyct.core.entry.watch`). While an input that records them is live, from
+(`pyct.core.entry.watch`), or a dict's `get` that the watch hands to a lookup pyct
+does not follow (`pyct.core.entry.lookups`). While an input that records them is live, from
 `start` to `forget`, each of the first `MOST_RUNS` runs of each site in
 that input is recorded into the sink `start` was given, as a `LossRun`:
 each value going in, by its position, as JSON text and whether it was a
 tracked value, the answer the target got, and the function it called
 (`Callee`): an operation's is the method its receiver's base type runs, a
-`math` call's the `math` function, a watched call's its callee. An operation's
+`math` call's the `math` function, a watched call's its callee, a lookup's the
+method of its container's base type, such as `dict.get`. An operation's
 values going in are its receiver, then its other operands and arguments, read
 after the operation; a watched call's are the arguments the watch was given,
 each written as JSON text when it was given, while its call has started fewer
 than `MOST_RUNS` times in the input, and, for a bound method or a method
-written in C that belongs to an object, its receiver first. A run is kept only when each value
+written in C that belongs to an object, its receiver first; a lookup's are its
+container, then the arguments it got. A lookup's run is recorded only for an answer
+that is plain data (`is_plain_data`). A run is kept only when each value
 is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
 while it fits in what the input's recorded runs may count together,
 `MOST_TEXT` by `size`. When two downgrade names
@@ -64,7 +68,11 @@ from pyct.core.strs.strs import ConcolicStr
 
 # the receivers whose untaught operations are loss sites
 _SCALARS = frozenset({ConcolicInt, ConcolicFloat, ConcolicBool, ConcolicStr})
-_type = type
+# the types plain data is made of, and the containers that may hold them
+_PLAIN = frozenset({int, float, bool, str, bytes})
+_CONTAINERS = frozenset({list, tuple, set, frozenset})
+# Python's own: the target may put others in `builtins` while one of its calls runs
+_id, _set, _dict, _type = id, set, dict, type
 
 
 class _Losses:
@@ -215,6 +223,29 @@ def _lookup_values(args: tuple[object, ...]) -> tuple[GoingIn, ...] | None:
         if values is None:
             return None
     return tuple(values)
+
+
+def is_plain_data(value: object) -> bool:
+    """Whether a value is a plain int, float, bool, str or bytes, or a container of only those,
+    each container read once."""
+    stack = [value]
+    read: set[int] = _set()
+    while stack:
+        part = stack.pop()
+        kind = _type(part)
+        if kind in _PLAIN:
+            continue
+        if kind not in _CONTAINERS and kind is not _dict:
+            return False
+        if _id(part) in read:
+            continue
+        read.add(_id(part))
+        if kind is _dict:
+            stack.extend(part.keys())  # pyrefly: ignore[missing-attribute]
+            stack.extend(part.values())  # pyrefly: ignore[missing-attribute]
+        else:
+            stack.extend(part)  # pyrefly: ignore[bad-argument-type]
+    return True
 
 
 def receivers_of(callee: object) -> list[object]:
