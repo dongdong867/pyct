@@ -101,8 +101,8 @@ def number_in(text: str) -> NumberReply | None:
     for statement in tree.body[1:]:
         if isinstance(statement, ast.Expr):
             conditions.append(_written(body, statement.value))
-        elif isinstance(statement, ast.Assign) and _built_name(statement) is not None:
-            builds.append((str(_built_name(statement)), _written(body, statement.value)))
+        elif isinstance(statement, ast.Assign) and (param := _built_name(statement)) is not None:
+            builds.append((param, _written(body, statement.value)))
         elif stray is None:
             stray = type(statement).__name__
     return NumberReply(name, tuple(conditions), tuple(builds), stray)

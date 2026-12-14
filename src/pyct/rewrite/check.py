@@ -119,7 +119,7 @@ def check(
     """The check of a rewrite whose ask holds ``items`` and whose first input ``first`` took
     the wanted side: ``Checked`` when each further input took it too, or the solver answered
     ``unsat`` for another; else the further input that took the other side, or how a further
-    ask ended without one."""
+    ask ended without one. ``making`` makes each further input, as ``solved`` takes it."""
     ruled_out: list[Branch] = []
     found = first
     for count in range(1, EXTRA + 1):
