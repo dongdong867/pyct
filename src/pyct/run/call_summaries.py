@@ -2,18 +2,19 @@
 an ask about one holds. Decision llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it.
 
 A called function is the function a loss site called (`pyct.core.entry.losses`): the method an
-operation's receiver's base type runs, a `math` function, or a watched call's callee, named by its
-module and qualified name, such as ``builtins.bin`` or ``builtins.int.__pow__``. The summaries
+operation's receiver's base type runs, a `math` function, a watched call's callee, or the method of
+the container's base type a lookup pyct does not follow ran, named by its module and qualified
+name, such as ``builtins.bin``, ``builtins.int.__pow__`` or ``builtins.dict.get``. The summaries
 tool hears each input the run keeps and notes each function whose first recorded run the input
 holds, with each site that called it, in the order recorded (``CalledFunctions``). Each function has
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
-A function is skipped with no ask when no run of it kept its values going in, a receiver or an
-argument pyct cannot write as JSON, when Python converts its answer to a plain int or bool before
-the target sees it (``CONVERTS``), or when its first recorded answer is no int, float, str or
-bool. Its ask shows its source, when it is a Python function whose file reads, and else names it
-by its module and qualified name; then its recorded calls from every site, as
+A function is skipped with no ask when no run of it kept its values going in, a receiver, a
+lookup's container or an argument pyct cannot write as JSON, when Python converts its answer to a
+plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is no
+int, float, str or bool. Its ask shows its source, when it is a Python function whose file reads,
+and else names it by its module and qualified name; then its recorded calls from every site, as
 `pyct.run.summary_runs` picks them, each written ``bin(5) -> '0b101'``.
 """
 

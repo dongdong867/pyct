@@ -5,18 +5,22 @@ an operation pyct has not taught on a tracked int, float, bool or str, in
 any code, which `pyct.core.foundation.values` hands on through the slot
 `start` fills (`HEARS`); a `math` call pyct does not follow
 (`pyct.core.entry.math_calls`); and a watched call
-(`pyct.core.entry.watch`). While an input that records them is live, from
+(`pyct.core.entry.watch`), or a lookup pyct does not follow, a dict's `get`
+or an index read (`pyct.core.entry.lookups`). While an input that records them is live, from
 `start` to `forget`, each of the first `MOST_RUNS` runs of each site in
 that input is recorded into the sink `start` was given, as a `LossRun`:
 each value going in, by its position, as JSON text and whether it was a
 tracked value, the answer the target got, and the function it called
 (`Callee`): an operation's is the method its receiver's base type runs, a
-`math` call's the `math` function, a watched call's its callee. An operation's
+`math` call's the `math` function, a watched call's its callee, a lookup's the
+method of its container's base type, such as `dict.get`. An operation's
 values going in are its receiver, then its other operands and arguments, read
 after the operation; a watched call's are the arguments the watch was given,
 each written as JSON text when it was given, while its call has started fewer
 than `MOST_RUNS` times in the input, and, for a bound method or a method
-written in C that belongs to an object, its receiver first. A run is kept only when each value
+written in C that belongs to an object, its receiver first; a lookup's are its
+container, then the arguments it got. A lookup's run is recorded only for an answer
+that is plain data (`is_plain_data`). A run is kept only when each value
 is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
 while it fits in what the input's recorded runs may count together,
 `MOST_TEXT` by `size`. When two downgrade names
@@ -64,7 +68,10 @@ from pyct.core.strs.strs import ConcolicStr
 
 # the receivers whose untaught operations are loss sites
 _SCALARS = frozenset({ConcolicInt, ConcolicFloat, ConcolicBool, ConcolicStr})
-_type = type
+# the types plain data is made of, and the containers that may hold them
+_PLAIN = frozenset({int, float, bool, str, bytes})
+_CONTAINERS = frozenset({list, tuple, set, frozenset})
+_id, _set, _dict, _type = id, set, dict, type
 
 
 class _Losses:
@@ -178,13 +185,56 @@ def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee:
     function it called: what the target gets."""
     if _LOSSES.sink is None:
         return answer
-    return _heard(
-        lost,
-        args,
-        answer,
-        lambda: callee_of(callee),
-        lambda found: _run(lost, LossKind.MATH, _values(args), answer, found),
-    )
+    return _called(lost, LossKind.MATH, callee, args, answer)
+
+
+def lookup_lost(
+    lost: Downgrade, method: object, operands: tuple[object, ...], answer: object
+) -> object:
+    """A lookup's loss, given the method of the container's base type it ran and its operands,
+    the container then the arguments the lookup got: what the target gets."""
+    if _LOSSES.sink is None or not is_plain_data(answer):
+        return answer
+    return _called(lost, LossKind.CALL, method, operands, answer)
+
+
+def _called(
+    lost: Downgrade, kind: LossKind, callee: object, args: tuple[object, ...], answer: object
+) -> object:
+    """The loss of a call of ``callee`` on ``args``, heard as a run of ``kind``: what the target
+    gets. A run of `LossKind.CALL` keeps no values when one of them is not kept, which says the
+    function was called and is not asked about, as a watched call's run does."""
+
+    def run(found: Callee | None) -> LossRun | None:
+        values = _values(args)
+        if values is None and kind is LossKind.CALL:
+            values = ()
+        return _run(lost, kind, values, answer, found)
+
+    return _heard(lost, args, answer, lambda: callee_of(callee), run)
+
+
+def is_plain_data(value: object) -> bool:
+    """Whether a value is a plain int, float, bool, str or bytes, or a container of only those,
+    each container read once."""
+    stack = [value]
+    read: set[int] = _set()
+    while stack:
+        part = stack.pop()
+        kind = _type(part)
+        if kind in _PLAIN:
+            continue
+        if kind not in _CONTAINERS and kind is not _dict:
+            return False
+        if _id(part) in read:
+            continue
+        read.add(_id(part))
+        if kind is _dict:
+            stack.extend(part.keys())  # pyrefly: ignore[missing-attribute]
+            stack.extend(part.values())  # pyrefly: ignore[missing-attribute]
+        else:
+            stack.extend(part)  # pyrefly: ignore[bad-argument-type]
+    return True
 
 
 def receivers_of(callee: object) -> list[object]:
