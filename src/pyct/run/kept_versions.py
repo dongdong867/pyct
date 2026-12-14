@@ -1,18 +1,7 @@
 """The versions kept across runs, one entry per called function under ``<cache>/llm/versions/``.
 
-A version is kept under its function's key (``VersionKey``): the function's module and qualified
-name, such as ``builtins.bin``, so every call site of one function, and every run that shares the
-cache folder, finds the same entry. A Python function whose file reads also keys on a hash of its
-source, so a changed function is asked about again; any other function keys on the Python release
-``X.Y`` instead, since a builtin can behave differently on another release.
-
-An entry is a JSON object, ``{"key", "version"}``, in a file named by a hash of its key. It holds
-code a later run compiles and runs, so it is kept as the substituted code is
-(``pyct.intercept.cache``): in folders that are this user's alone, read only while the file is this
-user's alone, and written whole beside its place and then moved in, so two runs writing one key
-leave one whole entry. An entry that does not read as JSON, or holds another key or a version that
-is not text, reads as no version. A folder that cannot be made, read or written keeps nothing, said
-once as a warning.
+An entry holds code a later run compiles and runs, so it is kept as the substituted code is
+(``pyct.intercept.cache``): in folders that are this user's alone, and written whole.
 """
 
 from __future__ import annotations
