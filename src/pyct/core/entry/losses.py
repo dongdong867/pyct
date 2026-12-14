@@ -186,30 +186,33 @@ def math_lost(lost: Downgrade, args: tuple[object, ...], answer: object, callee:
     function it called: what the target gets."""
     if _LOSSES.sink is None:
         return answer
-    return _heard(
-        lost,
-        args,
-        answer,
-        lambda: callee_of(callee),
-        lambda found: _run(lost, LossKind.MATH, _values(args), answer, found),
-    )
+    return _called(lost, LossKind.MATH, callee, args, answer)
 
 
 def lookup_lost(
     lost: Downgrade, method: object, operands: tuple[object, ...], answer: object
 ) -> object:
     """A lookup's loss, given the method of the container's base type it ran and its operands,
-    the container then the arguments the lookup got: what the target gets. When one of them is not
-    kept, its run has no values, which says the method was called and is not asked about."""
+    the container then the arguments the lookup got: what the target gets."""
     if _LOSSES.sink is None or not is_plain_data(answer):
         return answer
-    return _heard(
-        lost,
-        operands,
-        answer,
-        lambda: callee_of(method),
-        lambda found: _run(lost, LossKind.CALL, _values(operands) or (), answer, found),
-    )
+    return _called(lost, LossKind.CALL, method, operands, answer)
+
+
+def _called(
+    lost: Downgrade, kind: LossKind, callee: object, args: tuple[object, ...], answer: object
+) -> object:
+    """The loss of a call of ``callee`` on ``args``, heard as a run of ``kind``: what the target
+    gets. A run of `LossKind.CALL` keeps no values when one of them is not kept, which says the
+    function was called and is not asked about, as a watched call's run does."""
+
+    def run(found: Callee | None) -> LossRun | None:
+        values = _values(args)
+        if values is None and kind is LossKind.CALL:
+            values = ()
+        return _run(lost, kind, values, answer, found)
+
+    return _heard(lost, args, answer, lambda: callee_of(callee), run)
 
 
 def is_plain_data(value: object) -> bool:
