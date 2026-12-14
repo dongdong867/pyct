@@ -43,7 +43,7 @@ def test_llm_rewrites_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path
     assert lines[0] == "llm: openai:gpt-6-luna, tools: rewrites"
     assert [line for line in lines if line.startswith(AT)] == [
         f'{AT}: s == "1e-30"',
-        f"{AT}: took the wanted side",
+        f"{AT}: took the wanted side on the only input it holds for",
     ]
     assert not any(line.startswith("llm: summary") for line in lines)
     [found] = rewritten(result.stdout)

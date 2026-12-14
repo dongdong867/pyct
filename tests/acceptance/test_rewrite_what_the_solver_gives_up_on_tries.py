@@ -48,7 +48,7 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_with_it() -> None:
     [earlier] = provider.requests[1].tries
     assert earlier.rewrite == 's == "1e-29"'
     assert '{"s": "1e-29"}' in earlier.reason
-    assert llm_said(ran.said)[-1] == f"{AT}: took the wanted side"
+    assert llm_said(ran.said)[-1] == f"{AT}: took the wanted side on the only input it holds for"
 
 
 # llm-rewrite-retried-sends-the-solver-s-answer

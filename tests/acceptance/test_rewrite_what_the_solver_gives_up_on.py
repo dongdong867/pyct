@@ -39,7 +39,7 @@ def test_a_rewrite_s_input_that_takes_the_side_covers_the_line() -> None:
 
     assert llm_said(ran.said) == [
         f"llm: rewrite for {F}:2:7: {WANTED}",
-        f"llm: rewrite for {F}:2:7: took the wanted side",
+        f"llm: rewrite for {F}:2:7: took the wanted side on the only input it holds for",
     ]
     [found] = [record for record in ran.result.records if record.args == {"s": "1e-30"}]
     assert 3 in found.covered_lines
@@ -55,7 +55,10 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     ran = run_rewrites(DIGITS, {"s": "5"}, FakeRewrites([ONE_VALUE]))
 
     at = f"llm: rewrite for {file_of('digits')}:2:23"
-    assert llm_said(ran.said) == [f"{at}: {ONE_VALUE}", f"{at}: took the wanted side"]
+    assert llm_said(ran.said) == [
+        f"{at}: {ONE_VALUE}",
+        f"{at}: took the wanted side on the only input it holds for",
+    ]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
     assert line_3.source is Source.REWRITE
     assert line_3.args == {"s": "1000000000000000000000000000001"}
