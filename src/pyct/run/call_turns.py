@@ -5,9 +5,12 @@ recorded a run of that had no turn this run, one at a time, in the order
 recorded, with no stuck moment (``pyct.run.call_summaries``). Decision
 llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it. While
 the run's inputs run in pyct's own process no version could come into use,
-so a function gets no ask, said once in the run. A turn sends its ask
-through the summaries tool (`pyct.run.summaries.Summaries`), which reads and
-checks the reply.
+so a function gets no ask and no kept version is read, said once in the run.
+A turn first tries the function's version kept across runs, then sends its
+ask through the summaries tool (`pyct.run.summaries.Summaries`), which reads
+and checks the reply. Once the token limit is reached, a function a turn
+comes to tries only its kept version, once in the run, and waits unsaid when
+none serves it.
 
 A version that passed both checks comes into use from the next input on, in
 core's table of versions in use (`pyct.core.entry.calls_in_use`), when the

@@ -20,11 +20,17 @@ that recorded a call of its function runs again, labeled ``rewrite``
 (``pyct.run.call_turns``). A check whose child could not start, or that the
 run's deadline ended, leaves the version unchecked, said.
 
-A version that passes both checks is also written to the run's kept versions
-(``pyct.run.kept_versions``), when it has any, under its function's key.
+A model's version that passes both checks is also written to the run's kept
+versions (``pyct.run.kept_versions``), when it has any, under its function's
+key. Before a function's ask, the version kept under its key is tried as a
+reply's is, said ``from the cache``, and sends no ask: one that passes, or
+whose check could not run, ends the function's turn; one a check refuses is
+deleted, and the function is asked about. A kept version is tried after the
+token limit stopped the asks too, once per function.
 
-The summary line lists each function an ask was sent for, once, with its sites
-and what came of its last ask sent (``SummaryState``): its version in use,
+The summary line lists each function an ask was sent for or a kept version was
+tried for, once, with its sites, where its version came from, and what came
+of its last version (``SummaryState``): its version in use,
 checked, or dropped by an input; failed, by a check or a reply with no code
 block; unanswered; or unchecked, when the check could not run or the
 deadline ended it. An ask the token limit refused sent nothing and leaves
@@ -274,8 +280,9 @@ class Summaries:
         self.limit.heard(cost)
 
     def states(self) -> tuple[VersionSummary, ...]:
-        """Each function an ask was sent for, in the order recorded, as the summary line lists
-        it: with its sites in code order and what came of its last ask sent."""
+        """Each function an ask was sent for or a kept version was tried for, in the order
+        recorded, as the summary line lists it: with its sites in code order, what came of its
+        last version and where that version came from."""
         return tuple(
             VersionSummary(
                 name,
