@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from pyct.binding.bind import Seed
 from pyct.config.llm import REWRITES_TOOL
@@ -45,6 +46,7 @@ from pyct.results.record import InputRecord, Source, Stop
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import AskedFunction
 from pyct.run.call_turns import CallTurns
+from pyct.run.kept_versions import KeptVersions, VersionKey, version_key
 from pyct.run.notes import (
     AskSkipped,
     ReplyIgnored,
@@ -66,6 +68,15 @@ from pyct.run.version_form import compiled_version
 __all__ = ["Summaries", "SummaryProvider", "SummaryReply", "SummaryRequest"]
 
 
+@dataclass(frozen=True)
+class VersionPlaces:
+    """Where a version can live in a run: whether the run's inputs run in a process of their own,
+    and the versions kept across runs, None for none."""
+
+    isolated: Callable[[], bool]
+    kept: KeptVersions | None = None
+
+
 class Summaries:
     """The summaries tool for one run: each called function's state, by its name."""
 
@@ -78,14 +89,15 @@ class Summaries:
         told: Told,
         limit: TokenLimit | None = None,
         *,
-        isolated: Callable[[], bool],
+        places: VersionPlaces,
     ) -> None:
         self.provider = provider
         self.target = target
         self.told = told
         self.limit = TokenLimit() if limit is None else limit
         # whether the run's inputs run in a process of their own
-        self.isolated = isolated
+        self.isolated = places.isolated
+        self.kept = places.kept
         self.functions: dict[str, FunctionState] = {}
         # each function skipped with no ask, or whose version is not used, with each reason, said
         # this run
@@ -134,6 +146,10 @@ class Summaries:
             return
         self._tried(function, state, answer, run, request.not_shown)
 
+    def key_of(self, function: AskedFunction) -> VersionKey | None:
+        """The function's key among the kept versions, None when the run keeps none."""
+        return None if self.kept is None else version_key(function, self.files)
+
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None:
         """A note said the first time this run it comes, for its function and reason."""
         if note not in self.said_once:
@@ -170,6 +186,8 @@ class Summaries:
         state.checked_on = len(function.runs)
         state.version = reply.code
         self.told.note(VersionChecked(name, len(function.runs), not_shown))
+        if self.kept is not None and state.key is not None:
+            self.kept.keep(state.key, reply.code)
         state.last = self.calls.kept(function, reply.code, file, code)
 
     def run_again(self, run: Running) -> None:

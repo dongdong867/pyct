@@ -16,7 +16,7 @@ from pyct.results.record import InputRecord, Stop, StopKind
 from pyct.run import model_runs
 from pyct.run.notes import Note, VersionSkipped
 from pyct.run.stuck import Moment, Outcome
-from pyct.run.summaries import Summaries
+from pyct.run.summaries import Summaries, VersionPlaces
 from pyct.run.summary_asks import SummaryReply, SummaryRequest
 from pyct.run.target import load_target
 from pyct.run.tell import Tell, Told
@@ -61,7 +61,7 @@ def one_thread(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def tool(fake: Fake, notes: list[Note], limit: TokenLimit | None = None) -> Summaries:
     told = Told(scope=Scope.of_module(FILE), tell=Tell(noted=notes.append))
     target = load_target("targets.summaries.calls::deep")
-    return Summaries(fake, target, told, limit, isolated=lambda: True)
+    return Summaries(fake, target, told, limit, places=VersionPlaces(lambda: True))
 
 
 def heard(summaries: Summaries, records: Sequence[InputRecord]) -> Run:

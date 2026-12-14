@@ -21,6 +21,7 @@ from pyct.rewrite.notes import (
     RewriteTook,
 )
 from pyct.run.helpers import Helpers
+from pyct.run.kept_versions import KeptVersions
 from pyct.run.llm_seeds import NoSeedError
 from pyct.run.notes import (
     AskSkipped,
@@ -97,13 +98,15 @@ def _add_spending_flags(parser: argparse.ArgumentParser) -> None:
 
 @dataclass(frozen=True)
 class Started:
-    """The helpers for the run, the line stderr gives before the first input, and what was
-    built, which the closing lines read once the run ends."""
+    """The helpers for the run, the line stderr gives before the first input, what was built,
+    which the closing lines read once the run ends, and the versions kept across runs the run
+    reads and writes, None for none."""
 
     helpers: Helpers
     said: str
     built: Built
     tools: tuple[str, ...]
+    versions: KeptVersions | None = None
 
     def use(self) -> LlmUse:
         """What the tools did, for the summary line: zero counts when the LLM could not be used,
@@ -153,11 +156,11 @@ def start(settings: LlmSettings, own_seeds: int, noted: Noted | None) -> Started
     built = build(settings, noted)
     if built.unusable is None:
         said = f"llm: {built.model}, tools: {', '.join(settings.tools)}"
-        return Started(built.helpers, said, built, settings.tools)
+        return Started(built.helpers, said, built, settings.tools, built.versions)
     if not own_seeds:
         raise NoSeedError(_unusable_reason(built.unusable))
     said = f"llm: {_unusable_reason(built.unusable, advice=True)}; running without the LLM"
-    return Started(built.helpers, said, built, settings.tools)
+    return Started(built.helpers, said, built, settings.tools, built.versions)
 
 
 def _unusable_reason(unusable: Unusable, advice: bool = False) -> str:

@@ -44,6 +44,7 @@ from pyct.run.call_summaries import (
     call_request,
     skipped_because,
 )
+from pyct.run.kept_versions import VersionKey
 from pyct.run.model_runs import CANNOT_FORK, can_fork
 from pyct.run.notes import VersionDropped, VersionNotUsed, VersionSkipped
 from pyct.run.stuck import Outcome, Running, going
@@ -76,6 +77,8 @@ class Asking(Protocol):
     again: list[int]
 
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None: ...
+
+    def key_of(self, function: AskedFunction) -> VersionKey | None: ...
 
     def asked(
         self, function: AskedFunction, state: FunctionState, request: SummaryRequest, run: Running
@@ -140,7 +143,7 @@ class CallTurns:
             tool.say_once(VersionSkipped(name, reason or CANNOT_FORK))
             return
         request = call_request(function, tool.files)
-        tool.asked(function, FunctionState(name), request, run)
+        tool.asked(function, FunctionState(name, tool.key_of(function)), request, run)
 
     def kept(
         self, function: AskedFunction, text: str, file: str, code: types.CodeType
