@@ -40,12 +40,42 @@ class VersionKey:
 
 
 def version_key(function: AskedFunction, files: SourceFiles) -> VersionKey:
-    """The called function's key, from its source as the run's ``files`` read it."""
-    source = function_source(function, files)
-    if source is None:
-        release = f"{sys.version_info.major}.{sys.version_info.minor}"
+    """The called function's key, from the source its code is read from through the run's ``files``.
+
+    A ``def`` found for the function keys on its source, and on the whole text of its module's file
+    too when that is another file than the code's, as for a wrapper ``functools.wraps`` named for
+    the function it wraps. Python code with no ``def`` to find, such as a lambda or a callable
+    object's class, keys on its files' whole text and the Python release. A function with no
+    Python source keys on the release alone.
+    """
+    own = function_source(function, files)
+    texts = [] if own is None else [own]
+    texts.extend(_file_texts(function, files, found=own is not None))
+    release = f"{sys.version_info.major}.{sys.version_info.minor}"
+    if not texts:
         return VersionKey(function.name, python=release)
-    return VersionKey(function.name, source=hashlib.sha256(source.encode()).hexdigest())
+    digest = hashlib.sha256("\n".join(texts).encode()).hexdigest()
+    return VersionKey(function.name, source=digest, python=release if own is None else None)
+
+
+def _file_texts(function: AskedFunction, files: SourceFiles, *, found: bool) -> list[str]:
+    """The whole text of each file that holds more of the function's source than its found
+    ``def``: the code's own file when no ``def`` was found, and the file of the callee's module
+    when that is another file than the code's and the module is loaded."""
+    callee = function.callee
+    if callee is None:
+        return []
+    named = [callee.file] if callee.file is not None and not found else []
+    module = getattr(sys.modules.get(callee.module), "__file__", None)
+    if isinstance(module, str) and module.endswith(".py") and not _same_file(module, callee.file):
+        named.append(module)
+    reads = [files.read(each) for each in named]
+    return [read[0] for read in reads if read is not None]
+
+
+def _same_file(first: str, second: str | None) -> bool:
+    """Whether ``second`` names the file ``first`` does."""
+    return second is not None and os.path.realpath(first) == os.path.realpath(second)
 
 
 class KeptVersions:
