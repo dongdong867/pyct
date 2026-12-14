@@ -1,8 +1,9 @@
-"""The rewrites tool in a run: the stuck moment's rewrites slot, and the loop's asker, which keeps
-the first plan whose ask ran out or was unsat at each condition, and puts a kept rewrite first in
-each later ask that holds its condition. A plan whose path already holds its aimed fork's check
-on the other side is answered ``unsat`` before any ask, so it is never kept. A request is about a
-condition's kept plan, and the solver is asked for each rewrite alone (``pyct.rewrite.tries``).
+"""The condition tool in a run, which ``--llm summaries`` switches on: the stuck moment's rewrites
+slot, and the loop's asker, which keeps the first plan whose ask ran out or was unsat at each
+condition, and puts a kept rewrite first in each later ask that holds its condition. A plan whose
+path already holds its aimed fork's check on the other side is answered ``unsat`` before any ask,
+so it is never kept. A request is about a condition's kept plan, and the solver is asked for each
+rewrite alone (``pyct.rewrite.tries``).
 
 At a moment, rewrites take each ``not taken`` entry whose tries hold a
 ``timeout``, an ``unknown`` or an ``unsat``, and each ``no fork`` entry
@@ -45,7 +46,7 @@ from collections.abc import Mapping
 from pyct.binding.bind import Seed
 from pyct.binding.stored import FieldUnreadError, read_field
 from pyct.branches.plan import Plan
-from pyct.config.llm import REWRITES_TOOL
+from pyct.config.llm import SUMMARIES_TOOL
 from pyct.core.foundation.branch import Branch, Fact
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Condition, Reason, WhyEntry
@@ -228,7 +229,7 @@ class Rewrites(Asker):
             if unanswered.why is Why.LIMIT:
                 self.limit.reach()
             else:
-                self.told.note(AskSkipped(REWRITES_TOOL, unanswered.reason))
+                self.told.note(AskSkipped(SUMMARIES_TOOL, unanswered.reason))
             return Outcome.SKIPPED
         if tried.took:
             return Outcome.TOOK

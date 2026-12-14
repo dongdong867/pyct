@@ -10,9 +10,10 @@ from pyct.config.command_line import UsageError
 
 # the seeds tool's name, as ``--llm``, stderr and the code that builds it write it
 SEEDS_TOOL = "seeds"
-# the summaries tool's name, written the same ways
+# the name of the tool that rewrites a stuck branch's condition, written the same ways
 SUMMARIES_TOOL = "summaries"
-# the rewrites tool's name, written the same ways
+# the name of the tool that writes a version of a called function pyct does not follow, written
+# the same ways
 REWRITES_TOOL = "rewrites"
 # every LLM tool this version has, in the order ``--llm all`` lists them: seeds, summaries,
 # rewrites, guesses, as each lands

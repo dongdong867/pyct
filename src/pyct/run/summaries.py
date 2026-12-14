@@ -1,5 +1,5 @@
-"""The summaries tool in a run: the stuck moment's summaries slot, what a summaries ask is about
-and gives back, and the provider that answers it.
+"""The version tool in a run, which ``--llm rewrites`` switches on: the stuck moment's summaries
+slot, what a version ask is about and gives back, and the provider that answers it.
 
 The tool asks for a version of each called function an input recorded a run
 of, between passes and with no stuck moment (``pyct.run.call_turns``).
@@ -36,7 +36,7 @@ import time
 from collections.abc import Callable
 
 from pyct.binding.bind import Seed
-from pyct.config.llm import SUMMARIES_TOOL
+from pyct.config.llm import REWRITES_TOOL
 from pyct.core.foundation.branch import Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
@@ -130,7 +130,7 @@ class Summaries:
         self._sent(state, answer.cost)
         if answer.ignored is not None:
             state.last = SummaryState.FAILED
-            self.told.note(ReplyIgnored(SUMMARIES_TOOL, answer.ignored))
+            self.told.note(ReplyIgnored(REWRITES_TOOL, answer.ignored))
             return
         self._tried(function, state, answer, run, request.not_shown)
 
@@ -203,7 +203,7 @@ class Summaries:
             return
         self._sent(state, answer.cost)
         state.last = SummaryState.UNANSWERED
-        self.told.note(AskSkipped(SUMMARIES_TOOL, answer.reason))
+        self.told.note(AskSkipped(REWRITES_TOOL, answer.reason))
 
     def _sent(self, state: FunctionState, cost: AskCost) -> None:
         """The function's state kept once an ask for it was sent, and no version checked until its
