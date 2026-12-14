@@ -21,7 +21,8 @@ than `MOST_RUNS` times in the input, and, for a bound method or a method
 written in C that belongs to an object, its receiver first; a lookup's are its
 container, then the arguments it got. A lookup's run is recorded only for an answer
 that is plain data (`is_plain_data`). A run is kept only when each value
-is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data, and
+is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data
+but for an answer whose type is exactly ``tuple``, written as a JSON array, and
 while it fits in what the input's recorded runs may count together,
 `MOST_TEXT` by `size`. When two downgrade names
 share a site, the first one recorded there is the site's. Nothing here
@@ -47,7 +48,7 @@ from collections.abc import Callable, Sequence
 from pyct.core.entry import in_use
 from pyct.core.entry.bases import TRACKED_CLASSES
 from pyct.core.entry.in_use import ANSWER, VERSIONS_IN_USE
-from pyct.core.entry.plain_json import json_text
+from pyct.core.entry.plain_json import answer_text, json_text
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE, RUN_COUNT, VALUE_COUNT
 from pyct.core.foundation.branch import (
     BranchSink,
@@ -385,7 +386,7 @@ def _run(
     callee: Callee | None = None,
 ) -> LossRun | None:
     """The run of the site, or None when its values or its answer are not kept."""
-    text = json_text(answer, MOST_VALUE)
+    text = answer_text(answer, MOST_VALUE)
     if values is None or text is None:
         return None
     return LossRun(lost.site, lost.name, kind, values, (Changed(ANSWER, text),), callee)

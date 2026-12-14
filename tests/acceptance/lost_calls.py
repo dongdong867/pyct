@@ -1,6 +1,6 @@
-"""The fixtures and replies of the summarize-a-lost-call and track-a-lost-call-through-a-version
-stories' criteria: `C`, its functions, the versions and formulas a fake replies with, and how a
-test names a called function and a loss site."""
+"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version and
+track-a-version-s-tuple-and-list-answers stories' criteria: `C`, its functions, the versions and
+formulas a fake replies with, and how a test names a called function and a loss site."""
 
 from __future__ import annotations
 
@@ -17,10 +17,11 @@ LATE = "targets.summaries.calls::late"
 MEASURED = "targets.summaries.calls::measured"
 DEDENTED = "targets.summaries.calls::dedented"
 WRAPPED = "targets.summaries.calls::wrapped"
-MATCHED = "targets.summaries.calls::matched"
 BOUNDED = "targets.summaries.calls::bounded"
 COMMON = "targets.summaries.calls::common"
 BOTH = "targets.summaries.calls::both"
+FRACTIONAL = "targets.summaries.calls::fractional"
+FIRST_FIELD = "targets.summaries.calls::first_field"
 # the function the loss sites of `shifted`, `squared` and `deep` call, as an ask names its place
 POW_NAME = "builtins.int.__pow__"
 
@@ -58,6 +59,10 @@ POW = code_reply(POW_CODE)
 POW_WRONG = code_reply("def __pow__(self, other, mod=None):\n    return 0")
 # a version of `math.gcd`
 GCD = code_reply("def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return abs(a)")
+# a version of `math.modf`, and one of `re.split` on the one argument a watched call records of
+# `first_field`'s call, its tracked string
+MODF = code_reply("def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)")
+RE_SPLIT = code_reply('def split(string, pattern=","):\n    return string.split(pattern)')
 
 
 def at(line: int, col: int) -> str:

@@ -110,3 +110,40 @@ def test_a_check_the_run_s_deadline_ends_is_ended_and_not_refused() -> None:
 
     # Then the check ended, and the version is not refused
     assert ended == Ended("the run's budget ran out")
+
+
+# a version of `math.modf` whose two items are each tracked
+MODF = "def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)"
+
+
+def test_a_tuple_answer_is_compared_to_the_recorded_array_by_its_json_text() -> None:
+    # Given a recorded call of `math.modf` whose answer, a tuple, was recorded as a JSON array
+    runs = (call(1, [0.25, 3.0], (3.25, True)),)
+
+    # When a version that answers a tuple of the same items is checked on it
+    reason = checked(MODF, runs, "modf")
+
+    # Then it passes
+    assert reason is None
+
+
+def test_a_tuple_answer_with_a_tracked_item_passes_the_tracked_check() -> None:
+    # Given a recorded call of `math.modf` whose value going in was tracked
+    runs = (call(1, [0.25, 3.0], (3.25, True)),)
+
+    # When a version answers a tuple whose first item is tracked and whose second is a constant
+    reason = checked("def modf(x):\n    return (x - 3.0, 3.0)", runs, "modf")
+
+    # Then it passes, since an item of its answer is tracked
+    assert reason is None
+
+
+def test_a_list_answer_of_constants_is_refused_as_not_tracked() -> None:
+    # Given a recorded call of `math.modf` whose value going in was tracked
+    runs = (call(1, [0.25, 3.0], (3.25, True)),)
+
+    # When a version gives the recorded answer as a list of constants
+    reason = checked("def modf(x):\n    return [0.25, 3.0]", runs, "modf")
+
+    # Then it is refused, since no item of its answer is tracked
+    assert reason == "its answer on modf(3.25) is not tracked"

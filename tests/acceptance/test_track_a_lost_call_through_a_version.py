@@ -37,7 +37,6 @@ from tests.acceptance.lost_calls import (
     DEDENTED,
     DEEP,
     GCD,
-    MATCHED,
     POW,
     POW_CODE,
     POW_NAME,
@@ -224,21 +223,6 @@ def test_the_request_shows_each_recorded_call_with_its_arguments_and_answer() ->
     text = asked_of(provider, "builtins.bin")
     assert "bin(5) -> '0b101'" in text
     assert "bin(2) -> '0b10'" in text
-
-
-# llm-version-asked, no ask for another answer
-def test_a_function_whose_answer_is_a_list_gets_no_ask() -> None:
-    # Given `matched`, whose `re.findall("a", s)` answers a list
-    provider = FakeSummaries([BIN])
-
-    # When pyct runs it from two seeds
-    done = run_summaries(MATCHED, [{"s": "ab"}, {"s": "ba"}], provider)
-
-    # Then the function gets no ask, and stderr says so once
-    assert said_of(done, "re.findall") == [
-        "llm: version of re.findall skipped: the answer is a list"
-    ]
-    assert "re.findall" not in places(provider)
 
 
 # llm-summary-for-a-call-pyct-cannot-follow, removed

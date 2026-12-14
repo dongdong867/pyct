@@ -1,6 +1,7 @@
 """The versions in use, which an upper layer fills, and what every version in use shares: the
-answer's name, the copy of a list or dict going in that a version reads, and the marks on the
-forks a version's values reach.
+answer's name, the answers a version can stand for and the items of a tuple or list among them,
+the copy of a list or dict going in that a version reads, and the marks on the forks a version's
+values reach.
 
 An upper layer puts each called function's version in use in
 `VERSIONS_IN_USE`, by the function's module and qualified name, before an
@@ -30,6 +31,45 @@ from pyct.core.numbers.ints import ConcolicInt
 
 # the name a loss run gives the answer of the call
 ANSWER = "answer"
+# the types a version's answer, or each item of a tuple or list it answers, may be
+ANSWER_TYPES = (int, float, str, bool)
+
+
+def stands_for(answer: object) -> bool:
+    """Whether a version can stand for a call's answer: one whose type is exactly one of
+    `ANSWER_TYPES`, or a tuple or list, exactly, whose items' types each are."""
+    kind = type(answer)
+    if kind in ANSWER_TYPES:
+        return True
+    if kind is not list and kind is not tuple:
+        return False
+    return all(type(item) in ANSWER_TYPES for item in cast("list[object]", answer))
+
+
+def answer_kind(answer: object) -> str:
+    """An answer a version cannot stand for (`stands_for`), in plain words, such as ``None``,
+    ``a dict`` or ``a list that holds None``."""
+    kind = type(answer)
+    if kind is list or kind is tuple:
+        items = cast("list[object]", answer)
+        held = next(item for item in items if type(item) not in ANSWER_TYPES)
+        return f"a {kind.__name__} that holds {_kind_of(held)}"
+    return _kind_of(answer)
+
+
+def _kind_of(value: object) -> str:
+    return "None" if value is None else f"a {type(value).__name__}"
+
+
+def answer_items(answer: object) -> list[object]:
+    """The items of a tuple or list answer, a subclass's included, read through its base type so
+    that reading them records no fork; none for any other answer."""
+    kind = type(answer)
+    if issubclass(kind, list):
+        return list(list.__iter__(cast("list[object]", answer)))
+    if issubclass(kind, tuple):
+        return list(tuple.__iter__(cast("tuple[object, ...]", answer)))
+    return []
 
 
 @dataclass(frozen=True)

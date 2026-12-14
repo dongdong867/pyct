@@ -86,3 +86,11 @@ def json_text(value: object, most: int | None = None) -> str | None:
     except (TypeError, ValueError, RecursionError):
         return None
     return text if most is None or len(text) < most else None
+
+
+def answer_text(value: object, most: int | None = None) -> str | None:
+    """A call's answer's JSON text, as `json_text` writes it, but for an answer whose type is
+    exactly ``tuple``, whose items are written as a JSON array."""
+    if type(value) is tuple:
+        value = list(tuple.__iter__(value))
+    return json_text(value, most)

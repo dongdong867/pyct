@@ -4,10 +4,11 @@ The version runs only in a child forked from pyct's process
 (`pyct.run.model_runs`). First, in one child, on every recorded call in
 plain Python, called by position on the call's values going in, the receiver
 first and constants included: its answer's JSON text must be the one
-recorded, which the child compares, so that its answer stays small. Then, in
-a second child, on the latest recorded call with the values that were
-tracked bound as leaves and the others plain: its answer must come back
-tracked, or it must have forked on a tracked value. Each call of the version is held to
+recorded, a tuple's written as a JSON array, which the child compares, so
+that its answer stays small. Then, in a second child, on the latest recorded
+call with the values that were tracked bound as leaves and the others plain:
+its answer, or an item of its tuple or list answer, must come back tracked,
+or it must have forked on a tracked value. Each call of the version is held to
 ``VERSION_SECONDS`` by the time check pyct writes into it (`pyct.run.version_form`), and each
 child ends within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
 """
@@ -23,9 +24,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError
+from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError, answer_items
 from pyct.core.entry.plain_copy import SCALARS
-from pyct.core.entry.plain_json import json_text
+from pyct.core.entry.plain_json import answer_text
 from pyct.core.foundation.branch import Changed, GoingIn
 from pyct.results.failure import FailureKind
 from pyct.run.model_runs import CANNOT_FORK, CannotFork, ModelCall, ModelRun, run_model
@@ -201,7 +202,7 @@ def _runner(
                 return {"at": at, "late": True}
             except Exception as error:  # noqa: BLE001 - the version's raise ends its check
                 return {"at": at, "raised": type(error).__name__}
-            if json_text(got) != was:
+            if answer_text(got) != was:
                 return {"at": at, "gave": reprlib.repr(got)}
         return {"matched": len(cases)}
 
@@ -212,7 +213,8 @@ def _tracker(
     going_in: Sequence[GoingIn], clock: VersionClock
 ) -> Callable[[Callable[..., Any], Mapping[str, object]], object]:
     """What the tracked check's child calls with the version and its leaves: whether the answer
-    it gives on the values going in, the leaves in place of the tracked ones, is tracked."""
+    it gives on the values going in, the leaves in place of the tracked ones, or an item of its
+    tuple or list answer, is tracked."""
     plain = {each.name: json.loads(each.value) for each in going_in if not each.tracked}
     order = [each.name for each in going_in]
 
@@ -220,6 +222,7 @@ def _tracker(
         values = {**plain, **leaves}
         clock.start()
         got = version(*(values[name] for name in order))
-        return {"tracked": type(got) in SCALARS}
+        items = [got, *answer_items(got)]
+        return {"tracked": any(type(each) in SCALARS for each in items)}
 
     return tracked

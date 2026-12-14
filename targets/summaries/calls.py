@@ -124,3 +124,17 @@ def both(n: int) -> str:
     if t == "0b111" and k == 3:
         return "seven"
     return "other"
+
+
+def fractional(x: float) -> str:
+    fraction, _ = math.modf(x)
+    if fraction == 0.5:
+        return "half"
+    return "other"
+
+
+def first_field(s: str) -> str:
+    fields = re.split(",", s)
+    if fields[0] == "a":
+        return "a"
+    return "other"
