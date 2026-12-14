@@ -6,7 +6,7 @@ the container's base type, such as `dict.get`."""
 
 import contextlib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 
@@ -223,3 +223,22 @@ def test_a_tracked_index_into_a_tuple_past_the_limit_records_no_values() -> None
     assert [(run.callee, run.going_in) for run in runs(sink)] == [
         (Callee("builtins", "tuple.__getitem__"), ())
     ]
+
+
+@pytest.mark.parametrize(
+    ("holder", "make", "key", "error"),
+    [(LARGE, text, "zz", KeyError), (NUMS, number, 400, IndexError)],
+    ids=["dict-miss", "list-past-end"],
+)
+def test_a_bracket_read_that_raises_records_no_run(
+    holder: object, make: Callable[..., object], key: object, error: type[Exception]
+) -> None:
+    # Given a live input and a tracked key the large dict does not hold, or a tracked index past
+    # the long list's end
+    with live() as sink, pytest.raises(error):
+        # When the target reads holder[key]
+        item(holder, make(key, sink))
+
+    # Then Python's read raises, and neither a run nor a downgrade is recorded
+    assert runs(sink) == []
+    assert downgrades(sink) == []
