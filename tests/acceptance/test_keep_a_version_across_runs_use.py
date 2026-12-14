@@ -336,3 +336,36 @@ def test_a_changed_python_function_is_asked_about_again(helper: Path) -> None:
 
     # Then the model is asked about it again
     assert places(edited) == ["kepthelper.label"]
+
+
+# a callable object's callee is its class, which has no file of its own
+OBJECT_HELPER = (
+    "class Label:\n    def __call__(self, n):\n        return bin(n)[2:]\n\n\nlabel = Label()\n"
+)
+OBJECT_EDITED = (
+    "class Label:\n    def __call__(self, n):\n        t = bin(n)\n        return t[2:]\n\n\n"
+    "label = Label()\n"
+)
+OBJECT_LABEL = LABEL.replace("def label(n)", "def Label(n)")
+
+
+# llm-version-cached, a Python function's key holds its source's hash
+def test_a_changed_callable_object_is_asked_about_again(helper: Path) -> None:
+    # Given a version of a callable object kept by a first run, which a second run uses from the
+    # cache while its module is the same
+    helper.write_text(OBJECT_HELPER)
+    first = FakeSummaries([OBJECT_LABEL], versions=KeptVersions())
+    run_summaries(LABELED, {"n": 5}, first, LONGER)
+    dropped()
+    same = FakeSummaries([OBJECT_LABEL], versions=KeptVersions())
+    run_summaries(LABELED, {"n": 5}, same, LONGER)
+    assert (places(first), places(same)) == (["kepthelper.Label"], [])
+
+    # When the class's source is edited and pyct runs the target again
+    dropped()
+    helper.write_text(OBJECT_EDITED)
+    edited = FakeSummaries([OBJECT_LABEL], versions=KeptVersions())
+    run_summaries(LABELED, {"n": 5}, edited, LONGER)
+
+    # Then the model is asked about it again
+    assert places(edited) == ["kepthelper.Label"]
