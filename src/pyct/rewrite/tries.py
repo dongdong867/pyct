@@ -301,7 +301,7 @@ class Asking:
         if given.no_fork:
             return _Took(None, ran.seed)
         checked = check(items, ran, given, around, making)
-        if isinstance(checked, Checked):
+        if checked is None or isinstance(checked, Checked):
             return _Took(checked, ran.seed)
         if isinstance(checked, Ran):
             written = _written(checked.record.args, self.kinds)

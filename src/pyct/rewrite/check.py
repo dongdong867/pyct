@@ -103,16 +103,20 @@ def _gave_no_input(answer: Unknown | Timeout | Error, after: str) -> TryFailed:
 
 def check(
     items: Recorded, first: Ran, given: GivenUp, around: Solving, making: Making | None = None
-) -> Checked | Ran | TryFailed | TryEnded:
+) -> Checked | Ran | TryFailed | TryEnded | None:
     """The check of a rewrite whose ask holds ``items`` and whose first input ``first`` took
     the wanted side: ``Checked`` when each further input took it too, or the solver answered
-    ``unsat`` for another; else the further input that took the other side, or why the try
-    fails or ends. ``making`` makes each further input, as ``solved`` takes it."""
+    ``unsat`` for another; None when an input holds no value the rewrite's forks read that can
+    rule it out, so no further ask would give another input; else the further input that took
+    the other side, or why the try fails or ends. ``making`` makes each further input, as
+    ``solved`` takes it."""
     ruled_out: list[Branch] = []
     found = first
     for count in range(1, EXTRA + 1):
         fork = _ruled_out(items.items, found.seed)
-        ruled_out.extend(() if fork is None else (fork,))
+        if fork is None:
+            return None
+        ruled_out.append(fork)
         ran = solved((*items.items, *ruled_out), given, around, making, " for another input")
         if isinstance(ran, Unsat):
             return Checked(count, True)
