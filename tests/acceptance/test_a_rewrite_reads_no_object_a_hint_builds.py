@@ -74,7 +74,7 @@ def test_a_hint_built_object_read_as_a_dict_is_refused_and_the_run_goes_on(tmp_p
 
     assert code == 0, stderr
     assert "Traceback" not in stderr
-    at = f"llm: rewrite for {file_of('hinted')}:2:7"
+    at = f"llm: summary for {file_of('hinted')}:2:7"
     said = [line for line in stderr_lines(stderr) if line.startswith(f"{at}, try ")]
     assert said == [
         f"{at}, try {number}: a rewrite may read order only as order.<field>"
@@ -94,7 +94,7 @@ def test_a_condition_on_a_list_of_hint_built_objects_is_given_up_unasked(tmp_pat
     code, stdout, stderr = replayed(tmp_path, FIRST, '{"orders": [{"code": "0"}]}', replay)
 
     assert code == 0, stderr
-    at = f"llm: rewrite for {file_of('hinted')}:8:7"
+    at = f"llm: summary for {file_of('hinted')}:8:7"
     said = [line for line in stderr_lines(stderr) if line.startswith(at)]
     assert said == [f"{at} given up: no argument a rewrite may read"]
     llm = summary_line(stdout)["llm"]
@@ -108,7 +108,7 @@ def test_a_rewrite_that_reads_a_hint_built_object_is_refused_and_the_next_one_ru
 
     ran = run_rewrites(CHARGE, {"order": {"code": "0"}, "s": "0"}, provider)
 
-    at = f"llm: rewrite for {file_of('hinted')}:14:7"
+    at = f"llm: summary for {file_of('hinted')}:14:7"
     assert llm_said(ran.said)[:4] == [
         f"{at}: {READS_A_KEY}",
         f"{at}, try 1: a rewrite may read order only as order.<field>",

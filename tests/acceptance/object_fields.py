@@ -18,13 +18,13 @@ OBJECTS = "targets.rewrites.objects"
 HOOKS = "targets.rewrites.hooks"
 # `pay(order)`: `if float(order.code) == 1e-30:` on line 5, `return 1` on line 6
 PAY = f"{OBJECTS}::pay"
-PAY_AT = f"llm: rewrite for {file_of('objects')}:5:7"
+PAY_AT = f"llm: summary for {file_of('objects')}:5:7"
 # `pay_hinted(order: Order)`, the same lines on 11 and 12
 PAY_HINTED = f"{OBJECTS}::pay_hinted"
-HINTED_AT = f"llm: rewrite for {file_of('objects')}:11:7"
+HINTED_AT = f"llm: summary for {file_of('objects')}:11:7"
 # `charge(order, s)`: `if float(s) == 1e-30:` on line 9, `return 1` on line 10
 CHARGE = f"{HOOKS}::charge"
-CHARGE_AT = f"llm: rewrite for {file_of('hooks')}:9:7"
+CHARGE_AT = f"llm: summary for {file_of('hooks')}:9:7"
 READS_CODE = 'order.code == "1e-30"'
 TOOK = "took the wanted side"
 

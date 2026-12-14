@@ -67,7 +67,7 @@ def test_a_condition_beside_a_second_thread_is_skipped_before_any_ask(
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider)
 
-    at = f"llm: rewrite for {file_of('text')}:2:7"
+    at = f"llm: summary for {file_of('text')}:2:7"
     assert llm_said(ran.said) == [f"{at} skipped: cannot fork"]
     assert provider.requests == []
 
@@ -93,7 +93,7 @@ def test_a_thread_started_during_the_ask_skips_the_rewrite(
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider)
 
-    at = f"llm: rewrite for {file_of('text')}:2:7"
+    at = f"llm: summary for {file_of('text')}:2:7"
     assert llm_said(ran.said) == [f'{at}: s == "1e-30"', f"{at} skipped: cannot fork"]
     assert len(provider.requests) == 1
 

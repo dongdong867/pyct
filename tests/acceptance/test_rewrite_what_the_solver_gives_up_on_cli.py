@@ -23,7 +23,7 @@ from tests.acceptance.llm_stub import (
 
 TEXT = "targets.rewrites.text::exponent"
 F = str(REPO_ROOT / "targets" / "rewrites" / "text.py")
-AT = f"llm: rewrite for {F}:2:7"
+AT = f"llm: summary for {F}:2:7"
 SEED = '{"s": "0"}'
 SHORT = ("--solver-timeout", "1")
 
@@ -45,7 +45,7 @@ def test_llm_rewrites_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path
         f'{AT}: s == "1e-30"',
         f"{AT}: took the wanted side",
     ]
-    assert not any(line.startswith("llm: summary") for line in lines)
+    assert not any(line.startswith("llm: version of") for line in lines)
     [found] = rewritten(result.stdout)
     assert found["args"] == {"s": "1e-30"}
     assert found["aim"] == {"file": F, "line": 2, "col": 7, "position": 1}
@@ -60,7 +60,7 @@ def test_llm_seeds_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> None
     assert seeds.returncode == 0, seeds.stderr
     [asked] = stub.received
     assert "Rewrite it as" not in str(asked.body)
-    assert not any(line.startswith("llm: rewrite") for line in llm_lines(seeds.stderr))
+    assert not any(line.startswith("llm: summary for") for line in llm_lines(seeds.stderr))
     assert rewritten(seeds.stdout) == []
 
 
@@ -72,7 +72,7 @@ def test_llm_summaries_alone_asks_for_no_rewrite(stub: Stub, tmp_path: Path) -> 
 
     assert summaries.returncode == 0, summaries.stderr
     assert not any("Rewrite it as" in str(each.body) for each in stub.received)
-    assert not any(line.startswith("llm: rewrite") for line in llm_lines(summaries.stderr))
+    assert not any(line.startswith("llm: summary for") for line in llm_lines(summaries.stderr))
     assert rewritten(summaries.stdout) == []
 
 

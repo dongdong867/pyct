@@ -44,7 +44,7 @@ def test_a_kept_field_read_stands_in_for_its_condition_in_a_later_ask() -> None:
 
     ran = run_rewrites(PAY_THEN, seed, provider)
 
-    assert f"llm: rewrite for {file_of('objects')}:35:7: {TOOK}" in llm_said(ran.said)
+    assert f"llm: summary for {file_of('objects')}:35:7: {TOOK}" in llm_said(ran.said)
     assert covers(ran, 37)
     assert len(provider.requests) == 1
 
