@@ -135,16 +135,19 @@ class CallTurns:
         # skipped before the lookup
         self.looked: set[str] = set()
 
+    def due(self) -> list[str]:
+        """The functions whose turn has not come: those that waited for it and whose kept version
+        was not looked up. Past the token limit a function no kept version serves leaves this list
+        and stays in `functions.waiting()`, so it gets no second turn."""
+        return [name for name in self.functions.waiting() if name not in self.looked]
+
     def between(self, run: Running) -> None:
-        """Give each function an input recorded a run of that had no turn this run its turn, one
-        at a time, in the order recorded, while a turn can still give a function a version and
-        the run goes on. A function a turn came to once the token limit was reached, which no
-        kept version served, waits with no second turn."""
-        for name in self.functions.waiting():
+        """Give each due function its turn, one at a time, in the order recorded, while a turn can
+        still give a function a version and the run goes on."""
+        for name in self.due():
             if not self.tool.can_turn or not going(run):
                 return
-            if name not in self.looked:
-                self._turn(name, run)
+            self._turn(name, run)
 
     def _turn(self, name: str, run: Running) -> None:
         """A function's turn: skipped and said, its kept version used, or asked about. Once the

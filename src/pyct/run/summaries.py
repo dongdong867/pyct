@@ -135,11 +135,7 @@ class Summaries:
     def can_turn(self) -> bool:
         """Whether a turn between passes can still give a function a version: while summaries
         can ask, and after that while a waiting function's kept version was not looked up."""
-        if self.can_ask:
-            return True
-        looked = self.calls.looked
-        waiting = self.calls.functions.waiting()
-        return self.versions is not None and any(name not in looked for name in waiting)
+        return self.can_ask or (self.versions is not None and bool(self.calls.due()))
 
     def take(self, entries: tuple[WhyEntry, ...], moment: Moment) -> Handled:
         """Ask nothing; ``took``, ``gave up`` or ``skipped`` each entry by what came of the
