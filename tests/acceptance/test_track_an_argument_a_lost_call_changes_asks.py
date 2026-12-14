@@ -56,5 +56,5 @@ def test_the_request_asks_for_a_version_that_changes_it_in_place() -> None:
     # Then the request asks for a version that changes the lists and dicts it is given in place,
     # and says its body may call a method such as `xs.append(v)` as a statement
     text = asked_of(provider, HEAPPUSH_NAME)
-    assert "changes the lists and dicts it is given in place, as the real one does" in text
+    assert "change the lists and dicts it is given in place, as the real one does" in text
     assert "xs.append(v)" in text

@@ -37,7 +37,9 @@ receiver and each argument as it is given, a list or dict as a copy, and its ans
 back tracked, with no downgrade (`pyct.core.entry.calls_in_use`). Each tracked list or dict a
 judged call is given is checked once it answers, and a change the call made to one, which pyct
 did not follow, is a downgrade at the call's site that names the place of each argument it
-changed, recorded before the loss of its answer (`pyct.core.entry.changed_arguments`).
+changed, recorded before the loss of its answer (`pyct.core.entry.changed_arguments`). A live
+input that records loss runs also records the run of such a call, whatever its answer, holding
+each argument it changed as it is after the call (`pyct.core.entry.losses`).
 
 The calls start and answer in the order Python runs them, so the calls
 that started and have not answered are a stack, one per thread, and each
@@ -201,7 +203,8 @@ def answer[Result](
 ) -> Result:
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
     given is recorded, and a loss it shows, under ``name``. Whether it shows a loss is decided
-    before the change is recorded, since the decision reads the count of downgrades."""
+    before the change is recorded, since the decision reads the count of downgrades. A call that
+    changed one records its run of the site whatever its answer (`pyct.core.entry.losses`)."""
     if _ending():
         return result
     calls = _calls()
@@ -213,20 +216,32 @@ def answer[Result](
     shows = (
         tracked is not None and escapes.RECORDED[0] == top.count and losses.is_plain_data(result)
     )
-    if top.noted is not None:
-        changed_arguments.checked(top.noted, top.callee, name)
-    if not shows:
+    changed = _checked(top, name)
+    if not shows and not changed:
         return result
     lost = Downgrade(name=name, site=caller_site())
-    sink = tracked.sink  # pyrefly: ignore[missing-attribute]
     # for a function with a version in use, the answer tracked, which records no downgrade
-    got = losses.call_lost(lost, top.values, result, top.callee, top.given)
+    arguments = losses.Arguments(top.given if shows else None, changed)
+    got = losses.call_lost(lost, top.values, result, top.callee, arguments)
+    if not shows:
+        return result
+    sink = tracked.sink  # pyrefly: ignore[missing-attribute]
     if got is not result:
         escapes.escape_keys(sink, (tracked,))
         # the answer itself, tracked: of the answer's own type
         return cast(Result, got)
     escapes.lost(sink, lost, (tracked,))
     return result
+
+
+def _checked(top: _Open, name: str) -> tuple[tuple[int, object], ...]:
+    """Check the tracked lists and dicts the call was given, which records the change it made to
+    one (`pyct.core.entry.changed_arguments`): each such argument it changed, by its place."""
+    if top.noted is None:
+        return ()
+    formed = [each for each in top.noted if each[1].expression is not None]
+    changed_arguments.checked(top.noted, top.callee, name)
+    return tuple(each for each in formed if each[1].expression is None)
 
 
 def _calls() -> list[_Open]:

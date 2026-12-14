@@ -42,7 +42,8 @@ BUDGET_RAN_OUT = "the run's budget ran out"
 @dataclass(frozen=True)
 class AskedRun:
     """A recorded call of a function as its checks see it: each value going in, by its position,
-    a method's receiver first, and the answer under ``answer``."""
+    a method's receiver first, and what the call changed, the answer under ``answer`` and each
+    list or dict it changed under the name of its value going in."""
 
     going_in: tuple[GoingIn, ...]
     changed: tuple[Changed, ...]
@@ -51,6 +52,11 @@ class AskedRun:
     def answer(self) -> str:
         """The JSON text of the call's recorded answer."""
         return next(each.value for each in self.changed if each.name == ANSWER)
+
+    @property
+    def arguments(self) -> tuple[Changed, ...]:
+        """The arguments the call changed, each with its name and its JSON text after the call."""
+        return tuple(each for each in self.changed if each.name != ANSWER)
 
 
 @dataclass(frozen=True)

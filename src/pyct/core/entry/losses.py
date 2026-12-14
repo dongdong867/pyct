@@ -19,8 +19,10 @@ after the operation; a watched call's are the arguments the watch was given,
 each written as JSON text when it was given, while its call has started fewer
 than `MOST_RUNS` times in the input, and, for a bound method or a method
 written in C that belongs to an object, its receiver first; a lookup's are its
-container, then the arguments it got. A lookup's run is recorded only for an answer
-that is plain data (`is_plain_data`). A run is kept only when each value
+container, then the arguments it got. A watched call's run also holds each tracked list or dict
+it changed, as JSON text after the call, under its place's name among the values going in
+(`Arguments`). A lookup's run is recorded only for an answer that is plain data
+(`is_plain_data`). A run is kept only when each value
 is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data
 but for an answer whose type is exactly ``tuple``, written as a JSON array, and
 while it fits in what the input's recorded runs may count together,
@@ -158,7 +160,7 @@ def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) ->
         operands,
         answer,
         lambda: operation_callee(_type(operands[0]), lost.name),
-        lambda callee: _run(lost, LossKind.OPERATION, _values(operands), answer, callee),
+        lambda callee: _run(lost, LossKind.OPERATION, _values(operands), _answered(answer), callee),
     )
 
 
@@ -210,7 +212,7 @@ def _called(
         values = _values(args)
         if values is None and kind is LossKind.CALL:
             values = ()
-        return _run(lost, kind, values, answer, found)
+        return _run(lost, kind, values, _answered(answer), found)
 
     return _heard(lost, args, answer, lambda: callee_of(callee), run)
 
@@ -282,27 +284,62 @@ def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:
     return None
 
 
+@dataclasses.dataclass(frozen=True)
+class Arguments:
+    """A watched call's arguments besides what the watch wrote: as it was given them, for a
+    function with a version in use, and each list or dict it changed, by its place, the receiver's
+    0 (`pyct.core.entry.changed_arguments`)."""
+
+    given: list[object] | None = None
+    changed: tuple[tuple[int, object], ...] = ()
+
+
 def call_lost(
     lost: Downgrade,
     values: list[GoingIn] | None,
     answer: object,
     callee: object,
-    given: list[object] | None = None,
+    arguments: Arguments | None = None,
 ) -> object:
-    """A watched call's loss: the arguments the watch wrote, its answer, its callee, and, for a
-    function with a version in use, the arguments as it was given them. What the target gets.
-    Past the call's first starts the watch writes none, and its run, recorded only when a
-    version is dropped on it, is written from the arguments as it was given them. When the
-    receiver is not kept, the run has no values, which says the function was called and is not
-    asked about."""
-    if _LOSSES.sink is None or (values is None and given is None and not _unkept(lost, callee)):
+    """A watched call's loss: the arguments the watch wrote, its answer, its callee, and its
+    ``arguments`` besides. What the target gets. Past the call's first starts the watch writes
+    none, and its run, recorded only when a version is dropped on it, is written from the
+    arguments as it was given them. When the receiver or a changed list or dict is not kept,
+    the run has no values, which says the function was called and is not asked about. A call
+    that changed one records its run whatever its answer."""
+    held = arguments or Arguments()
+    given = held.given
+    known = held.changed or values is not None or given is not None
+    if _LOSSES.sink is None or not (known or _unkept(lost, callee)):
         return answer
 
     def run(found: Callee | None) -> LossRun | None:
         kept = values if values is not None else _all_written(given or [])
-        return _run(lost, LossKind.CALL, tuple(kept or ()), answer, found)
+        changes = _changes(kept, callee, held.changed)
+        if changes is None:
+            kept, changes = None, ()
+        return _run(lost, LossKind.CALL, tuple(kept or ()), _answered(answer, changes), found)
 
     return _heard(lost, given, answer, lambda: callee_of(callee), run)
+
+
+def _changes(
+    values: Sequence[GoingIn] | None, callee: object, changed: tuple[tuple[int, object], ...]
+) -> tuple[Changed, ...] | None:
+    """Each changed list or dict as its JSON text after the call, under its place's name among
+    ``values``, a receiver first; None when ``values`` or a text is not kept."""
+    if not changed:
+        return ()
+    if values is None:
+        return None
+    first = 0 if receivers_of(callee) else 1
+    changes = []
+    for place, each in changed:
+        text = json_text(each, MOST_VALUE)
+        if text is None:
+            return None
+        changes.append(Changed(values[place - first].name, text))
+    return tuple(changes)
 
 
 def _unkept(lost: Downgrade, callee: object) -> bool:
@@ -382,14 +419,20 @@ def _run(
     lost: Downgrade,
     kind: LossKind,
     values: tuple[GoingIn, ...] | None,
-    answer: object,
+    changed: tuple[Changed, ...] | None,
     callee: Callee | None = None,
 ) -> LossRun | None:
     """The run of the site, or None when its values or its answer are not kept."""
-    text = answer_text(answer, MOST_VALUE)
-    if values is None or text is None:
+    if values is None or changed is None:
         return None
-    return LossRun(lost.site, lost.name, kind, values, (Changed(ANSWER, text),), callee)
+    return LossRun(lost.site, lost.name, kind, values, changed, callee)
+
+
+def _answered(answer: object, changes: tuple[Changed, ...] = ()) -> tuple[Changed, ...] | None:
+    """What a run changed: the answer's JSON text, under ``ANSWER``, then each argument it
+    changed; None when the answer is not kept."""
+    text = answer_text(answer, MOST_VALUE)
+    return None if text is None else (Changed(ANSWER, text), *changes)
 
 
 def _values(operands: tuple[object, ...]) -> tuple[GoingIn, ...] | None:
