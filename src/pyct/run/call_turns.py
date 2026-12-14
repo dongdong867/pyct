@@ -14,15 +14,15 @@ none serves it.
 
 A version that passed both checks comes into use from the next input on, in
 core's table of versions in use (`pyct.core.entry.calls_in_use`), when the
-run's inputs run in a process of their own and every answer its runs
-recorded is an int, float, str or bool; else it is kept as checked, and why
-is said once. Once it is in use, the latest input that recorded a call of
-its function runs again after the turn, labeled ``rewrite``. An input that
-dropped a version takes it out of use at every call site of its function,
-said with why, deletes its entry among the versions kept across runs, and its
-function is not asked about again this run. Once the run's inputs run in
-pyct's own process, each version in use goes out of use and is kept as
-checked, said once for each function.
+run's inputs run in a process of their own and a version can stand for
+every answer its runs recorded (`pyct.core.entry.in_use.stands_for`); else
+it is kept as checked, and why is said once. Once it is in use, the latest
+input that recorded a call of its function runs again after the turn,
+labeled ``rewrite``. An input that dropped a version takes it out of use at
+every call site of its function, said with why, deletes its entry among the
+versions kept across runs, and its function is not asked about again this
+run. Once the run's inputs run in pyct's own process, each version in use
+goes out of use and is kept as checked, said once for each function.
 """
 
 from __future__ import annotations
@@ -34,14 +34,13 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from pyct.core.entry import losses
-from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse
+from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse, answer_kind, stands_for
 from pyct.core.entry.losses import ANSWER
 from pyct.core.foundation.branch import DropReason, Site, VersionDrop
 from pyct.results.llm_asks import SummaryState
 from pyct.results.record import InputRecord
 from pyct.results.source_files import SourceFiles
 from pyct.run.call_summaries import (
-    ANSWERS,
     AskedFunction,
     CalledFunctions,
     asked_function,
@@ -63,8 +62,6 @@ from pyct.run.version_runner import VersionRunner, VersionText
 IN_PYCT_S_PROCESS = "inputs run in pyct's own process"
 # the states of a function whose version is kept
 _KEPT = (SummaryState.IN_USE, SummaryState.CHECKED)
-# each other kind a value's JSON text reads as, in plain words
-_OTHER_KINDS: dict[type, str] = {list: "a list", dict: "a dict", type(None): "None"}
 
 
 class Asking(Protocol):
@@ -268,7 +265,7 @@ def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:
 
 def kinds_unused_because(runs: Sequence[CompleteRun]) -> str | None:
     """Why a checked version could not come into use by what its runs recorded, or None when it
-    could: an answer one of them recorded is not an int, float, str or bool."""
+    could: an answer one of them recorded is one a version cannot stand for."""
     for each in runs:
         kind = _kind(each.run.answer)
         if kind is not None:
@@ -277,13 +274,10 @@ def kinds_unused_because(runs: Sequence[CompleteRun]) -> str | None:
 
 
 def _kind(text: str) -> str | None:
-    """What a recorded value's JSON text holds, in plain words, when it is not an int, float,
-    str or bool: ``a list``, ``a dict`` or ``None``, and ``unreadable`` for text JSON does not
-    read; None when it is one of those four."""
+    """What a recorded answer's JSON text holds, in plain words (`answer_kind`), when a version
+    cannot stand for it, and ``unreadable`` for text JSON does not read; else None."""
     try:
         value = json.loads(text)
     except ValueError:
         return "unreadable"
-    if isinstance(value, ANSWERS):
-        return None
-    return _OTHER_KINDS[type(value)]
+    return None if stands_for(value) else answer_kind(value)

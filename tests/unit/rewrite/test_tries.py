@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from pyct.binding.bind import Seed
+from pyct.binding.built import Built
 from pyct.branches.plan import Plan, plan
 from pyct.core.foundation.branch import Branch, Fact, Site
 from pyct.execution.execute import ExecutionResult
@@ -104,6 +105,9 @@ class Fake:
             )
             return ExecutionResult(frozenset(), (fork,))
         return self.ran
+
+    def build(self, code: types.CodeType, args: Mapping[str, object]) -> str:
+        return "cannot fork"
 
     def run_input(self, seed: Seed, plan: Plan) -> InputRecord | Stop:
         return self.record
@@ -336,8 +340,7 @@ def test_the_try_s_ask_holds_the_rewrite_s_own_forks_and_facts_alone() -> None:
 
     Asking(fake, given, ABOUT, ("s", "t"), kept).tries(fake)
 
-    [asked] = fake.asks
-    assert asked == (held_fact(FILE), own(True))
+    assert fake.asks[0] == (held_fact(FILE), own(True))
 
 
 # llm-rewrite-no-fork-counts-a-guarded-line
@@ -349,3 +352,34 @@ def test_a_no_fork_try_counts_an_input_that_runs_a_guarded_line() -> None:
     assert Asking(ran, given, ABOUT, ("s",), Kept()).tries(ran) == Tried(True, True)
     Asking(missed, given, ABOUT, ("s",), Kept()).tries(missed)
     assert failed(missed)[0] == 'the input {"s": "1e-29"} ran none of the lines that side guards'
+
+
+@dataclass
+class Recording(Fake):
+    """The run around the tries, keeping the input each solver ask starts from and each input it
+    ran."""
+
+    origins: list[Seed] = field(default_factory=list)
+    seeds: list[Seed] = field(default_factory=list)
+
+    def ask(self, asked: tuple[Branch | Fact, ...], given: GivenUp) -> Answer | None:
+        self.origins.append(given.origin)
+        return super().ask(asked, given)
+
+    def run_input(self, seed: Seed, plan: Plan) -> InputRecord | Stop:
+        self.seeds.append(seed)
+        return super().run_input(seed, plan)
+
+
+def test_a_plain_rewrite_asked_from_a_number_built_input_asks_without_the_number() -> None:
+    origin = Seed.of({"s": "0"}).numbered(Built("n", {"s": ["str", "n"]}, SITE), 5)
+    given = GivenUp(CONDITION, PLAN, origin, MissWhy.TIMEOUT)
+    fake = Recording()
+
+    found = Asking(fake, given, ABOUT, ("s",), Kept()).tries(fake)
+
+    assert found == Tried(True, True)
+    assert fake.origins
+    assert all(seen.built is None and "n" not in seen.leaves for seen in fake.origins)
+    assert all(seed.built is None and "n" not in seed.leaves for seed in fake.seeds)
+    assert fake.requests[0].args == (("s", '"0"'),)

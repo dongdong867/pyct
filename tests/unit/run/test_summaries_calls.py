@@ -133,6 +133,28 @@ def test_a_version_in_use_is_listed_with_its_function_and_every_site_in_code_ord
     assert state.version == POW
 
 
+def answering(answer: str) -> LossRun:
+    """A run of the function ``m.f`` on a tracked 3 whose answer has the JSON text ``answer``."""
+    return LossRun(
+        Site(FILE, 37, 8),
+        "f",
+        LossKind.CALL,
+        (GoingIn("arg1", "3", tracked=True),),
+        (Changed("answer", answer),),
+        Callee("m", "f"),
+    )
+
+
+@pytest.mark.parametrize("answer", ["[0.25, 3.0]", '["a", "b"]', '[1, "a", true]', "[]"])
+def test_a_function_whose_answer_is_a_tuple_or_list_of_answers_gets_an_ask(answer: str) -> None:
+    fake, notes = Fake(), []
+    summaries = tool(fake, notes)
+
+    summaries.between(heard(summaries, [record(answering(answer))]))
+
+    assert places(fake) == ["m.f"]
+
+
 @pytest.mark.parametrize(
     ("run", "name", "reason"),
     [
@@ -143,17 +165,16 @@ def test_a_version_in_use_is_listed_with_its_function_and_every_site_in_code_ord
             id="converts",
         ),
         pytest.param(
-            LossRun(
-                Site(FILE, 37, 8),
-                "f",
-                LossKind.CALL,
-                (GoingIn("arg1", "3", tracked=True),),
-                (Changed("answer", "[1]"),),
-                Callee("m", "f"),
-            ),
+            answering("[[1]]"),
             "m.f",
-            "the answer is a list",
-            id="a list",
+            "the answer is a list that holds a list",
+            id="a list in a list",
+        ),
+        pytest.param(
+            answering("[1, null]"),
+            "m.f",
+            "the answer is a list that holds None",
+            id="None in a list",
         ),
         pytest.param(
             LossRun(

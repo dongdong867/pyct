@@ -1,13 +1,19 @@
 """Whether a plan's path holds its aimed fork's check on the other side: a fork at the aimed
-fork's site, of the same kind, whose expression is the same."""
+fork's site, of the same kind, whose expression is the same; and what a rewrite's run that
+recorded a downgrade gives."""
 
 from pyct.branches.plan import Plan, plan
 from pyct.core.foundation.branch import Branch, Expression, Site
-from pyct.rewrite.ask import holds_its_own_check
+from pyct.execution.execute import ExecutionResult
+from pyct.results.record import DowngradeCount
+from pyct.rewrite.ask import READS_NO_INPUT, holds_its_own_check, recorded
+from pyct.rewrite.condition import HELD_COL, HELD_LINE, Rewrite, rewrite_code
 
 CHECK = Site("m.py", 3, 21)
 GUARD = Site("m.py", 3, 11)
 FLOAT_S: Expression = ["==", ["float", "s"], 1e-30]
+FILE = "<rewrite m:3:21>"
+OWN = Site(FILE, HELD_LINE, HELD_COL)
 
 
 def guarded_visits(*checks: tuple[Expression, bool], site: Site = CHECK) -> Plan:
@@ -106,3 +112,30 @@ def test_the_limit_counts_the_parts_of_every_earlier_visit() -> None:
     )
 
     assert not holds_its_own_check(made)
+
+
+def own_fork_rewrite(expression: str = 's == "1e-30"', fields: tuple[str, ...] = ()) -> Rewrite:
+    made = rewrite_code(expression, ("s", "order"), FILE, (), fields)
+    assert isinstance(made, Rewrite), made
+    return made
+
+
+def test_a_downgrade_in_the_rewrite_s_own_code_fails_it_beside_an_own_fork() -> None:
+    own = Branch(["==", "s", "'1e-30'"], False, OWN)
+    erf = DowngradeCount("erf", 1, Site(FILE, 5, 12))
+    result = ExecutionResult(frozenset(), (own,), downgrades=(erf,))
+
+    assert recorded(result, own_fork_rewrite()) == "pyct does not follow erf"
+
+
+def test_a_downgrade_outside_the_rewrite_s_own_code_is_left_out() -> None:
+    own = Branch(["==", "s", "'1e-30'"], False, OWN)
+    built = DowngradeCount("strip", 1, Site("m.py", 9, 11))
+    beside = ExecutionResult(frozenset(), (own,), downgrades=(built,))
+    alone = ExecutionResult(frozenset(), (), downgrades=(built,))
+    reads_a_field = own_fork_rewrite('order.code == "1e-30"', ("order",))
+
+    kept = recorded(beside, own_fork_rewrite())
+    assert not isinstance(kept, str)
+    assert kept.items == (Branch(own.expression, True, OWN),)
+    assert recorded(alone, reads_a_field) == f"{READS_NO_INPUT}: order.code"

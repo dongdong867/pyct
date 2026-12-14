@@ -109,7 +109,8 @@ def test_a_field_of_self_is_read_when_the_seed_names_self_after_another_paramete
     ran = run_rewrites(f"{OBJECTS}::Till.pay_over", {"n": 1, "self": {"code": "0"}}, provider)
 
     at = f"llm: summary for {file_of('objects')}:64:11"
-    assert f"{at}: {TOOK}" in llm_said(ran.said)
+    # n is left free, so the check finds 3 more inputs
+    assert f"{at}: took the wanted side on 4 inputs" in llm_said(ran.said)
     assert {"n": 1, "self": {"code": "1e-30"}} in covers(ran, 66)
 
 
@@ -135,7 +136,8 @@ def test_an_item_of_a_list_in_a_field_is_read() -> None:
 def test_a_method_of_a_field_s_value_is_called() -> None:
     ran = run_rewrites(PAY, order_seed(), FakeRewrites(['order.code.strip() == "1e-30"']))
 
-    assert f"{PAY_AT}: {TOOK}" in llm_said(ran.said)
+    # the spaces strip() drops are left free, so the check finds 3 more inputs
+    assert f"{PAY_AT}: took the wanted side on 4 inputs" in llm_said(ran.said)
     assert covers(ran, 6)
 
 
@@ -143,11 +145,14 @@ def test_a_method_of_a_field_s_value_is_called() -> None:
 def test_a_field_is_read_as_the_constructor_stored_it() -> None:
     ran = run_rewrites(PAY, order_seed("Trimmed"), FakeRewrites(['order.code == "1E-30"']))
 
-    assert f"{PAY_AT}: {TOOK}" in llm_said(ran.said)
-    [args] = covers(ran, 6)
-    order = args["order"]
-    assert isinstance(order, dict)
-    assert str(order["code"]).upper() == "1E-30"
+    # the constructor stores "1e-30" and "1E-30" both as "1E-30"
+    assert f"{PAY_AT}: took the wanted side on all 2 inputs it holds for" in llm_said(ran.said)
+    found = covers(ran, 6)
+    assert len(found) == 2
+    for args in found:
+        order = args["order"]
+        assert isinstance(order, dict)
+        assert str(order["code"]).upper() == "1E-30"
 
 
 # llm-rewrite-object-fields-reads-what-the-constructor-stored

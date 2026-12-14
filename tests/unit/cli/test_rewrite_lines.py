@@ -4,6 +4,7 @@ import pytest
 
 from pyct.cli.llm import note_line
 from pyct.core.foundation.branch import Site
+from pyct.rewrite.check import Checked
 from pyct.rewrite.notes import (
     RewriteDropped,
     RewriteFailed,
@@ -21,7 +22,19 @@ SITE = Site("/t/m.py", 7, 7)
     ("note", "line"),
     [
         (RewriteRead(SITE, 's == "1e-30"'), 'llm: summary for /t/m.py:7:7: s == "1e-30"'),
-        (RewriteTook(SITE), "llm: summary for /t/m.py:7:7: took the wanted side"),
+        (RewriteTook(SITE, None), "llm: summary for /t/m.py:7:7: took the wanted side"),
+        (
+            RewriteTook(SITE, Checked(4, False)),
+            "llm: summary for /t/m.py:7:7: took the wanted side on 4 inputs",
+        ),
+        (
+            RewriteTook(SITE, Checked(2, True)),
+            "llm: summary for /t/m.py:7:7: took the wanted side on all 2 inputs it holds for",
+        ),
+        (
+            RewriteTook(SITE, Checked(1, True)),
+            "llm: summary for /t/m.py:7:7: took the wanted side on the only input it holds for",
+        ),
         (
             RewriteFailed(SITE, 2, "the solver answered unknown"),
             "llm: summary for /t/m.py:7:7, try 2: the solver answered unknown",

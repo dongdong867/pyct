@@ -49,6 +49,14 @@ def test_a_child_that_returns_reads_as_the_same_call_in_process() -> None:
     assert isolated.branches
 
 
+def test_a_forked_input_binds_a_built_parameter_by_its_term() -> None:
+    ctx = ExecutionContext(fn=returns, file=__file__)
+
+    isolated = in_a_child(ctx, random.getstate(), {"x": 5}, None, {"x": ["+", "n", 1]})
+
+    assert [branch.expression for branch in isolated.branches] == [[">", ["+", "n", 1], 3]]
+
+
 @pytest.mark.parametrize(
     ("body", "failure"),
     [

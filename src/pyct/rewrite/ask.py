@@ -100,9 +100,9 @@ class Recorded:
 
 def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | str:
     """What a rewrite's run on an input puts in an ask, or why the run gives none: the reader
-    read no field, it raised or did not finish, pyct followed no value through an operation, or
-    it read no argument, or no value an input sets of the fields it reads. Only the forks and
-    facts the rewrite's own code recorded go in."""
+    read no field, it raised or did not finish, its own code called something pyct does not
+    follow, or it read no argument, or no value an input sets of the fields it reads. Only the
+    forks and facts the rewrite's own code recorded go in."""
     if isinstance(result, Unread):
         return result.reason
     if result.failure is not None:
@@ -110,6 +110,9 @@ def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | s
         verb = "raised" if failure.kind is FailureKind.TARGET_RAISED else "did not finish"
         return f"it {verb} on the input: {failure.detail}"
     file = rewrite.code.co_filename
+    not_followed = _not_followed(result, file)
+    if not_followed is not None:
+        return not_followed
     own = [
         at
         for at, fork in enumerate(result.branches)
@@ -118,7 +121,7 @@ def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | s
         and not fork.raising
     ]
     if not own:
-        return _none_own(result, rewrite)
+        return _none_own(rewrite)
     last = result.branches[own[-1]]
     kept = [fork for fork in result.branches[: own[-1]] if fork.site.file == file]
     forks = (*kept, dataclasses.replace(last, taken=True))
@@ -127,11 +130,16 @@ def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | s
     return Recorded(Plan(forks, aim, facts=_own_facts(result, file)).asked, last.taken)
 
 
-def _none_own(result: ExecutionResult, rewrite: Rewrite) -> str:
-    """Why a rewrite's run that recorded no fork of its own gives no ask."""
-    names = list(dict.fromkeys(entry.name for entry in result.downgrades))
-    if names:
-        return f"pyct does not follow {', '.join(names)}"
+def _not_followed(result: ExecutionResult, file: str) -> str | None:
+    """Why a run whose own code recorded a downgrade gives no ask, or None."""
+    names = list(
+        dict.fromkeys(entry.name for entry in result.downgrades if entry.site.file == file)
+    )
+    return f"pyct does not follow {', '.join(names)}" if names else None
+
+
+def _none_own(rewrite: Rewrite) -> str:
+    """Why a rewrite's run that recorded no fork and no downgrade of its own gives no ask."""
     if rewrite.fields:
         return f"{READS_NO_INPUT}: {', '.join(rewrite.fields)}"
     return READS_NO_ARGUMENT

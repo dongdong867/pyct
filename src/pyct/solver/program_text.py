@@ -6,7 +6,8 @@ import re
 from typing import Protocol
 
 from pyct.core.foundation.branch import Branch
-from pyct.solver.answer_size import longest_string
+from pyct.solver.answer_size import string_holds
+from pyct.solver.declared import Leaves
 from pyct.solver.dicts import DictTerms
 from pyct.solver.heads import SORTS
 from pyct.solver.lists import ListTerms
@@ -17,10 +18,11 @@ _SYMBOL = re.compile(r"[^\s()]+")
 
 
 class Body(Protocol):
-    """What a path's written conditions hand the text: their lists and dicts, the parts defined
-    once, each bound a form is exact inside, the items held finite, the lengths and sizes held
-    small, and each fork's assertion."""
+    """What a path's written conditions hand the text: the seed's leaves, their lists and dicts,
+    the parts defined once, each bound a form is exact inside, the items held finite, the lengths
+    and sizes held small, and each fork's assertion."""
 
+    leaves: Leaves
     lists: ListTerms
     dicts: DictTerms
     definitions: list[str]
@@ -52,7 +54,7 @@ def program_text(
     lines = ["(set-option :dump-unsat-cores true)"] if cores and (finites or body.holds) else []
     lines.append("(set-logic ALL)")
     lines += [f"(declare-const {constant} {sort})" for constant, sort in declared]
-    lines += [longest_string(constant) for constant, sort in declared if sort == SORTS[str]]
+    lines += _string_holds(prefix, body.leaves, declared)
     lines += [f"(declare-const {name} {sort})" for name, sort in terms.declared.items()]
     lines += dicts.declarations()
     bounds = [f"(assert {bound})" for bound in body.bounds if body.bounded]
@@ -73,6 +75,14 @@ def program_text(
     lines += [f"(get-value ({constant}))" for constant, _ in declared if constant in read]
     lines += [f"(get-value ({name}))" for name in [*terms.asked(), *dicts.asked()]]
     return "\n".join(lines) + "\n"
+
+
+def _string_holds(
+    prefix: tuple[Branch, ...], leaves: Leaves, declared: list[tuple[str, str]]
+) -> list[str]:
+    """The assertion that holds each declared string leaf to its size in an answer."""
+    strings = [constant for constant, sort in declared if sort == SORTS[str]]
+    return string_holds(prefix, leaves.kinds, leaves.constants, strings)
 
 
 def _read(definitions: list[str], lines: list[str]) -> str:

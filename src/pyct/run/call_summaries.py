@@ -12,10 +12,11 @@ runs.
 
 A function is skipped with no ask when no run of it kept its values going in, a receiver, a
 lookup's container or an argument pyct cannot write as JSON, when Python converts its answer to a
-plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is no
-int, float, str or bool. Its ask shows its source, when it is a Python function whose file reads,
-and else names it by its module and qualified name; then its recorded calls from every site, as
-`pyct.run.summary_runs` picks them, each written ``bin(5) -> '0b101'``.
+plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
+one a version cannot stand for (`pyct.core.entry.in_use.stands_for`). Its ask shows its source,
+when it is a Python function whose file reads, and else names it by its module and qualified
+name; then its recorded calls from every site, as `pyct.run.summary_runs` picks them, each
+written ``bin(5) -> '0b101'``.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from pyct.core.entry.in_use import answer_kind, stands_for
 from pyct.core.foundation.branch import Callee, LossRun, Site
 from pyct.results.record import InputRecord
 from pyct.results.source_files import SourceFiles
@@ -41,8 +43,6 @@ CONVERTS = frozenset(
 CONVERTED = "Python converts its answer"
 # why a function gets no ask when each run of it kept no values going in
 NO_RECORDED_RUN = "no recorded run"
-# the answers a version can stand for
-ANSWERS = (int, float, str, bool)
 
 
 def function_name(run: LossRun) -> str:
@@ -112,15 +112,13 @@ def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
 
 def skipped_because(function: AskedFunction) -> str | None:
     """Why a function gets no ask, or None when it gets one: no run of it kept its values, Python
-    converts its answer, or the first answer it recorded is not an int, float, str or bool."""
+    converts its answer, or the first answer it recorded is one a version cannot stand for."""
     if not function.runs:
         return NO_RECORDED_RUN
     if function.name.rsplit(".", 1)[-1] in CONVERTS:
         return CONVERTED
     answer = json.loads(function.runs[0].run.answer)
-    if isinstance(answer, ANSWERS):
-        return None
-    return "the answer is None" if answer is None else f"the answer is a {type(answer).__name__}"
+    return None if stands_for(answer) else f"the answer is {answer_kind(answer)}"
 
 
 def call_request(function: AskedFunction, files: SourceFiles) -> SummaryRequest:

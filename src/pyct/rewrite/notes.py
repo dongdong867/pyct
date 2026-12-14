@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from pyct.core.foundation.branch import Site
+from pyct.rewrite.check import Checked
 
 
 @dataclass(frozen=True)
@@ -18,9 +19,11 @@ class RewriteRead:
 
 @dataclass(frozen=True)
 class RewriteTook:
-    """The rewrite's input took the side the missed line needs at ``site``: the rewrite is kept."""
+    """The rewrite's input took the side the missed line needs at ``site``: the rewrite is kept,
+    and ``checked`` says how its check ended, None for a condition with no fork."""
 
     site: Site
+    checked: Checked | None
 
 
 @dataclass(frozen=True)
