@@ -216,6 +216,35 @@ def test_a_check_on_an_item_rules_out_each_earlier_value() -> None:
     assert fake.asks[2][-2:] == (ruled, ruled)
 
 
+@dataclass
+class ReadsALength(Checking):
+    """The run around the tries, running each rewrite as recording its own fork on the length of
+    the list ``xs``, which is no leaf of the input."""
+
+    def run_rewrite(
+        self, code: types.CodeType, args: Mapping[str, object]
+    ) -> ExecutionResult | Unread | str:
+        site = Site(code.co_filename, HELD_LINE, HELD_COL)
+        return ExecutionResult(frozenset(), (Branch(["==", ["len", "xs"], 3], False, site),))
+
+
+# llm-rewrite-kept
+def test_a_check_with_no_value_to_rule_out_asks_for_no_further_input() -> None:
+    # Given a rewrite whose own fork reads the length of a list, no value the input holds as a leaf
+    given = GivenUp(CONDITION, PLAN, Seed.of({"xs": [7, 1]}), MissWhy.TIMEOUT)
+    fake = ReadsALength(reply="len(xs) == 3", answer=Sat({}))
+    kept = Kept()
+
+    # When the tries run
+    found = Asking(fake, given, ABOUT, ("xs",), kept).tries(fake)
+
+    # Then the one ask the try makes is the only one, and the rewrite is kept with no check count
+    assert found == Tried(True, True)
+    assert len(fake.asks) == 1
+    assert len(fake.inputs) == 1
+    assert fake.notes[-1] == RewriteTook(SITE, None)
+
+
 def test_a_check_input_that_meets_the_stop_ends_the_tries() -> None:
     # Given a check whose further input meets the run's stop
     fake = checked_once(Sat({"s": "1E-30"}), Stop(StopKind.BUDGET))
