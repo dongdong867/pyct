@@ -138,4 +138,4 @@ def test_a_downgrade_outside_the_rewrite_s_own_code_is_left_out() -> None:
     kept = recorded(beside, own_fork_rewrite())
     assert not isinstance(kept, str)
     assert kept.items == (Branch(own.expression, True, OWN),)
-    assert recorded(alone, reads_a_field) == f"{READS_NO_INPUT}: order"
+    assert recorded(alone, reads_a_field) == f"{READS_NO_INPUT}: order.code"
