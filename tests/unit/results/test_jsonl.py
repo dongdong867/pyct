@@ -13,6 +13,7 @@ from pyct.core.foundation.branch import (
 from pyct.results.coverage import Coverage
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.jsonl import render, render_summary
+from pyct.results.llm_asks import LlmUse
 from pyct.results.printed import printed
 from pyct.results.record import (
     Aim,
@@ -22,6 +23,9 @@ from pyct.results.record import (
     Miss,
     MissWhy,
     RunResult,
+    SolverCounts,
+    SolverSeconds,
+    SolverTally,
     Source,
     Stop,
     StopKind,
@@ -291,6 +295,64 @@ def test_render_summary_sums_the_seconds_of_the_asks_by_answer() -> None:
     payload = summarized(SEED, solved, misses=(unsat, again))
 
     assert payload["solver_seconds"] == {"sat": 0.0, "unsat": 0.75, "unknown": 0.0, "timeout": 0.0}
+
+
+def _with_tally(tally: SolverTally | None) -> RunResult:
+    return RunResult(
+        entry="m::f",
+        records=(SEED,),
+        coverage=COVERAGE,
+        stopped=Stop(kind=StopKind.NO_FORK),
+        environment=ENVIRONMENT,
+        rewrite_solves=tally,
+    )
+
+
+# Given a run whose rewrite tries made 4 solves, all ending in a timeout
+# When the summary line is rendered
+# Then the two summary keys follow the solver keys, with the counts and the seconds to the
+# millisecond
+def test_render_summary_writes_the_summary_solves_beside_the_solver() -> None:
+    tally = SolverTally(
+        counts=SolverCounts(sat=0, unsat=0, unknown=0, timeout=4),
+        seconds=SolverSeconds(sat=0.0, unsat=0.0, unknown=0.0, timeout=3.6254),
+    )
+
+    payload = json.loads(render_summary(_with_tally(tally)))
+
+    assert list(payload)[3:7] == [
+        "solver",
+        "solver_seconds",
+        "summary_solves",
+        "summary_solve_seconds",
+    ]
+    assert payload["summary_solves"] == {"sat": 0, "unsat": 0, "unknown": 0, "timeout": 4}
+    assert payload["summary_solve_seconds"] == {
+        "sat": 0.0,
+        "unsat": 0.0,
+        "unknown": 0.0,
+        "timeout": 3.625,
+    }
+
+
+def test_render_summary_without_summary_solves_writes_today_s_keys() -> None:
+    payload = json.loads(render_summary(_with_tally(None)))
+
+    assert "summary_solves" not in payload
+    assert "summary_solve_seconds" not in payload
+
+
+def test_render_summary_keeps_the_llm_entry_beside_summary_solves() -> None:
+    tally = SolverTally(
+        counts=SolverCounts(sat=1, unsat=0, unknown=0, timeout=0),
+        seconds=SolverSeconds(sat=0.5, unsat=0.0, unknown=0.0, timeout=0.0),
+    )
+    use = LlmUse("openai:gpt-6-luna", ("summaries",), asks=2, tokens_in=10, tokens_out=5)
+
+    with_tally = json.loads(render_summary(_with_tally(tally), use))["llm"]
+    without = json.loads(render_summary(_with_tally(None), use))["llm"]
+
+    assert with_tally == without
 
 
 def test_render_summary_writes_the_coverage_the_way_an_input_line_does() -> None:
