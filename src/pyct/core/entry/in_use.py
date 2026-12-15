@@ -144,7 +144,7 @@ def gave(name: str, values: Iterable[object]) -> None:
         key = id(term)
         before = using.given.get(key, (term, _NONE))[1]
         using.given[key] = (term, before | {name})
-        walked = walked or (name not in before and (key in using.reads or key in using.clean))
+        walked = walked or (name not in before and _walked(term, using))
     if walked:
         using.reads.clear()
         using.clean.clear()
@@ -170,30 +170,42 @@ def summed(fork: Branch) -> Branch:
 
 def _versions_read(expression: Expression, using: _Using) -> frozenset[str]:
     """The names of the versions whose terms the expression is or holds. Each part walked joins
-    ``using.reads`` with the names it holds, or ``using.clean`` when it holds none, its inner
-    parts before it."""
+    ``using.reads`` with the names it holds, or ``using.clean`` when it holds none."""
     if not isinstance(expression, list):
         return _NONE
-    reads, clean = using.reads, using.clean
-    pending: list[tuple[list[Expression], list[list[Expression]] | None]] = [(expression, None)]
-    while pending:
-        part, inner = pending.pop()
-        key = id(part)
-        if key in reads or key in clean:
-            continue
-        if inner is None:
-            inner = [each for each in part if isinstance(each, list)]
-            pending.append((part, inner))
-            pending.extend((each, None) for each in inner)
-            continue
-        names = using.given.get(key, (part, _NONE))[1].union(
-            *(reads[id(each)][1] for each in inner if id(each) in reads)
+    for part in _unwalked(expression, using):
+        names = using.given.get(id(part), (part, _NONE))[1].union(
+            *(using.reads[id(each)][1] for each in part if _is_read(each, using))
         )
         if names:
-            reads[key] = (part, names)
+            using.reads[id(part)] = (part, names)
         else:
-            clean.add(key)
-    return reads.get(id(expression), (expression, _NONE))[1]
+            using.clean.add(id(part))
+    return using.reads.get(id(expression), (expression, _NONE))[1]
+
+
+def _is_read(part: Expression, using: _Using) -> bool:
+    return isinstance(part, list) and id(part) in using.reads
+
+
+def _unwalked(expression: list[Expression], using: _Using) -> list[list[Expression]]:
+    """The parts of the expression no walk has reached, each once and after its inner parts."""
+    order: list[list[Expression]] = []
+    seen: set[int] = set()
+    pending = [(expression, False)]
+    while pending:
+        part, expanded = pending.pop()
+        if expanded:
+            order.append(part)
+        elif not _walked(part, using) and id(part) not in seen:
+            seen.add(id(part))
+            pending.append((part, True))
+            pending.extend((each, False) for each in part if isinstance(each, list))
+    return order
+
+
+def _walked(part: list[Expression], using: _Using) -> bool:
+    return id(part) in using.reads or id(part) in using.clean
 
 
 def as_it_went_in(value: object) -> object:
