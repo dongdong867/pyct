@@ -3,7 +3,7 @@ pass's input takes the source of the fork it was aimed at."""
 
 import pytest
 
-from pyct.branches.plan import plan
+from pyct.branches.plan import Plan, plan
 from pyct.core.foundation.branch import Branch, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.execution.execute import ExecutionResult
 from pyct.results.record import InputRecord, Source
@@ -27,28 +27,47 @@ def test_a_record_holds_the_recorded_runs_of_its_call_s_loss_sites() -> None:
     assert InputRecord(args={}, forks=(), covered_lines=frozenset()).losses == ()
 
 
-def aimed(*, summary: bool) -> object:
+def aimed(*versions: str) -> Plan:
     forks = (
         Branch(["<", "x", 3], True, Site("m.py", 2, 3)),
-        Branch(
-            [">", "t", 3], False, Site("m.py", 5, 3), versions=frozenset({"m.f"} if summary else ())
-        ),
+        Branch([">", "t", 3], False, Site("m.py", 5, 3), versions=frozenset(versions)),
     )
-    return plan(forks)
+    wanted = plan(forks)
+    assert wanted is not None
+    return wanted
 
 
 @pytest.mark.parametrize(
-    ("summary", "given", "source"),
+    ("versions", "given", "source"),
     [
-        (True, Source.SOLVER, Source.REWRITE),
-        (False, Source.SOLVER, Source.SOLVER),
-        (True, Source.SUMMARY, Source.SUMMARY),
+        (("m.f",), Source.SOLVER, Source.REWRITE),
+        ((), Source.SOLVER, Source.SOLVER),
+        (("m.f",), Source.SUMMARY, Source.SUMMARY),
     ],
 )
 def test_a_pass_s_input_is_the_version_s_when_the_solver_aimed_at_a_marked_fork(
-    summary: bool, given: Source, source: Source
+    versions: tuple[str, ...], given: Source, source: Source
 ) -> None:
-    wanted = aimed(summary=summary)
-    assert wanted is not None
+    assert source_of(aimed(*versions), given, frozenset()) is source
 
-    assert source_of(wanted, given) is source  # type: ignore[arg-type]
+
+@pytest.mark.parametrize(
+    ("versions", "source"),
+    [
+        (("m.f",), Source.SOLVER),
+        (("m.f", "m.g"), Source.SOLVER),
+        (("m.f", "m.h"), Source.REWRITE),
+    ],
+)
+def test_an_input_for_a_timed_out_version_s_fork_says_solver(
+    versions: tuple[str, ...], source: Source
+) -> None:
+    # Given the fork aimed at, which the versions in `versions` made, with `m.f` and `m.g`
+    # taken out of use on a timeout
+    wanted = aimed(*versions)
+
+    # When the solver's answer for it gave an input
+    labeled = source_of(wanted, Source.SOLVER, frozenset({"m.f", "m.g"}))
+
+    # Then it says solver, unless a version of the fork is still in use
+    assert labeled is source

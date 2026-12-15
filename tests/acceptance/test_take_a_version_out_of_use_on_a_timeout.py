@@ -374,3 +374,22 @@ def test_a_timeout_on_a_dropped_version_s_fork_changes_nothing(
     assert [line for line in not_used(done) if BIN_NAME in line] == [], done.said
     assert len([line for line in not_used(done) if POW_NAME in line]) == 1, done.said
     assert [entry["state"] for entry in listed(done)] == ["dropped", "timed out"]
+
+
+# llm-version-out-of-use-on-timeout, no later input says `rewrite` for a fork of the version
+def test_no_later_input_says_rewrite_for_a_fork_of_the_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given `binned`, a version of `bin` that forks as it runs, and the solver timing out on
+    # `if t == "0b111":` alone, so it answers the version's other forks
+    # When pyct runs it, and the version goes out of use
+    done = run_binned(monkeypatch)
+    later = after_line(done, timed_out_line(BIN_NAME, BINNED_IF, 7))
+    first = len(done.records) - len(later)
+
+    # Then the inputs after the `not used` line include ones aimed at those forks, and none says
+    # `rewrite`, in the run's result or on its stdout line
+    assert any(record.aim is not None for record in later), done.said
+    for each, record in enumerate(later, first):
+        assert record.source is not Source.REWRITE, done.said
+        assert json.loads(done.printed[each][0])["source"] != "rewrite", done.said
