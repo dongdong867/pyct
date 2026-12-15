@@ -25,6 +25,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from pyct.core.entry.changed_arguments import argument_number
 from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError, answer_items, changed_items
 from pyct.core.entry.plain_copy import SCALARS
 from pyct.core.entry.plain_json import answer_text
@@ -133,12 +134,12 @@ def _disagreement(answer: dict[str, Any], run: AskedRun, name: str) -> str:
 
 
 def _changed_another_way(call: str, answer: dict[str, Any], run: AskedRun) -> str:
-    """The call, the argument by its place counted from 1, the list or dict the call changed it
-    to and the version's."""
+    """The call, the argument by its number in a line, the list or dict the call changed it to
+    and the version's."""
     index = answer["argument"]
     recorded = next(each for each in run.arguments if each.name == run.going_in[index].name)
     return (
-        f"{call} changed argument {index + 1} to {written_value(recorded.value)}, "
+        f"{call} changed argument {argument_number(index)} to {written_value(recorded.value)}, "
         f"the version changed it to {answer['changed']}"
     )
 

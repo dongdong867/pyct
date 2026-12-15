@@ -26,6 +26,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from pyct.core.entry.changed_arguments import argument_number
 from pyct.core.entry.in_use import answer_kind, stands_for
 from pyct.core.foundation.branch import Callee, LossRun, Site
 from pyct.results.record import InputRecord
@@ -144,7 +145,8 @@ def _written_run(name: str, run: AskedRun) -> str:
     the values going in."""
     names = [each.name for each in run.going_in]
     changes = "".join(
-        f", changed argument {names.index(each.name) + 1} to {written_value(each.value)}"
+        f", changed argument {argument_number(names.index(each.name))} "
+        f"to {written_value(each.value)}"
         for each in run.arguments
     )
     return f"{written_call(name, run.going_in)} -> {written_value(run.answer)}{changes}"

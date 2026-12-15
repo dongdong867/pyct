@@ -35,12 +35,9 @@ fewer than 3 times in the input, and a loss records its run
 (`pyct.core.entry.losses`). A judged call of a function with a version in use also keeps its
 receiver and each argument as it is given, a list or dict as a copy, and its answer may come
 back tracked, with no downgrade (`pyct.core.entry.calls_in_use`). Each tracked list or dict a
-judged call is given is checked once it answers, and a change the call made to one, which pyct
-did not follow, is a downgrade at the call's site that names the place of each argument it
-changed, unless a version in use stood for the call, recorded after the version ran and before
-the loss of its answer (`pyct.core.entry.changed_arguments`). A live
-input that records loss runs also records the run of such a call, whatever its answer, holding
-each argument it changed as it is after the call (`pyct.core.entry.losses`).
+judged call is given is checked once it answers (`pyct.core.entry.changed_arguments`), and a
+live input that records loss runs also records the run of a call that changed one
+(`pyct.core.entry.losses`).
 
 The calls start and answer in the order Python runs them, so the calls
 that started and have not answered are a stack, one per thread, and each
@@ -101,9 +98,9 @@ class _Open:
     downgrades the process had recorded when its last argument was in hand, and, while a live
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
-    arguments as it was given them (`pyct.core.entry.calls_in_use`). A judged call also notes
-    each tracked list or dict it is given, the place its next argument takes, and the place of
-    the first value it is given, 0 for a receiver (`pyct.core.entry.changed_arguments`)."""
+    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
+    tracked lists and dicts it is given, the place its next argument takes and the place of its
+    first value (`pyct.core.entry.changed_arguments`)."""
 
     __slots__ = (
         "at",
@@ -207,9 +204,7 @@ def answer[Result](
 ) -> Result:
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
     given is recorded, unless a version in use stood for the call, and a loss it shows, under
-    ``name``. Whether it shows a loss is decided before the change is recorded, since the decision
-    reads the count of downgrades. A call that changed one records its run of the site whatever
-    its answer (`pyct.core.entry.losses`)."""
+    ``name``."""
     if _ending():
         return result
     calls = _calls()
@@ -238,10 +233,9 @@ def answer[Result](
 
 
 def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
-    """The call's loss (`pyct.core.entry.losses.call_lost`): what the target gets, for a function
-    with a version in use the answer tracked, which records no downgrade, and each changed list or
-    dict holding its items tracked. The change is recorded unless the version stood for it."""
-    at = tuple((place - top.first, each) for place, each in changed)
+    """What the target gets from the call's loss (`pyct.core.entry.losses.call_lost`); the change
+    is recorded unless a version in use stood for it."""
+    at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
     arguments = losses.Arguments(top.given, at)
     got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
     if changed and not stood:

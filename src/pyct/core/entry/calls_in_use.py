@@ -58,7 +58,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast, override
 
-from pyct.core.entry import in_use
+from pyct.core.entry import changed_arguments, in_use
 from pyct.core.entry.in_use import (
     VERSION_SECONDS,
     VERSIONS_IN_USE,
@@ -194,11 +194,11 @@ def _changed_otherwise(
     site: Site, name: str, values: Sequence[object], changed: Sequence[tuple[int, object]]
 ) -> VersionDrop | None:
     """The drop for the first list or dict the version changed otherwise than the real call,
-    named by its place counted from 1; None when each matched."""
+    named by its number in a line; None when each matched."""
     for at, container in changed:
         if answer_text(values[at]) != answer_text(container):
             drop = _dropped(site, name, container, _written(values[at]), DropReason.MISMATCH)
-            return dataclasses.replace(drop, argument=at + 1)
+            return dataclasses.replace(drop, argument=changed_arguments.argument_number(at))
     return None
 
 

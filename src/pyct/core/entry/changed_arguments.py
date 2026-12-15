@@ -1,18 +1,18 @@
 """The tracked lists and dicts a watched call is given, each checked against its shadow once the
 call answers (`pyct.core.entry.watch`).
 
-A list or dict with a form is noted by its place among the values the watch is given: the
-callee's receiver at 0, when its callee is a bound method or a method written in C that belongs
-to an object, then each argument from 1, in the order the call writes them. A constant argument
-is never given, since the call passes it as written (`pyct.intercept.watch`), so it takes no
-place. Once the call answers, each is compared with its shadow, the items as pyct last saw them,
-by its length and by the identity of the item at each position, or of the value under each key
-the shadow holds, read through the base type's own methods so nothing is recorded. A change pyct
-follows inside the call, through the list's or dict's own methods, keeps the shadow as it is
-and names nothing. One that differs turns plain (`changed`), and, unless a version in use stood
-for the call (`pyct.core.entry.calls_in_use`), the call records one downgrade at its site, named
-by its callee's qualified name after the last dot, with the place of each argument it changed, in
-the sink of the first (`record`).
+A value the call is given has three counts, each with one function here:
+
+- its place, in `Downgrade.changed`: the callee's receiver at 0, when its callee has one, then
+  each argument from 1 as the call writes it, a constant left out since the call passes it as
+  written (`pyct.intercept.watch`);
+- its position among the values the watch wrote, a receiver first, where an argument comes at
+  its place less ``first``, the place of the first value (`position`);
+- its number in a line, counted from 1 with a receiver as 1 (`argument_number`).
+
+A list or dict that no longer matches its shadow turns plain, and, unless a version in use
+stood for the call (`pyct.core.entry.calls_in_use`), the call records one downgrade at its site
+(`record`). A change pyct follows inside the call leaves the shadow as it is and names nothing.
 """
 
 from __future__ import annotations
@@ -46,6 +46,17 @@ def noted(held: Noted | None, place: int, value: object) -> Noted | None:
     return kept
 
 
+def position(place: int, first: int) -> int:
+    """The position among the watch's values of the value at ``place``, ``first`` being the place
+    of the first value, 0 with a receiver and 1 without."""
+    return place - first
+
+
+def argument_number(at: int) -> int:
+    """The number a line gives the value at position ``at`` among the call's values."""
+    return at + 1
+
+
 def changed(held: Noted) -> Noted:
     """Each noted list or dict the call changed, by its place, each turned plain."""
     return [(place, container) for place, container in held if not _current(container)]
@@ -60,8 +71,8 @@ def record(changed: Noted, callee: object, written: str) -> None:
 
 
 def _current(container: ListState | DictState) -> bool:
-    """Whether the form still describes the list or dict at every position or key, which turns
-    it plain when it does not. One already plain changed nothing pyct follows."""
+    """Whether the form still describes the list or dict, which turns it plain when it does not;
+    one already plain changed nothing pyct follows."""
     if container.expression is None:
         return True
     if isinstance(container, ListState):
