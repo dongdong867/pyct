@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from pyct.core.foundation.branch import Site
+from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.rewrites import CONCRETE, TIGHT, request_text
 from pyct.results.causes import Condition
 from pyct.results.record import Source, StopKind
@@ -90,6 +91,7 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_for_a_tight_rewrit
     assert earlier.solver_gave_up is False
     text = request_text(provider.requests[1])
     assert TIGHT in text
+    assert llm_rewrites.SOLVER_HANDLES in text
     assert "concrete" not in text
 
 
