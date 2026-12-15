@@ -13,7 +13,7 @@ from pyct.core.entry import in_use, losses, watch
 from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation import escapes
-from pyct.core.foundation.branch import Downgrade, DropReason, SinkItem, VersionDrop
+from pyct.core.foundation.branch import Downgrade, DropReason, LossRun, SinkItem, VersionDrop
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
@@ -102,3 +102,32 @@ def test_a_version_that_raises_on_a_changing_call_is_dropped_and_names_the_chang
     ]
     [change] = [item for item in sink if isinstance(item, Downgrade) and item.changed]
     assert (change.name, change.changed) == ("heappush", (1,))
+
+
+def test_a_drop_past_a_site_s_first_runs_keeps_the_run_as_the_call_was_given_it() -> None:
+    # Given a version of `heappush` that only appends, which agrees with the real call on a list
+    # whose items are smaller than the pushed one
+    def appending(heap: list[object], item: object) -> object:
+        heap.append(item)
+        return None
+
+    with using("_heapq.heappush", appending) as sink:
+        lists = [[1], [2], [3], [9]]
+        n = ConcolicInt.made(5, expression="n", sink=sink)
+
+        # When one call site pushes 5 four times, the fourth onto a list the version gets wrong
+        for each in lists:
+            items = ConcolicList.made(
+                [ConcolicInt.made(each[0], ["[]", "items", 0], sink)], "i", sink
+            )
+            answer(called(heapq.heappush)(given(items), given(n)), "heapq.heappush")
+
+    # Then the version is dropped on the fourth call, and the run kept for the drop holds the list
+    # the call was given, not the list the version changed
+    [drop] = [item for item in sink if type(item) is VersionDrop]
+    runs = [item for item in sink if isinstance(item, LossRun)]
+    assert drop.run == len(runs) - 1
+    assert [(each.name, each.value) for each in runs[drop.run].going_in] == [
+        ("arg1", "[9]"),
+        ("arg2", "5"),
+    ]
