@@ -17,11 +17,11 @@ HEAPIFIED = "targets.summaries.calls::heapified"
 UPDATED = "targets.summaries.calls::updated"
 PUSH_SEED = '{"items": [3], "n": 5}'
 # `heapq.heappush(items, n)` in `pushed`, and its `return "seven"`
-PUSH_LINE, PUSHED_SEVEN = 147, 149
+PUSH_LINE, PUSHED_SEVEN = 155, 157
 # `if items[0] == 7:` in `heapified`
-HEAPIFIED_TEST = 157
+HEAPIFIED_TEST = 165
 # `dict.update(d, {"k": n})` in `updated`, and its `return "seven"`
-UPDATE_LINE, UPDATED_SEVEN = 163, 165
+UPDATE_LINE, UPDATED_SEVEN = 171, 173
 
 
 def why_of(stderr: str, line: int) -> str:

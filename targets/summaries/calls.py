@@ -140,6 +140,14 @@ def first_field(s: str) -> str:
     return "other"
 
 
+def paired(n: int) -> str:
+    t = bin(n)
+    k = pow(n, 1, 4)
+    if len(t) == k + 3:
+        return "paired"
+    return "other"
+
+
 # `heapq` is imported inside each function below, so that no line above moves
 def pushed(items: list[int], n: int) -> str:
     import heapq
@@ -172,12 +180,4 @@ def popped(items: list[int]) -> str:
     smallest = heapq.heappop(items)
     if smallest + items[0] == 8:
         return "eight"
-    return "other"
-
-
-def paired(n: int) -> str:
-    t = bin(n)
-    k = pow(n, 1, 4)
-    if len(t) == k + 3:
-        return "paired"
     return "other"

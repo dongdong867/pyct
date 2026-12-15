@@ -55,7 +55,7 @@ BINNED_IF = 23
 # `if k == 5:` in `deep`, whose fork reads the last `pow` call's value
 DEEP_IF = 45
 # `if len(t) == k + 3:` in `paired`, whose fork reads `bin(n)`'s and `pow(n, 1, 4)`'s values
-PAIRED_IF = 181
+PAIRED_IF = 146
 # a version of int's `__pow__` that forks on the sign of its tracked base at each call site
 SIGNED = code_reply(
     "def __pow__(self, other, mod=None):\n"
