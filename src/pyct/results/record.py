@@ -57,12 +57,15 @@ class Aim:
 class DowngradeCount:
     """A run of consecutive calls of one method or dunder, at one site, that dropped the condition.
 
-    ``site`` is where the calls were made, found as a fork's site is.
+    ``site`` is where the calls were made, found as a fork's site is. ``changed`` holds the
+    places of the arguments a watched call changed (``Downgrade.changed``), empty for any other
+    downgrade.
     """
 
     name: str
     count: int
     site: Site
+    changed: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -195,8 +198,9 @@ class Environment:
 
 @dataclass(frozen=True)
 class SolverCounts:
-    """How many of the passes' asks ended in each answer. An answer the run's asker gave in
-    the solver's place counts under that answer."""
+    """How many asks of one group ended in each answer, the passes' or the rewrite tries'. In
+    the passes' tally, an answer the run's asker gave in the solver's place counts under that
+    answer."""
 
     sat: int
     unsat: int
@@ -206,15 +210,24 @@ class SolverCounts:
 
 @dataclass(frozen=True)
 class SolverSeconds:
-    """How many seconds the passes' asks took, summed by the answer each ended in. An answer
-    the run's asker gave in the solver's place adds 0.0 for an ``unsat`` given before any ask,
-    and, for a ``timeout`` given once a kept rewrite's run and ask used up the pick's limit, the
-    seconds those took."""
+    """How many seconds the asks of one group took, the passes' or the rewrite tries', summed by
+    the answer each ended in. In the passes' tally, an answer the run's asker gave in the
+    solver's place adds 0.0 for an ``unsat`` given before any ask, and, for a ``timeout`` given
+    once a kept rewrite's run and ask used up the pick's limit, the seconds those took."""
 
     sat: float
     unsat: float
     unknown: float
     timeout: float
+
+
+@dataclass(frozen=True)
+class SolverTally:
+    """The solves a rewrite's tries made, by the answer each ended in, and the seconds they
+    took. A solve the solver failed on counts in no bucket."""
+
+    counts: SolverCounts
+    seconds: SolverSeconds
 
 
 @dataclass(frozen=True)
@@ -228,6 +241,7 @@ class RunResult:
     ``deadline`` is the monotonic instant the run's budget ends, None with no budget.
     ``goal`` is what the run was for.
     ``summaries`` is each loss site the summaries tool sent an ask for, in code order.
+    ``rewrite_solves`` is the solves the rewrites tool's tries made, None when none made one.
     """
 
     entry: str
@@ -240,6 +254,7 @@ class RunResult:
     deadline: float | None = None
     goal: Goal = Goal.COVERAGE
     summaries: tuple[VersionSummary, ...] = ()
+    rewrite_solves: SolverTally | None = None
 
     @property
     def inputs(self) -> int:
@@ -255,7 +270,8 @@ class RunResult:
         An input a pass's sat ask gave is its one ``sat``, whether the solver
         or a kept rewrite's ask gave it. Every other answer of a pass's ask gave
         no input and is already a miss. The asks a rewrite's try makes between
-        passes are not counted, and neither is the input such a try runs.
+        passes are not counted here, and neither is the input such a try runs;
+        ``rewrite_solves`` holds them.
         """
         whys = [miss.why for miss in self.misses]
         return SolverCounts(
@@ -269,7 +285,7 @@ class RunResult:
     def solver_seconds(self) -> SolverSeconds:
         """The seconds of the passes' asks, summed by the answer each ended in: the ask of an
         input a pass's ask gave was sat, and every other pass's ask is a miss. The asks a
-        rewrite's try makes between passes are not counted."""
+        rewrite's try makes between passes are not counted here; ``rewrite_solves`` holds them."""
         given = [record.solver_seconds for record in self.records]
         by_why = {why: 0.0 for why in MissWhy}
         for miss in self.misses:
@@ -326,7 +342,8 @@ def why_uncovered(
                 Walked(record.forks, record.failure is not None, record.covered_lines, record.facts)
                 for record in records
             ]
-            run = Run(walked, tries, stop_at=stop_at, lost=_lost(records, pace))
+            lost, changed = _losses(records, pace)
+            run = Run(walked, tries, stop_at=stop_at, lost=lost, changed=changed)
     # what the inputs ran, without the import's lines: a function only the import called is
     # one no input entered, and its lines the import skipped are not called
     ran = frozenset[int]().union(*(record.covered_lines for record in records))
@@ -346,14 +363,22 @@ def _from_a_pass(record: InputRecord) -> bool:
     return record.source is Source.SOLVER
 
 
-def _lost(records: Sequence[InputRecord], pace: Pace) -> dict[Site, tuple[str, ...]]:
-    """The names of the downgrades the inputs recorded at each site, in the order first
-    recorded, each a step of ``pace``."""
+def _losses(
+    records: Sequence[InputRecord], pace: Pace
+) -> tuple[dict[Site, tuple[str, ...]], dict[Site, dict[str, frozenset[int]]]]:
+    """The names of the downgrades the inputs recorded at each site that changed no argument, in
+    the order first recorded, and, by site, the places each call that changed arguments changed
+    in any input (``DowngradeCount.changed``), by its name. Each entry is a step of ``pace``."""
     names: dict[Site, dict[str, None]] = {}
+    changed: dict[Site, dict[str, frozenset[int]]] = {}
     for record in records:
         for entry in pace.each(record.downgrades):
-            names.setdefault(entry.site, {})[entry.name] = None
-    return {site: tuple(held) for site, held in names.items()}
+            if entry.changed:
+                calls = changed.setdefault(entry.site, {})
+                calls[entry.name] = calls.get(entry.name, frozenset()) | set(entry.changed)
+            else:
+                names.setdefault(entry.site, {})[entry.name] = None
+    return {site: tuple(held) for site, held in names.items()}, changed
 
 
 def _tries(

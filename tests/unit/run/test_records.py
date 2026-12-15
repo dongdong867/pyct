@@ -6,8 +6,9 @@ import pytest
 from pyct.branches.plan import Plan, plan
 from pyct.core.foundation.branch import Branch, Changed, GoingIn, LossKind, LossRun, Site
 from pyct.execution.execute import ExecutionResult
-from pyct.results.record import InputRecord, Source
-from pyct.run.records import record_of, source_of
+from pyct.results.record import InputRecord, SolverCounts, SolverSeconds, SolverTally, Source
+from pyct.run.records import record_of, solver_tally, source_of
+from pyct.solver.answer import Error, Timeout
 
 RUN = LossRun(
     Site(file="m.py", line=3, col=4),
@@ -71,3 +72,9 @@ def test_an_input_for_a_timed_out_version_s_fork_says_solver(
 
     # Then it says solver, unless a version of the fork is still in use
     assert labeled is source
+
+
+def test_a_tally_leaves_out_a_solve_the_solver_failed_on() -> None:
+    tally = solver_tally([(Timeout(), 1.5), (Error("cvc5 crashed"), 0.25)])
+
+    assert tally == SolverTally(SolverCounts(0, 0, 0, 1), SolverSeconds(0.0, 0.0, 0.0, 1.5))

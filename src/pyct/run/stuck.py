@@ -38,7 +38,7 @@ from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
 from pyct.config.goal import Goal
 from pyct.core.foundation.branch import Branch
-from pyct.results.causes import Condition, Reason, SourceKind, WhyEntry
+from pyct.results.causes import LOSS_KINDS, Condition, Reason, WhyEntry
 from pyct.results.coverage import Progress, no_gain
 from pyct.results.graphs import LONGEST_STRETCH
 from pyct.results.record import InputRecord, Source, Stop
@@ -170,7 +170,7 @@ def owner(entry: WhyEntry) -> Kind | None:
         gave_up = tries is not None and (tries.timeout or tries.unknown or tries.unsat)
         return Kind.REWRITES if gave_up else None
     if entry.reason is Reason.NO_FORK:
-        lost = any(source.kind is SourceKind.LOST for source in entry.sources or ())
+        lost = any(source.kind in LOSS_KINDS for source in entry.sources or ())
         return Kind.SUMMARIES if lost else Kind.REWRITES
     if entry.reason in (Reason.HANDLER, Reason.ENDED_BEFORE):
         return Kind.GUESSES

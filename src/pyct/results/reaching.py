@@ -61,8 +61,9 @@ class _Walk[T]:
         return state
 
     def expression(self, node: ast.AST, state: State[T]) -> None:
-        """Note each name an expression reads, and bind each walrus, in the order they run. A
-        walrus in a part that can be skipped adds its binding to the name's others."""
+        """Note each name an expression reads, and bind each walrus and each call, after its
+        parts, in the order they run. A binding in a part that can be skipped adds to the
+        name's others."""
         pending: list[tuple[ast.AST, bool, bool]] = [(node, False, False)]
         while pending:
             self.step()
@@ -74,7 +75,7 @@ class _Walk[T]:
                 continue
             if isinstance(each, ast.Name) and isinstance(each.ctx, ast.Load):
                 self._note(each, state)
-            if isinstance(each, ast.NamedExpr):
+            if isinstance(each, ast.NamedExpr | ast.Call):
                 pending.append((each, True, maybe))
             parts = reversed(_in_order(each))
             pending.extend((part, False, maybe or skipped) for part, skipped in parts)

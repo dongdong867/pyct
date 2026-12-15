@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Set
+from collections.abc import Mapping, Sequence, Set
 from typing import assert_never
 
 from pyct.branches.compare import compare
 from pyct.branches.plan import Plan
 from pyct.execution.execute import ExecutionResult
-from pyct.results.record import InputRecord, MissWhy, Source
-from pyct.solver.answer import Timeout, Unknown, Unsat
+from pyct.results.record import (
+    InputRecord,
+    MissWhy,
+    SolverCounts,
+    SolverSeconds,
+    SolverTally,
+    Source,
+)
+from pyct.solver.answer import Answer, Error, Sat, Timeout, Unknown, Unsat
 
 
 def miss_why(answer: Unsat | Unknown | Timeout) -> MissWhy:
@@ -27,6 +34,32 @@ def miss_why(answer: Unsat | Unknown | Timeout) -> MissWhy:
             return MissWhy.TIMEOUT
         case _:
             assert_never(answer)
+
+
+def solver_tally(solves: Sequence[tuple[Answer, float]]) -> SolverTally | None:
+    """The tally of the solves a rewrite's tries made, each an answer and the seconds it took,
+    or None when no solve was made."""
+    if not solves:
+        return None
+    sat: list[float] = []
+    given_up: dict[MissWhy, list[float]] = {why: [] for why in MissWhy}
+    for answer, took in solves:
+        match answer:
+            case Sat():
+                sat.append(took)
+            case Unsat() | Unknown() | Timeout():
+                given_up[miss_why(answer)].append(took)
+            case Error():
+                pass
+            case _:
+                assert_never(answer)
+    unsat, unknown, timeout = (
+        given_up[why] for why in (MissWhy.UNSAT, MissWhy.UNKNOWN, MissWhy.TIMEOUT)
+    )
+    return SolverTally(
+        SolverCounts(len(sat), len(unsat), len(unknown), len(timeout)),
+        SolverSeconds(sum(sat), sum(unsat), sum(unknown), sum(timeout)),
+    )
 
 
 def record_of(

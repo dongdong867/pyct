@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from pyct.binding.bind import Seed
 from pyct.config.limits import Limits
 from pyct.results.coverage import Coverage, Scope
-from pyct.results.record import Environment, RunResult, Source
+from pyct.results.record import Environment, InputRecord, RunResult, Source
 from pyct.run.as_found import modules_as_found
 from pyct.run.bounds import Bounds
 from pyct.run.defaults import with_defaults
@@ -101,12 +101,10 @@ def run(
     summaries, rewrites = _tools(setup, target, told, limit, inputs)
     loop = _loop(inputs, bounds, told, summaries, rewrites)
     looped = _went(loop, starts, summaries)
-    covered = frozenset[int]().union(*(record.covered_lines for record in looped.records))
     return RunResult(
         entry=target.spec,
         records=looped.records,
-        # the import's lines count once, for the run, and in no input's coverage
-        coverage=Coverage.of(scope, covered | target.import_lines),
+        coverage=_coverage(scope, looped.records, target.import_lines),
         stopped=looped.stop,
         environment=_environment(cvc5, inputs.isolated),
         misses=looped.misses,
@@ -115,7 +113,17 @@ def run(
         deadline=loop.bounds.until,
         goal=limits.goal,
         summaries=() if summaries is None else summaries.states(),
+        rewrite_solves=None if rewrites is None else rewrites.tally(),
     )
+
+
+def _coverage(
+    scope: Scope, records: Sequence[InputRecord], import_lines: frozenset[int]
+) -> Coverage:
+    """The inputs' lines with the import's, which count once, for the run, and in no input's
+    coverage."""
+    covered = frozenset[int]().union(*(record.covered_lines for record in records))
+    return Coverage.of(scope, covered | import_lines)
 
 
 def _went(loop: Loop, starts: Sequence[Start], summaries: Summaries | None) -> Looped:

@@ -18,6 +18,7 @@ from pyct.results.record import (
     RunResult,
     SolverCounts,
     SolverSeconds,
+    SolverTally,
 )
 from pyct.results.why_render import why_json
 
@@ -61,6 +62,7 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
         "inputs": result.inputs,
         "solver": _counts(result.solver),
         "solver_seconds": _totals(result.solver_seconds),
+        **_summary_solves(result.rewrite_solves),
         "misses": [_miss(miss) for miss in result.misses],
         "covered": _numbers(result.coverage.covered),
         "total": dict(result.coverage.total),
@@ -111,6 +113,16 @@ def _counts(counts: SolverCounts) -> dict[str, int]:
         "unsat": counts.unsat,
         "unknown": counts.unknown,
         "timeout": counts.timeout,
+    }
+
+
+def _summary_solves(tally: SolverTally | None) -> dict[str, dict[str, int] | dict[str, float]]:
+    """The two summary keys, none for a run whose tries made no solve."""
+    if tally is None:
+        return {}
+    return {
+        "summary_solves": _counts(tally.counts),
+        "summary_solve_seconds": _totals(tally.seconds),
     }
 
 

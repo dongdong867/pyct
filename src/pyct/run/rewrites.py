@@ -54,7 +54,7 @@ from pyct.core.foundation.branch import Branch, Fact
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Condition, Reason, WhyEntry
 from pyct.results.llm_asks import Why
-from pyct.results.record import Aim, InputRecord, Source, Stop
+from pyct.results.record import Aim, InputRecord, SolverTally, Source, Stop
 from pyct.rewrite.ask import GivenUp, Unread, holds_its_own_check
 from pyct.rewrite.condition import FUNCTION, READER
 from pyct.rewrite.kept import Kept
@@ -77,7 +77,7 @@ from pyct.run.model_runs import (
 )
 from pyct.run.notes import AskSkipped
 from pyct.run.process import InputStartError
-from pyct.run.records import miss_why
+from pyct.run.records import miss_why, solver_tally
 from pyct.run.stuck import Handled, Kind, Moment, Outcome, Running, going
 from pyct.run.target import Target, argument_checks, execution_context
 from pyct.run.tell import Ask, Told
@@ -91,7 +91,8 @@ NO_INPUT_RAN = "no input ran the condition"
 
 class Rewrites(Asker):
     """The rewrites tool for one run: the picks whose asks gave up, by condition, the rewrites
-    kept, and the conditions the last pass's kept rewrites stood in for."""
+    kept, the conditions the last pass's kept rewrites stood in for, and the solves the tries
+    made."""
 
     kind = Kind.REWRITES
 
@@ -109,6 +110,7 @@ class Rewrites(Asker):
         self.given_up: dict[Condition, GivenUp] = {}
         self.kept = Kept(target.self_name)
         self._used: tuple[Condition, ...] = ()
+        self._solves: list[tuple[Answer, float]] = []
         context = execution_context(target)
         # how a rewrite's child builds the objects it reads fields of, as each input does
         self.building = Building(context.home, context.checks, context.self_build)
@@ -131,10 +133,17 @@ class Rewrites(Asker):
             if isinstance(given, Outcome):
                 outcomes.append(given)
                 continue
-            tried = self._asking(given).tries(_Around(moment.run, self.told, self.building))
+            tried = self._asking(given).tries(
+                _Around(moment.run, self.told, self.building, self._solves)
+            )
             asked = asked or tried.asked
             outcomes.append(self._outcome(tried))
         return Handled(tuple(outcomes), asked)
+
+    def tally(self) -> SolverTally | None:
+        """The solves the tries made this run, by answer, or None when they made none. A pass's
+        ask, a kept rewrite's included, is never among them."""
+        return solver_tally(self._solves)
 
     def _given(self, entry: WhyEntry, run: Running) -> GivenUp | Outcome:
         """What an entry's tries are about: the plan kept for a ``not taken`` entry's condition,
@@ -250,10 +259,17 @@ class _Around:
     """The run as a condition's tries see it, at one moment, and how a rewrite's child builds
     the objects it reads fields of."""
 
-    def __init__(self, run: Running, told: Told, building: Building) -> None:
+    def __init__(
+        self,
+        run: Running,
+        told: Told,
+        building: Building,
+        solves: list[tuple[Answer, float]],
+    ) -> None:
         self.run = run
         self.told = told
         self.building = building
+        self.solves = solves
 
     def going(self) -> bool:
         return going(self.run)
@@ -264,14 +280,15 @@ class _Around:
 
     def ask(self, asked: tuple[Branch | Fact, ...], given: GivenUp) -> Answer | None:
         """The solver's answer to ``asked`` alone, from ``given``'s input, within the seconds
-        one ask gets, its programs handed out as the run's asks are; None when no time is
-        left."""
+        one ask gets, its programs handed out as the run's asks are and its answer and seconds
+        kept; None when no time is left."""
         limit = self._limit()
         if limit <= 0:
             return None
         wanted = given.plan or _own_fork_plan(asked, given.path)
         solved = solver_answer(wanted, given.origin, limit, asked)
         self.run.tell_ask(solved.asked)
+        self.solves.append((solved.answer, solved.seconds))
         return solved.answer
 
     def _limit(self) -> float:

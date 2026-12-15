@@ -316,10 +316,12 @@ class _Facts:
         downgrade record, and stays its own however far it grows.
         """
         count, line, col = COUNTED.unpack_from(payload)
-        name, file = payload[COUNTED.size :].decode(errors="surrogatepass").split("\0")
-        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col))
+        name, file, *places = payload[COUNTED.size :].decode(errors="surrogatepass").split("\0")
+        changed = tuple(int(place) for place in places[0].split(",")) if places else ()
+        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col), changed)
         last = self.downgrades[-1] if self.downgrades else None
-        if carries_on and last is not None and (last.name, last.site) == (name, entry.site):
+        counted = (name, entry.site, changed)
+        if carries_on and last is not None and (last.name, last.site, last.changed) == counted:
             self.downgrades[-1] = entry
         else:
             self.downgrades.append(entry)
@@ -331,7 +333,7 @@ class _Facts:
             return
         (count,) = WORD.unpack_from(view, self.counted_at + HEAD.size)
         last = self.downgrades[-1]
-        self.downgrades[-1] = DowngradeCount(last.name, count, last.site)
+        self.downgrades[-1] = DowngradeCount(last.name, count, last.site, last.changed)
 
     def _fork(self, value: object) -> Branch:
         match value:
@@ -371,7 +373,7 @@ class _Facts:
 
     def _drop(self, value: object) -> VersionDrop:
         """A called function's dropped version, read from its site, its name, its two values, its
-        reason and the position of its run."""
+        reason, the position of its run, and the changed argument's place when it has one."""
         match value:
             case [
                 str() as file,
@@ -382,10 +384,12 @@ class _Facts:
                 str() as got,
                 str() as why,
                 int() | None as run,
-            ]:
+                *argument,
+            ] if len(argument) <= 1 and all(type(each) is int for each in argument):
                 site = self._site(file, line, col)
-                return VersionDrop(site, name, held, got, DropReason(why), run)
-        raise ValueError("a drop is [file, line, col, name, value, got, reason, run]")
+                place = argument[0] if argument else None
+                return VersionDrop(site, name, held, got, DropReason(why), run, place)
+        raise ValueError("a drop is [file, line, col, name, value, got, reason, run] and its place")
 
     def _site(self, file: str, line: int, col: int) -> Site:
         """The one ``Site`` for this place, made the first time a fork names it."""

@@ -52,7 +52,7 @@ class Heard:
     def line(self, number: int) -> None:
         self.rest.append(number)
 
-    def downgrade(self, name: str, site: Site, count: int) -> None:
+    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None:
         self.rest.append((name, site, count))
 
     def bound(self, note: str) -> None:

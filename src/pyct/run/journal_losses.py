@@ -2,12 +2,13 @@
 ``journal`` and read back by ``journal_reader``.
 
 A loss record holds a recorded run of a loss site (``LossRun``): its site's
-line and column as two i64, how many values went in and whether it names a
-callee as two u32, then its file, its name and its kind, for each value
-going in its name, ``1`` or ``0`` for whether it was tracked, and its JSON
-text, then the answer's JSON text, and, for a callee, its module, its
-qualified name, its code's file and its first line, each empty when it has
-none, a NUL between each.
+line and column as two i64, how many values went in, how many arguments the
+call changed and whether it names a callee as three u32, then its file, its
+name and its kind, for each value going in its name, ``1`` or ``0`` for
+whether it was tracked, and its JSON text, then the answer's JSON text, for
+each changed argument its name and its JSON text, and, for a callee, its
+module, its qualified name, its code's file and its first line, each empty
+when it has none, a NUL between each.
 
 Each field is written as UTF-8 that keeps a lone surrogate, as a file's name can hold one.
 """
@@ -27,8 +28,9 @@ from pyct.core.foundation.branch import (
     Site,
 )
 
-# a recorded run's site's line and column, how many values went in and whether it names a callee
-RUN_HEAD = struct.Struct("<qqII")
+# a recorded run's site's line and column, how many values went in, how many arguments it changed
+# and whether it names a callee
+RUN_HEAD = struct.Struct("<qqIII")
 
 # how a reader makes the one ``Site`` of a place from its file, line and column
 type Sites = Callable[[str, int, int], Site]
@@ -38,24 +40,30 @@ def loss_payload(run: LossRun) -> bytes:
     """A recorded run of a loss site, as its record's payload."""
     site, callee = run.site, run.callee
     fields = [site.file, run.name, run.kind.value, *_written(run.going_in)]
-    fields.append(run.changed[0].value)
+    answer, *arguments = run.changed
+    fields.append(answer.value)
+    fields += [field for each in arguments for field in (each.name, each.value)]
     if callee is not None:
         line = "" if callee.line is None else str(callee.line)
         fields += [callee.module, callee.qualname, callee.file or "", line]
-    head = RUN_HEAD.pack(site.line, site.col, len(run.going_in), callee is not None)
+    head = RUN_HEAD.pack(site.line, site.col, len(run.going_in), len(arguments), callee is not None)
     return head + _joined(fields)
 
 
 def loss_run(payload: bytes, sites: Sites) -> LossRun:
     """A recorded run of a loss site, read from its record's payload."""
-    line, col, going_in, named = RUN_HEAD.unpack_from(payload)
+    line, col, going_in, arguments, named = RUN_HEAD.unpack_from(payload)
     file, name, kind, *fields = _fields(payload)
-    if named not in (0, 1) or len(fields) != 3 * going_in + 1 + 4 * named:
-        raise ValueError("a loss run holds three fields a value going in, its answer, its callee")
-    ins = _going_in(fields[: 3 * going_in])
-    answer, *callee = fields[3 * going_in :]
-    called = _callee(callee) if named else None
-    changed = (Changed(ANSWER, answer),)
+    held = 3 * going_in
+    if named not in (0, 1) or len(fields) != held + 1 + 2 * arguments + 4 * named:
+        raise ValueError(
+            "a loss run holds three fields a value going in, its answer, two fields a changed "
+            "argument, its callee"
+        )
+    ins = _going_in(fields[:held])
+    answer, *rest = fields[held:]
+    changed = (Changed(ANSWER, answer), *_arguments(rest[: 2 * arguments]))
+    called = _callee(rest[2 * arguments :]) if named else None
     return LossRun(sites(file, line, col), name, LossKind(kind), ins, changed, called)
 
 
@@ -80,6 +88,11 @@ def _going_in(fields: Sequence[str]) -> tuple[GoingIn, ...]:
     if any(tracked not in ("0", "1") for _, tracked, _ in held):
         raise ValueError("a name going in is marked 1 for tracked or 0")
     return tuple(GoingIn(name, value, tracked == "1") for name, tracked, value in held)
+
+
+def _arguments(fields: Sequence[str]) -> tuple[Changed, ...]:
+    """The changed arguments, two fields each: a name and a value."""
+    return tuple(Changed(fields[at], fields[at + 1]) for at in range(0, len(fields), 2))
 
 
 def _callee(fields: Sequence[str]) -> Callee:
