@@ -6,8 +6,8 @@ import types
 import pytest
 
 from pyct.core.foundation.branch import Changed, GoingIn
-from pyct.intercept.substitute import BOUND
 from pyct.intercept.model_code import Refused
+from pyct.intercept.substitute import BOUND
 from pyct.run import model_runs
 from pyct.run.version_checks import AskedRun, CompleteRun, check_version
 from pyct.run.version_form import CALL, FOLLOW, PAST, RUNS, TICK, TRACKED, compiled_version
