@@ -2,9 +2,10 @@
 
 A version is one function of any name, written in Python for a call pyct
 does not follow. Its parameters are bare names, each default a literal. Its
-body holds assignments to names, ``if``, ``for``, ``while``, ``break``,
-``continue``, ``pass``, ``return`` anywhere, and ``raise`` of a built-in
-exception class; a leading docstring does nothing. The check reads each
+body holds assignments to names, and to the items of a name, ``x[i] = v``,
+``del x[i]``, a call as a statement, ``xs.append(v)``, ``if``, ``for``,
+``while``, ``break``, ``continue``, ``pass``, ``return`` anywhere, and
+``raise`` of a built-in exception class; a leading docstring does nothing. The check reads each
 field of the module, the definition, its parameters and each statement, and
 refuses a node with a field it does not read. Each expression keeps to a
 rewrite's rules (``pyct.rewrite.condition.refusal``), reading the parameters
@@ -84,6 +85,7 @@ _READ: dict[type[ast.AST], frozenset[str]] = {
     ast.If: frozenset({"test", "body", "orelse"}),
     ast.For: frozenset({"target", "iter", "body", "orelse", "type_comment"}),
     ast.While: frozenset({"test", "body", "orelse"}),
+    ast.Delete: frozenset({"targets"}),
     ast.Return: frozenset({"value"}),
     ast.Raise: frozenset({"exc", "cause"}),
     ast.Pass: frozenset(),
@@ -91,12 +93,15 @@ _READ: dict[type[ast.AST], frozenset[str]] = {
     ast.Continue: frozenset(),
     ast.Expr: frozenset({"value"}),
     ast.Name: frozenset({"id", "ctx"}),
+    ast.Subscript: frozenset({"value", "slice", "ctx"}),
     ast.Tuple: frozenset({"elts", "ctx"}),
     ast.List: frozenset({"elts", "ctx"}),
 }
 _ALLOWED = (
     ast.Assign,
     ast.AugAssign,
+    ast.Delete,
+    ast.Expr,
     ast.If,
     ast.For,
     ast.While,
@@ -107,10 +112,10 @@ _ALLOWED = (
     ast.Continue,
 )
 _TYPE_COMMENT = "a version may not hold a type comment"
+_ONLY_NAMES = "a version assigns only to names"
 _STATEMENTS_REFUSED: dict[type[ast.AST], str] = {
     ast.AsyncFor: "an async loop",
-    ast.Expr: "an expression statement",
-    ast.Delete: "a del statement",
+    ast.Expr: "an expression statement that is not a call",
     ast.TypeAlias: "a type statement",
     ast.With: "a with statement",
     ast.AsyncWith: "a with statement",
@@ -270,18 +275,41 @@ def _walked(body: list[ast.stmt]) -> list[ast.stmt]:
 
 
 def _statement_refusal(statement: ast.stmt) -> str | None:
-    """Why one statement is outside the form, or None: its kind, a raise of anything but a
-    built-in exception class, a target that is not names, or a type comment."""
-    if not isinstance(statement, _ALLOWED):
+    """Why one statement is outside the form, or None: its kind, an expression statement that is
+    not a call, a raise of anything but a built-in exception class, a target that is not one
+    the statement may bind or delete, or a type comment."""
+    if not isinstance(statement, _ALLOWED) or _not_a_call(statement):
         return _kind_refusal(statement)
     if isinstance(statement, ast.Raise) and not _raises_a_builtin(statement):
         return "a version raises only a built-in exception class"
-    targets = _targets(statement)
-    if not all(isinstance(each, ast.Name) for each in targets):
-        return "a version assigns only to names"
+    refused = _target_refusal(statement)
+    if refused is not None:
+        return refused
     if isinstance(statement, ast.Assign | ast.For) and statement.type_comment is not None:
         return _TYPE_COMMENT
     return next(filter(None, map(_unread, [statement, *_target_nodes(statement)])), None)
+
+
+def _not_a_call(statement: ast.stmt) -> bool:
+    """Whether the statement is an expression that is not one call."""
+    return isinstance(statement, ast.Expr) and not isinstance(statement.value, ast.Call)
+
+
+def _target_refusal(statement: ast.stmt) -> str | None:
+    """Why what the statement binds or deletes is outside the form, or None: a loop binds names,
+    an assignment names and items of a name, ``x[i] = v``, and a ``del`` items of a name."""
+    targets = _targets(statement)
+    if isinstance(statement, ast.Delete):
+        return None if all(map(_item_of_a_name, targets)) else "a version deletes only items"
+    if isinstance(statement, ast.For) or not isinstance(statement, ast.Assign | ast.AugAssign):
+        return None if all(isinstance(each, ast.Name) for each in targets) else _ONLY_NAMES
+    ok = all(isinstance(each, ast.Name) or _item_of_a_name(each) for each in targets)
+    return None if ok else "a version assigns only to names and to the items of a name"
+
+
+def _item_of_a_name(target: ast.expr) -> bool:
+    """Whether the target is an item of a name, ``x[i]``."""
+    return isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
 
 
 def _kind_refusal(statement: ast.stmt) -> str:
@@ -304,8 +332,9 @@ def _raises_a_builtin(statement: ast.Raise) -> bool:
 
 
 def _target_nodes(statement: ast.stmt) -> list[ast.expr]:
-    """What an assignment or a loop binds, as written, its tuples and lists of names opened."""
-    if isinstance(statement, ast.Assign):
+    """What an assignment, a loop or a ``del`` binds or deletes, as written, its tuples and lists
+    opened."""
+    if isinstance(statement, ast.Assign | ast.Delete):
         pending = list(statement.targets)
     elif isinstance(statement, ast.AugAssign | ast.For):
         pending = [statement.target]
@@ -321,8 +350,8 @@ def _target_nodes(statement: ast.stmt) -> list[ast.expr]:
 
 
 def _targets(statement: ast.stmt) -> list[ast.expr]:
-    """The names an assignment or a loop binds, and anything else it binds that is not a tuple
-    or list of them."""
+    """The names an assignment or a loop binds, and anything else it binds or deletes that is not
+    a tuple or list of them."""
     return [each for each in _target_nodes(statement) if not isinstance(each, ast.Tuple | ast.List)]
 
 
@@ -341,12 +370,16 @@ def _read(statement: ast.stmt, rules: ExpressionRules) -> str | None:
 
 
 def _expressions(statement: ast.stmt) -> list[ast.expr]:
-    """Each expression the statement reads: an assignment's value, an augmented one's target
-    too, a test, a loop's iterable, a returned value, and a raised call's arguments."""
-    if isinstance(statement, ast.Assign):
-        return [statement.value]
+    """Each expression the statement reads: an assignment's value and the items it assigns to, an
+    augmented one's target too, the items a ``del`` deletes, a call as a statement, a test, a
+    loop's iterable, a returned value, and a raised call's arguments."""
+    if isinstance(statement, ast.Assign | ast.Delete):
+        items = [each for each in _targets(statement) if isinstance(each, ast.Subscript)]
+        return [*items] if isinstance(statement, ast.Delete) else [statement.value, *items]
     if isinstance(statement, ast.AugAssign):
         return [statement.target, statement.value]
+    if isinstance(statement, ast.Expr):
+        return [statement.value]
     if isinstance(statement, ast.If | ast.While):
         return [statement.test]
     if isinstance(statement, ast.For):

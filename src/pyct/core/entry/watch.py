@@ -34,7 +34,10 @@ method written in C that belongs to an object, while the call has started
 fewer than 3 times in the input, and a loss records its run
 (`pyct.core.entry.losses`). A judged call of a function with a version in use also keeps its
 receiver and each argument as it is given, a list or dict as a copy, and its answer may come
-back tracked, with no downgrade (`pyct.core.entry.calls_in_use`).
+back tracked, with no downgrade (`pyct.core.entry.calls_in_use`). Each tracked list or dict a
+judged call is given is checked once it answers (`pyct.core.entry.changed_arguments`), and a
+live input that records loss runs also records the run of a call that changed one
+(`pyct.core.entry.losses`).
 
 The calls start and answer in the order Python runs them, so the calls
 that started and have not answered are a stack, one per thread, and each
@@ -62,7 +65,7 @@ import types
 from collections.abc import Callable
 from typing import cast
 
-from pyct.core.entry import lookups, losses
+from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
 from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.foundation import escapes
@@ -95,9 +98,25 @@ class _Open:
     downgrades the process had recorded when its last argument was in hand, and, while a live
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
-    arguments as it was given them (`pyct.core.entry.calls_in_use`)."""
+    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
+    place its next argument takes, the place of its first value and whether it checks the tracked
+    lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
+    own method (`pyct.core.entry.changed_arguments`)."""
 
-    __slots__ = ("at", "callee", "count", "frame", "given", "judged", "tracked", "values")
+    __slots__ = (
+        "at",
+        "callee",
+        "checks",
+        "count",
+        "first",
+        "frame",
+        "given",
+        "judged",
+        "noted",
+        "place",
+        "tracked",
+        "values",
+    )
 
     def __init__(self, frame: types.FrameType, judged: bool, count: int) -> None:
         self.frame = frame
@@ -108,6 +127,10 @@ class _Open:
         self.callee: object = None
         self.values: list[GoingIn] | None = None
         self.given: list[object] | None = None
+        self.noted: changed_arguments.Noted | None = None
+        self.checks = False
+        self.place = 1
+        self.first = 1
 
 
 class _Calls(threading.local):
@@ -145,8 +168,14 @@ def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_fi
     if call.judged:
         call.values = losses.watching(frame, callee)
         call.callee = callee
+        call.checks = not changed_arguments.follows(callee)
+        receivers = losses.receivers_of(callee)
+        if receivers:
+            call.first = 0
+            if call.checks:
+                call.noted = changed_arguments.noted(None, 0, receivers[0])
         if losses.keeps_given(callee):
-            call.given = [as_it_went_in(each) for each in losses.receivers_of(callee)]
+            call.given = [as_it_went_in(each) for each in receivers]
     _drop_left_at(calls, call)
     if _len(calls) == MOST_OPEN:
         del calls[0]
@@ -162,8 +191,12 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
     top = _top(_calls(), sys._getframe(1))
     if top is None:
         return value
-    if top.judged and top.tracked is None:
-        top.tracked = _tracked_in(value)
+    if top.judged:
+        if top.tracked is None:
+            top.tracked = _tracked_in(value)
+        if top.checks:
+            top.noted = changed_arguments.noted(top.noted, top.place, value)
+        top.place += 1
     if top.values is not None:
         top.values = losses.written(top.values, value)
     if top.given is not None:
@@ -175,7 +208,9 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
 def answer[Result](
     result: Result, name: str, /, *, _ending: Callable[[], bool] = sys.is_finalizing
 ) -> Result:
-    """The call's answer, handed back, after a loss it shows is recorded under ``name``."""
+    """The call's answer, handed back, once a change it made to a tracked list or dict it was
+    given is recorded, unless a version in use stood for the call, and a loss it shows, under
+    ``name``."""
     if _ending():
         return result
     calls = _calls()
@@ -184,18 +219,34 @@ def answer[Result](
         return result
     calls.pop()
     tracked = top.tracked
-    if tracked is None or escapes.RECORDED[0] != top.count or not losses.is_plain_data(result):
+    shows = (
+        tracked is not None and escapes.RECORDED[0] == top.count and losses.is_plain_data(result)
+    )
+    changed = [] if top.noted is None else changed_arguments.changed(top.noted)
+    if not shows and not changed:
         return result
     lost = Downgrade(name=name, site=caller_site())
+    got = _heard(top, lost, result, changed)
+    if not shows:
+        return result
     sink = tracked.sink  # pyrefly: ignore[missing-attribute]
-    # for a function with a version in use, the answer tracked, which records no downgrade
-    got = losses.call_lost(lost, top.values, result, top.callee, top.given)
     if got is not result:
         escapes.escape_keys(sink, (tracked,))
         # the answer itself, tracked: of the answer's own type
         return cast(Result, got)
     escapes.lost(sink, lost, (tracked,))
     return result
+
+
+def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
+    """What the target gets from the call's loss (`pyct.core.entry.losses.call_lost`); the change
+    is recorded unless a version in use stood for it."""
+    at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
+    arguments = losses.Arguments(top.given, at)
+    got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
+    if changed and not stood:
+        changed_arguments.record(changed, top.callee, lost.name)
+    return got
 
 
 def _calls() -> list[_Open]:

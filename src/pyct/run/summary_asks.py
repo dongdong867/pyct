@@ -19,8 +19,9 @@ class SummaryRequest:
 
     ``place`` is where the ask is recorded, the function's module and qualified name, which
     ``function`` holds too. ``source`` is its source, None when it has no file that reads. ``calls``
-    are the recorded calls shown, each written ``bin(5) -> '0b101'``, and ``not_shown`` counts
-    the recorded runs whose values going in no call shown has.
+    are the recorded calls shown, each written ``bin(5) -> '0b101'``, a call that changed a list
+    or dict also writing it after the call, and ``not_shown`` counts the recorded runs whose
+    values going in no call shown has. ``changes`` says a call shown changed one.
     """
 
     place: str
@@ -28,6 +29,7 @@ class SummaryRequest:
     source: str | None
     calls: tuple[str, ...]
     not_shown: int = 0
+    changes: bool = False
 
 
 @dataclass(frozen=True)

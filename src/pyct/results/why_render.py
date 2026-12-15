@@ -60,7 +60,7 @@ def _condition(condition: Condition) -> dict[str, object]:
 
 
 def _source(source: Source) -> dict[str, object]:
-    """``{"kind", "name"}``, a lost one's ``"call"``, then the site."""
+    """``{"kind", "name"}``, a lost or changed one's ``"call"``, then the site."""
     payload: dict[str, object] = {"kind": source.kind.value, "name": source.name}
     if source.call is not None:
         payload["call"] = source.call
@@ -81,7 +81,10 @@ def _said(source: Source) -> str:
     site = source.site
     if source.kind is SourceKind.LOOP:
         return f"{source.name} came from the loop at {site.file}:{site.line}"
-    return f"{source.name} lost in {source.call} at {site.file}:{site.line}:{site.col}"
+    at = f"{site.file}:{site.line}:{site.col}"
+    if source.kind is SourceKind.CHANGED:
+        return f"{source.name} changed by {source.call} at {at}"
+    return f"{source.name} lost in {source.call} at {at}"
 
 
 def _never(condition: Condition) -> str:

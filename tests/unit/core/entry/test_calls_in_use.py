@@ -225,12 +225,12 @@ def test_only_a_real_answer_of_an_exact_int_float_str_or_bool_is_tracked() -> No
     lost = Downgrade(name="__pow__", site=QUARTER)
     with using(by_four) as sink:
         n = tracked(13, sink)
-        member, member_drop = calls_in_use.answered(lost, POW, (n, 1, 4), Level.LOW)
-        plain, plain_drop = calls_in_use.answered(lost, POW, (n, 1, 4), 1)
+        member = calls_in_use.answered(lost, POW, (n, 1, 4), Level.LOW)
+        plain = calls_in_use.answered(lost, POW, (n, 1, 4), 1)
 
-    assert (member, member_drop) == (Level.LOW, None)
-    assert type(member) is Level
-    assert (type(plain), plain_drop) == (ConcolicInt, None)
+    assert (member.got, member.drop) == (Level.LOW, None)
+    assert type(member.got) is Level
+    assert (type(plain.got), plain.drop) == (ConcolicInt, None)
 
 
 def test_a_call_whose_values_going_in_were_not_kept_gets_the_real_answer() -> None:
@@ -238,7 +238,7 @@ def test_a_call_whose_values_going_in_were_not_kept_gets_the_real_answer() -> No
     with using(squared) as sink:
         got = calls_in_use.answered(lost, POW, None, 1)
 
-    assert got == (1, None)
+    assert (got.got, got.drop) == (1, None)
     assert drops(sink) == []
 
 

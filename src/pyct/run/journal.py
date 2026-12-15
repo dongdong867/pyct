@@ -43,8 +43,10 @@ kind) and its payload, padded to 8 bytes:
   for its place, written the same way. Its ``after`` is not written: the
   reader counts the fork records before it.
 - downgrade: a native u64 count, the site's line and column as two i64,
-  then the name and the site's file, a NUL between them. A repeat of the
-  last entry rewrites its count in place.
+  then the name and the site's file, a NUL between them, and, for a call
+  that changed arguments (``Downgrade.changed``), a NUL and their places
+  in decimal, a comma between each two. A repeat of the last entry rewrites
+  its count in place.
 - carry-on: the same, for a count past 1 the writer could not grow in place,
   because the alarm cut its note of the last entry short. The reader joins
   it to the entry before when that one has its name.
@@ -52,7 +54,7 @@ kind) and its payload, padded to 8 bytes:
   traceback]``.
 - drop: a called function's version dropped in the call (``VersionDrop``), as JSON
   ``[file, line, col, name, value, got, reason, run]``, ``run`` null for a
-  run not recorded.
+  run not recorded, and the changed argument's place after it for a drop on one.
 - loss: a recorded run of a loss site (``LossRun``), as ``journal_losses``
   writes it.
 
@@ -176,7 +178,7 @@ class JournalWriter:
         self._room = min(END_ROOM, (len(buffer) - runs - RECORDS) // 4)
         # where the last downgrade entry's count sits, and the name and site it counts
         self._count_at: int | None = None
-        self._counting: tuple[str, Site] | None = None
+        self._counting: tuple[str, Site, tuple[int, ...]] | None = None
         # each list already written, by identity, with the list itself so its id stays its own
         self._parts: dict[int, tuple[int, list[Expression]]] = {}
         self._next_part = 0
@@ -226,9 +228,11 @@ class JournalWriter:
         """Write a way a branch went, the first time the call goes it."""
         self._record(WENT, WAY.pack(line, to))
 
-    def downgrade(self, name: str, site: Site, count: int) -> None:
-        """Grow the last entry in place when it counts ``name`` at ``site``, or write a new one."""
-        if count > 1 and self._counting == (name, site) and self._count_at is not None:
+    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...] = ()) -> None:
+        """Grow the last entry in place when it counts ``name`` at ``site`` with the places
+        ``changed``, none for a downgrade that is no call's change, or write a new one."""
+        counting = (name, site, changed)
+        if count > 1 and self._counting == counting and self._count_at is not None:
             if self._open:
                 self._words[self._count_at // WORD.size] = count
             return
@@ -236,9 +240,11 @@ class JournalWriter:
         at = self._at
         kind = DOWNGRADE if count == 1 else CARRY_ON
         head = COUNTED.pack(count, site.line, site.col)
-        if self._record(kind, head + f"{name}\0{site.file}".encode(errors="surrogatepass")):
+        places = f"\0{','.join(map(str, changed))}" if changed else ""
+        text = f"{name}\0{site.file}{places}"
+        if self._record(kind, head + text.encode(errors="surrogatepass")):
             self._count_at = at + HEAD.size
-            self._counting = (name, site)
+            self._counting = counting
 
     def loss(self, run: LossRun) -> None:
         """Write a recorded run of a loss site into the room the runs have of their own, or drop
@@ -249,7 +255,8 @@ class JournalWriter:
         """Write a called function's version dropped in the call, among the input's own facts."""
         site = drop.site
         fields = [site.file, site.line, site.col, drop.name, drop.value, drop.got, drop.reason]
-        self._json(DROP, [*fields, drop.run])
+        argument = [] if drop.argument is None else [drop.argument]
+        self._json(DROP, [*fields, drop.run, *argument])
 
     def bound(self, note: str) -> None:
         """Note that the call went past the forks it keeps, and go on with what it still keeps."""

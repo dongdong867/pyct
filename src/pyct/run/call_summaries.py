@@ -13,10 +13,11 @@ runs.
 A function is skipped with no ask when no run of it kept its values going in, a receiver, a
 lookup's container or an argument pyct cannot write as JSON, when Python converts its answer to a
 plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
-one a version cannot stand for (`pyct.core.entry.in_use.stands_for`). Its ask shows its source,
-when it is a Python function whose file reads, and else names it by its module and qualified
-name; then its recorded calls from every site, as `pyct.run.summary_runs` picks them, each
-written ``bin(5) -> '0b101'``.
+one a version cannot stand for (`pyct.core.entry.in_use.stands_for`), but when that run changed a
+list or dict, whatever its answer. Its ask shows its source, when it is a Python function whose
+file reads, and else names it by its module and qualified name; then its recorded calls from
+every site, as `pyct.run.summary_runs` picks them, each written ``bin(5) -> '0b101'``, and, when
+it changed a list or dict, ``heappush([3], 5) -> None, changed argument 1 to [3, 5]``.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from pyct.core.entry.changed_arguments import argument_number
 from pyct.core.entry.in_use import answer_kind, stands_for
 from pyct.core.foundation.branch import Callee, LossRun, Site
 from pyct.results.record import InputRecord
@@ -112,29 +114,43 @@ def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
 
 def skipped_because(function: AskedFunction) -> str | None:
     """Why a function gets no ask, or None when it gets one: no run of it kept its values, Python
-    converts its answer, or the first answer it recorded is one a version cannot stand for."""
+    converts its answer, or the first answer it recorded is one a version cannot stand for, when
+    that run changed no list or dict."""
     if not function.runs:
         return NO_RECORDED_RUN
     if function.name.rsplit(".", 1)[-1] in CONVERTS:
         return CONVERTED
-    answer = json.loads(function.runs[0].run.answer)
+    first = function.runs[0].run
+    if first.arguments:
+        return None
+    answer = json.loads(first.answer)
     return None if stands_for(answer) else f"the answer is {answer_kind(answer)}"
 
 
 def call_request(function: AskedFunction, files: SourceFiles) -> SummaryRequest:
     """The ask about a function, its source read through the run's ``files``."""
     shown = shown_runs(function.runs)
-    calls = tuple(
-        f"{written_call(function.written_name, run.going_in)} -> {written_value(run.answer)}"
-        for run in shown
-    )
     return SummaryRequest(
         place=function.name,
         function=function.name,
         source=_source(function, files),
-        calls=calls,
+        calls=tuple(_written_run(function.written_name, run) for run in shown),
         not_shown=not_shown(function.runs, shown),
+        changes=any(run.arguments for run in shown),
     )
+
+
+def _written_run(name: str, run: AskedRun) -> str:
+    """A recorded call, its answer and each list or dict it changed, as Python writes the values:
+    ``heappush([3], 5) -> None, changed argument 1 to [3, 5]``, the argument by its place among
+    the values going in."""
+    names = [each.name for each in run.going_in]
+    changes = "".join(
+        f", changed argument {argument_number(names.index(each.name))} "
+        f"to {written_value(each.value)}"
+        for each in run.arguments
+    )
+    return f"{written_call(name, run.going_in)} -> {written_value(run.answer)}{changes}"
 
 
 def function_source(function: AskedFunction, files: SourceFiles) -> str | None:
