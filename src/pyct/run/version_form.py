@@ -51,7 +51,9 @@ _LITERALS = (*LITERALS, bytes)
 TICK = "__pyct_tick__"
 # pyct's driver functions after the version: each calls back into pyct with the version
 _PYCT = "__pyct_"
-CALL = "__pyct_call__"
+# not ``__pyct_call__``, the name the substitution binds to a version's own ``int(x)``: the driver
+# would then call itself
+CALL = "__pyct_version__"
 PAST, FOLLOW = "__pyct_past__", "__pyct_follow__"
 RUNS, TRACKED = "__pyct_runs__", "__pyct_tracked__"
 _DRIVERS = f"""
