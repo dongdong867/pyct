@@ -218,6 +218,15 @@ class SolverSeconds:
 
 
 @dataclass(frozen=True)
+class SolverTally:
+    """The solves a rewrite's tries made, by the answer each ended in, and the seconds they
+    took. A solve the solver failed on counts in no bucket, as a pass's failed ask does."""
+
+    counts: SolverCounts
+    seconds: SolverSeconds
+
+
+@dataclass(frozen=True)
 class RunResult:
     """One run of one function: its records, the coverage they add up to, and how it ended.
 
@@ -228,6 +237,7 @@ class RunResult:
     ``deadline`` is the monotonic instant the run's budget ends, None with no budget.
     ``goal`` is what the run was for.
     ``summaries`` is each loss site the summaries tool sent an ask for, in code order.
+    ``rewrite_solves`` is the solves the rewrites tool's tries made, None when none made one.
     """
 
     entry: str
@@ -240,6 +250,7 @@ class RunResult:
     deadline: float | None = None
     goal: Goal = Goal.COVERAGE
     summaries: tuple[VersionSummary, ...] = ()
+    rewrite_solves: SolverTally | None = None
 
     @property
     def inputs(self) -> int:
@@ -255,7 +266,8 @@ class RunResult:
         An input a pass's sat ask gave is its one ``sat``, whether the solver
         or a kept rewrite's ask gave it. Every other answer of a pass's ask gave
         no input and is already a miss. The asks a rewrite's try makes between
-        passes are not counted, and neither is the input such a try runs.
+        passes are not counted here, and neither is the input such a try runs;
+        ``rewrite_solves`` holds them.
         """
         whys = [miss.why for miss in self.misses]
         return SolverCounts(
