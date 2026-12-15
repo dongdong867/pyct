@@ -164,11 +164,13 @@ def _versioned(
     real: object,
     changed: Sequence[tuple[int, object]],
 ) -> Answered:
-    """The version run on ``values`` at the site, and its answer and changed copies compared with
-    the real ones."""
+    """The version run on a copy of each of ``values`` at the site, which leaves ``values`` as the
+    call was given them for the run a drop is recorded with, and its answer and changed copies
+    compared with the real ones."""
+    ran = [in_use.as_it_went_in(each) for each in values]
     started = time.monotonic()
     try:
-        got = placed_at(site, lambda: _running(LIVE.versions[name], values))
+        got = placed_at(site, lambda: _running(LIVE.versions[name], ran))
     except VersionTimeLimitError:
         return Answered(real, _dropped(site, name, real, "", DropReason.TIMEOUT))
     except Exception as error:
@@ -183,10 +185,10 @@ def _versioned(
     text = answer_text(got)
     if text is None or text != answer_text(real):
         return Answered(real, _dropped(site, name, real, _written(got), DropReason.MISMATCH))
-    drop = _changed_otherwise(site, name, values, changed)
+    drop = _changed_otherwise(site, name, ran, changed)
     if drop is not None:
         return Answered(real, drop)
-    stood = [_tracked_change(values[at], container) for at, container in changed]
+    stood = [_tracked_change(ran[at], container) for at, container in changed]
     return Answered(_tracked_answer(got, real), None, bool(stood) and all(stood))
 
 
