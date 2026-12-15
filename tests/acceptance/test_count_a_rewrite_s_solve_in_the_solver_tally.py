@@ -2,9 +2,11 @@
 beside the passes' asks, and a run whose tries never reach the solver has none."""
 
 import dataclasses
+import re
 import time
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +19,7 @@ from tests.acceptance.llm_rewrites import (
     one_thread,  # noqa: F401
     run_rewrites,
 )
+from tests.acceptance.llm_stub import Stub, llm_run
 
 TEXT = "targets.rewrites.text::exponent"
 COUNTED = "targets.rewrites.counted::exponent"
@@ -112,3 +115,30 @@ def test_a_rewrite_that_never_reaches_the_solver_adds_no_tally() -> None:
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites(["this is not code"]))
 
     assert ran.result.rewrite_solves is None
+
+
+# Given `float(s) == 1e-30`, which cvc5 runs out of a 1 s limit on, and a reply that is the same
+# expression
+# When pyct runs it with `--llm summaries --solver-timeout 1`
+# Then stderr holds the passes' tally, then the rewrite tries' own, the tries' timeouts apart
+def test_the_stderr_summary_counts_a_try_s_timed_out_solves_apart(
+    stub: Stub, tmp_path: Path
+) -> None:
+    stub.reply = "float(s) == 1e-30"
+
+    result = llm_run(
+        stub.port, tmp_path, '{"s": "0"}', "--llm", "summaries", "--solver-timeout", "1",
+        target=TEXT,
+    )  # fmt: skip
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stderr.splitlines()
+    at = lines.index("solver: 1 sat, 0 unsat, 0 unknown, 1 timeout")
+    assert lines[at + 1].startswith("solver seconds: ")
+    assert lines[at + 2] == "summary solves: 0 sat, 0 unsat, 0 unknown, 4 timeout"
+    seconds = re.fullmatch(
+        r"summary solve seconds: 0\.000 sat, 0\.000 unsat, 0\.000 unknown, (\d+\.\d{3}) timeout",
+        lines[at + 3],
+    )
+    assert seconds is not None, lines[at + 3]
+    assert float(seconds[1]) >= 3.6
