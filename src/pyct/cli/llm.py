@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pyct.config.llm import ALL, DEFAULT_LIMIT, DEFAULT_MODEL, PROVIDERS, TOOLS, LlmSettings
-from pyct.results.llm_asks import LlmUse, Why
+from pyct.results.llm_asks import LlmUse, VersionOrigin, Why
 from pyct.rewrite.check import Checked
 from pyct.rewrite.notes import (
     RewriteDropped,
@@ -45,6 +45,8 @@ if TYPE_CHECKING:
 
 # the Anthropic ids the help names as examples; pyct keeps no list of ids
 ANTHROPIC_EXAMPLES = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+# how a version line says its version was kept by an earlier run
+CACHED = "from the cache"
 
 
 def add_flags(parser: argparse.ArgumentParser) -> None:
@@ -98,8 +100,8 @@ def _add_spending_flags(parser: argparse.ArgumentParser) -> None:
 
 @dataclass(frozen=True)
 class Started:
-    """The helpers for the run, the line stderr gives before the first input, and what was
-    built, which the closing lines read once the run ends."""
+    """The helpers for the run, the line stderr gives before the first input, what was built,
+    which the closing lines read once the run ends."""
 
     helpers: Helpers
     said: str
@@ -206,10 +208,14 @@ def version_line(note: VersionNote) -> str:
             return _escaped(f"{at}:") + "".join(
                 f"\n    {_escaped(each)}" for each in code.splitlines()
             )
+        case VersionChecked(_, runs, 0, VersionOrigin.CACHE):
+            return _escaped(f"{at}: {CACHED}, checked on {runs} past runs")
         case VersionChecked(_, runs, 0):
             return _escaped(f"{at}: checked on {runs} past runs")
         case VersionChecked(_, runs, not_shown):
             return _escaped(f"{at}: checked on {runs} past runs, {not_shown} of them not shown")
+        case VersionRefused(_, reason, VersionOrigin.CACHE):
+            return _escaped(f"{at} refused: {CACHED}, {reason}")
         case VersionRefused(_, reason):
             return _escaped(f"{at} refused: {reason}")
         case VersionSkipped(_, reason):

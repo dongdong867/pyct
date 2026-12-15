@@ -105,15 +105,25 @@ class SummaryState(StrEnum):
     UNCHECKED = "unchecked"
 
 
+class VersionOrigin(StrEnum):
+    """Where a called function's version came from: the model's reply, or the versions kept
+    across runs."""
+
+    MODEL = "model"
+    CACHE = "cache"
+
+
 @dataclass(frozen=True)
 class VersionSummary:
-    """One called function the version tool sent an ask for, as the summary line's ``llm.rewrites``
-    lists it: its module and qualified name, the sites that called it, in code order, what came
-    of its last ask sent, the past runs its version was checked on, None unless its state is
-    ``IN_USE``, ``CHECKED`` or ``DROPPED``, and the version that passed them, None likewise."""
+    """One called function the version tool sent an ask for or took a kept version of, as the
+    summary line's ``llm.rewrites`` lists it: its module and qualified name, the sites that
+    called it, in code order, what came of its last version, the past runs that version was
+    checked on, None unless its state is ``IN_USE``, ``CHECKED`` or ``DROPPED``, the version that
+    passed them, None likewise, and where the version came from."""
 
     function: str
     sites: tuple[Site, ...]
     state: SummaryState
     checked_on: int | None
     version: str | None
+    origin: VersionOrigin = VersionOrigin.MODEL

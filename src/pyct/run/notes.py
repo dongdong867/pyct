@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from pyct.results.llm_asks import VersionOrigin
 from pyct.rewrite.notes import RewriteNote
 
 
@@ -60,20 +61,22 @@ class VersionRead:
 class VersionChecked:
     """The version of ``function`` gave the answer of each of its ``runs`` recorded calls, and pyct
     follows the answer it gives: it is kept. ``not_shown`` of those calls had values going in that
-    no call its request showed had."""
+    no call its request showed had. ``origin`` says where the version came from."""
 
     function: str
     runs: int
     not_shown: int = 0
+    origin: VersionOrigin = VersionOrigin.MODEL
 
 
 @dataclass(frozen=True)
 class VersionRefused:
     """The version of ``function`` is refused, and why: it is outside the form, or a check found a
-    call it got wrong."""
+    call it got wrong. ``origin`` says where the version came from."""
 
     function: str
     reason: str
+    origin: VersionOrigin = VersionOrigin.MODEL
 
 
 @dataclass(frozen=True)

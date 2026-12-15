@@ -93,6 +93,7 @@ def _summary(summary: VersionSummary) -> dict[str, object]:
         "function": summary.function,
         "sites": [f"{site.file}:{site.line}:{site.col}" for site in summary.sites],
         "state": summary.state.value,
+        "from": summary.origin.value,
         "checked_on": summary.checked_on,
         "version": summary.version,
     }

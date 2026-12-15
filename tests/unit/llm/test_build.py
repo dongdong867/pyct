@@ -15,6 +15,7 @@ from pyct.llm.seeds import LlmSeeds
 from pyct.llm.summaries import LlmSummaries
 from pyct.results.llm_asks import Why
 from pyct.run.helpers import Helpers
+from pyct.run.kept_versions import KeptVersions
 from tests.acceptance.llm_stub import DUMMY_KEY, write_recording
 
 OPENAI = LlmSettings(("seeds",), Model("openai", "gpt-6-luna"))
@@ -137,3 +138,40 @@ def test_the_limit_is_the_ledger_s(monkeypatch: pytest.MonkeyPatch) -> None:
     built = build(LlmSettings(("seeds",), limit=1000))
 
     assert built.connection is not None and built.connection.ledger.limit == 1000
+
+
+# llm-version-cached, only the version tool with a model it can use
+@pytest.mark.parametrize(
+    ("tools", "key", "gets"),
+    [
+        (("rewrites",), True, True),
+        (TOOLS, True, True),
+        (("seeds",), True, False),
+        (("summaries",), True, False),
+        (("seeds", "summaries"), True, False),
+        ((), True, False),
+        (("rewrites",), False, False),
+    ],
+    ids=["rewrites", "all", "seeds", "summaries", "seeds and summaries", "none", "no key"],
+)
+def test_only_the_version_tool_with_a_usable_model_gets_kept_versions(
+    tools: tuple[str, ...], key: bool, gets: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if key:
+        monkeypatch.setenv("OPENAI_API_KEY", DUMMY_KEY)
+    else:
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    built = build(LlmSettings(tools, OPENAI.model))
+
+    assert isinstance(built.versions, KeptVersions) is gets
+
+
+def test_a_replay_gets_no_kept_versions(tmp_path: Path) -> None:
+    recording = write_recording(tmp_path / "r.jsonl", [])
+
+    built = build(LlmSettings(("rewrites",), replay=recording))
+
+    assert built.unusable is None
+    assert isinstance(built.helpers.summaries, LlmSummaries)
+    assert built.versions is None

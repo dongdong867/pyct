@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from pyct.config.llm import Model
-from pyct.intercept.cache import cache_folder, owned_alone
+from pyct.intercept.cache import NotOwnedError, owned_folder
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import Reply
 
@@ -51,11 +51,11 @@ class Recording:
         and records nothing."""
         head = {HEAD_KEY: VERSION, "provider": model.provider, "model": model.name}
         try:
-            path = _new_file(_runs_folder())
+            path = _new_file(owned_folder("llm", "runs"))
             _append(path, {**head, "tools": list(tools)})
         except OSError as error:
             return cls._failed(error.strerror or type(error).__name__)
-        except _NotOwnError as error:
+        except NotOwnedError as error:
             return cls._failed(str(error))
         return cls(path, None)
 
@@ -84,20 +84,6 @@ class Recording:
         except OSError as error:
             self.failure = error.strerror or type(error).__name__
             logger.warning("llm: pyct cannot record the LLM's replies (%s)", self.failure)
-
-
-class _NotOwnError(Exception):
-    """A folder of the recording's path is another user's, or another user may write to it."""
-
-
-def _runs_folder() -> Path:
-    """``<cache>/llm/runs``, each folder made with mode 0700 and checked to be this user's alone."""
-    folder = cache_folder()
-    for each in (folder, folder / "llm", folder / "llm" / "runs"):
-        each.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not owned_alone(each.stat()):
-            raise _NotOwnError(f"another user owns {each} or may write to it")
-    return folder / "llm" / "runs"
 
 
 def _new_file(folder: Path) -> Path:

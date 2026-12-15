@@ -29,7 +29,7 @@ from pyct.run.notes import (
     VersionSkipped,
 )
 from pyct.run.stuck import Handled, Moment, Outcome
-from pyct.run.summaries import Summaries, SummaryReply, SummaryRequest
+from pyct.run.summaries import Summaries, SummaryReply, SummaryRequest, VersionPlaces
 from pyct.run.summary_outcomes import FunctionState
 from pyct.run.summary_runs import shown_runs
 from pyct.run.target import load_target
@@ -161,7 +161,7 @@ def apart() -> bool:
 
 def tool_of(fake: Fake, notes: list[Note], spec: str = SHIFTED) -> Summaries:
     told = Told(scope=Scope.of_module(FILE), tell=Tell(noted=notes.append))
-    return Summaries(fake, load_target(spec), told, isolated=apart)
+    return Summaries(fake, load_target(spec), told, places=VersionPlaces(apart))
 
 
 def turned(fake: Fake, run: Run) -> tuple[Summaries, list[Note]]:
@@ -222,7 +222,7 @@ def test_an_entry_that_names_a_call_no_input_recorded_is_given_up_with_no_ask() 
 def test_an_entry_that_names_only_a_loop_is_given_up_with_no_ask() -> None:
     notes: list[Note] = []
     told = Told(scope=Scope.of_module(STUCK), tell=Tell(noted=notes.append))
-    tool = Summaries(fake := Fake(), load_target(COUNTS), told, isolated=apart)
+    tool = Summaries(fake := Fake(), load_target(COUNTS), told, places=VersionPlaces(apart))
     lost = LossRun(
         CALL, "bin", LossKind.CALL, (GoingIn("arg1", "3", True),), (Changed("answer", '"0b11"'),)
     )

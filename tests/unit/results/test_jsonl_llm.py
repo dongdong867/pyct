@@ -53,11 +53,12 @@ def test_the_entry_writes_its_seconds_to_the_millisecond() -> None:
 def written(
     function: str, sites: list[str], state: str, checked_on: int | None, version: str | None
 ) -> dict[str, object]:
-    """One function's entry as the summary line writes it."""
+    """One function's entry as the summary line writes it, for a version the model gave."""
     return {
         "function": function,
         "sites": sites,
         "state": state,
+        "from": "model",
         "checked_on": checked_on,
         "version": version,
     }
