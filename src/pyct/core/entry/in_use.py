@@ -72,15 +72,20 @@ def answer_items(answer: object) -> list[object]:
     return []
 
 
-def changed_items(value: object) -> list[object]:
-    """The items of a list or dict a call changed, a subclass's included, read through its base
-    type so that reading them records no fork: a dict's keys and values both; none for any other
-    value."""
+def changed_parts(value: object) -> list[list[object]]:
+    """The parts of a list or dict a call changed, a subclass's included, each read through its
+    base type so that reading it records no fork: a list's items as one part, a dict's keys and
+    then its values; none for any other value."""
     kind = type(value)
     if issubclass(kind, dict):
         pairs = cast("dict[object, object]", value)
-        return [*dict.keys(pairs), *dict.values(pairs)]
-    return answer_items(value) if issubclass(kind, list) else []
+        return [list(dict.keys(pairs)), list(dict.values(pairs))]
+    return [answer_items(value)] if issubclass(kind, list) else []
+
+
+def changed_items(value: object) -> list[object]:
+    """The items of a list or dict a call changed, a dict's keys and values both."""
+    return [item for part in changed_parts(value) for item in part]
 
 
 @dataclass(frozen=True)

@@ -65,7 +65,7 @@ from pyct.core.entry.in_use import (
     VersionInUse,
     VersionTimeLimitError,
     answer_items,
-    changed_items,
+    changed_parts,
     stands_for,
 )
 from pyct.core.entry.plain_copy import SCALARS
@@ -230,16 +230,20 @@ def _tracked_change(copy: object, real: object) -> bool:
     both, by the real item tracked with the term of the version's item at its place, when that
     one has a term: whether any had. Each is written through the base type, so nothing is
     recorded, and a dict's pairs go back in their order."""
-    items = changed_items(real)
-    if not _tracking(changed_items(copy), items):
+    parts = changed_parts(real)
+    tracked = [
+        _tracking(version_part, part)
+        for version_part, part in zip(changed_parts(copy), parts, strict=True)
+    ]
+    if not any(tracked):
         return False
     if issubclass(type(real), dict):
+        keys, values = parts
         pairs = cast("dict[object, object]", real)
-        half = len(items) // 2
         dict.clear(pairs)
-        dict.update(pairs, zip(items[:half], items[half:], strict=True))
+        dict.update(pairs, zip(keys, values, strict=True))
     else:
-        list.__setitem__(cast("list[object]", real), slice(None), items)
+        list.__setitem__(cast("list[object]", real), slice(None), parts[0])
     return True
 
 
