@@ -35,7 +35,7 @@ class Source(StrEnum):
     # a seed the LLM suggested, which runs after the user's own seeds
     LLM_SEED = "llm_seed"
     # an input run again once a called function's version came into use, or one the solver gave
-    # for a version's fork: one a version recorded, or one that reads a value a version gave
+    # for the fork of a version still in use: one it recorded, or one that reads a value it gave
     REWRITE = "rewrite"
     # an input the solver gave for the LLM's rewrite of a condition it gave up on
     SUMMARY = "summary"

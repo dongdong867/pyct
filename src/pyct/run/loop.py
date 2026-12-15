@@ -109,10 +109,12 @@ class Asker:
 
 @dataclass(frozen=True)
 class Ways:
-    """How a pass runs an input, and how it asks for one."""
+    """How a pass runs an input, and how it asks for one. ``timed_out`` names the versions the run
+    took out of use on a solver timeout, by their functions, which the loop adds to."""
 
     call: Call
     asker: Asker = field(default_factory=Asker)
+    timed_out: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -196,7 +198,7 @@ class Loop:
             attempt = self._next(waiting)
             _hand_out(attempt, self.told, self._numbers, self.misses)
             if attempt.timed_out is not None:
-                self._stuck.timed_out(attempt.timed_out)
+                self._ways.timed_out.update(self._stuck.timed_out(attempt.timed_out))
             if attempt.stop is not None:
                 return Looped(
                     tuple(self.records), tuple(self.misses), attempt.stop, self._untried(attempt)
@@ -438,14 +440,14 @@ def _unanswered(
 
 def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float | None) -> Attempt:
     """The pass that runs the input the answer gave, labeled with the answer's source, or
-    ``rewrite`` for a fork a version gave (`source_of`)."""
+    ``rewrite`` for a fork a version still in use gave (`source_of`)."""
     try:
         executed = ways.call(found.args, until, found.terms)
     except InputStartError as error:
         unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
         return Attempt(stop=_could_not_start(error), unrun=unrun, asked=solved.asked)
     record = record_of(found.args, executed, wanted, solved.seconds)
-    source = source_of(wanted, solved.source)
+    source = source_of(wanted, solved.source, ways.timed_out)
     return Attempt(ran=Ran(_labeled(record, source), found), asked=solved.asked)
 
 
