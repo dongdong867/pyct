@@ -46,6 +46,8 @@ POPPED = "targets.summaries.calls::popped"
 PUSH_ARGS = {"items": [3], "n": 5}
 # `if items[0] == 7:` in `pushed`, and `if smallest + items[0] == 8:` in `popped`
 PUSHED_TEST, POPPED_TEST = 148, 173
+# `smallest = heapq.heappop(items)` in `popped`
+POP_LINE = 172
 # the term of the input's first item, which `heappop` answers with
 FIRST_ITEM = ["[]", "items", 0]
 DROPPED = re.compile(r"llm: version of _heapq\.heappush dropped at input (\d+): (.*)")
@@ -139,6 +141,25 @@ def test_a_call_that_changes_a_list_and_answers_tracks_both() -> None:
         [fork] = forks_at(record, POPPED_TEST)
         assert contains(fork.expression, FIRST_ITEM), record
         assert fork.summary, record
+
+
+# llm-version-in-use, a call that empties the list
+def test_a_call_that_empties_the_list_records_its_change() -> None:
+    # Given `popped` from a one-item list, and a version of `heappop` written as the real one is
+    # When pyct runs it past the version's check
+    done = versioned(POPPED, {"items": [5]}, HEAPPOP)
+
+    # Then each later input whose call empties the list, which leaves no item to track, records the
+    # change at the call, and each later input whose call leaves an item records none
+    after = after_checked(done)
+    emptied = [each for each in after if len(cast(list[int], each.args["items"])) == 1]
+    left = [each for each in after if len(cast(list[int], each.args["items"])) > 1]
+    assert emptied, done.said
+    assert left, done.said
+    for record in emptied:
+        assert downgraded(record, "heappop") == [at(POP_LINE, 15)], record
+    for record in left:
+        assert downgraded(record, "heappop") == [], record
 
 
 # llm-version-dropped, a later differing changed list
