@@ -18,6 +18,7 @@ from pyct.results.record import (
     RunResult,
     SolverCounts,
     SolverSeconds,
+    SolverTally,
     Source,
     Stop,
 )
@@ -99,7 +100,12 @@ def _summary(result: RunResult) -> list[str]:
     """What the whole run covered, the answers its passes' asks ended in, and what it left
     behind."""
     coverage = result.coverage
-    lines = [*_coverage(coverage), _solver(result.solver), _solver_seconds(result.solver_seconds)]
+    lines = [
+        *_coverage(coverage),
+        _counts("solver", result.solver),
+        _seconds_by_answer("solver seconds", result.solver_seconds),
+    ]
+    lines += _rewrite_solves(result.rewrite_solves)
     lines += [_uncovered(file, left) for file, left in coverage.uncovered.items() if left]
     lines += [why_line(entry) for entry in result.why_uncovered]
     return lines
@@ -113,20 +119,31 @@ def _coverage(coverage: Coverage) -> list[str]:
     ]
 
 
-def _solver(counts: SolverCounts) -> str:
-    """The answers the passes' asks ended in over the run, one count per kind of answer."""
+def _counts(label: str, counts: SolverCounts) -> str:
+    """The answers a kind of ask ended in over the run, one count per kind of answer."""
     return (
-        f"solver: {counts.sat} sat, {counts.unsat} unsat, "
+        f"{label}: {counts.sat} sat, {counts.unsat} unsat, "
         f"{counts.unknown} unknown, {counts.timeout} timeout"
     )
 
 
-def _solver_seconds(seconds: SolverSeconds) -> str:
-    """How long the passes' asks took over the run, summed by the answer each ended in."""
+def _seconds_by_answer(label: str, seconds: SolverSeconds) -> str:
+    """How long a kind of ask took over the run, summed by the answer each ended in."""
     return (
-        f"solver seconds: {_seconds(seconds.sat)} sat, {_seconds(seconds.unsat)} unsat, "
+        f"{label}: {_seconds(seconds.sat)} sat, {_seconds(seconds.unsat)} unsat, "
         f"{_seconds(seconds.unknown)} unknown, {_seconds(seconds.timeout)} timeout"
     )
+
+
+def _rewrite_solves(tally: SolverTally | None) -> list[str]:
+    """The solves the rewrite tries made, counted and timed apart from the passes' asks. A run
+    whose tries made none has no such lines."""
+    if tally is None:
+        return []
+    return [
+        _counts("summary solves", tally.counts),
+        _seconds_by_answer("summary solve seconds", tally.seconds),
+    ]
 
 
 def _seconds(seconds: float) -> str:
