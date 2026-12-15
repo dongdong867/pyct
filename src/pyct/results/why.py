@@ -62,14 +62,17 @@ class Run:
 
     ``stop_at`` is the monotonic instant past which no more causes are
     worked out, or None for a run with no deadline, which works out every line.
-    ``lost`` names the downgrades the inputs recorded at each site, in the
-    order first recorded.
+    ``lost`` names the downgrades the inputs recorded at each site that changed
+    no argument, in the order first recorded, and ``changed`` the calls that
+    changed a tracked list or dict, by site, each by its name with the places
+    of the arguments it changed.
     """
 
     walked: Sequence[Walked]
     tries: Mapping[ForkSite, Tries]
     stop_at: float | None = None
     lost: Mapping[Site, tuple[str, ...]] = field(default_factory=dict)
+    changed: Mapping[Site, Mapping[str, frozenset[int]]] = field(default_factory=dict)
 
     def late(self, ahead: float = 0.0) -> bool:
         """Whether the stop comes within ``ahead`` seconds, or has come."""
@@ -191,7 +194,12 @@ class _Seen:
             for site, names in self.run.lost.items()
             if site.file == self.file
         }
-        return Origins(self.file, lost, Pace(self.run.late).step)
+        changed = {
+            (site.line, site.col): calls
+            for site, calls in self.run.changed.items()
+            if site.file == self.file
+        }
+        return Origins(self.file, lost, Pace(self.run.late).step, changed)
 
     @functools.cached_property
     def _called(self) -> frozenset[int]:

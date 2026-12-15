@@ -1,6 +1,7 @@
-"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version and
-track-a-version-s-tuple-and-list-answers stories' criteria: `C`, its functions, the versions and
-formulas a fake replies with, and how a test names a called function and a loss site."""
+"""The fixtures and replies of the summarize-a-lost-call, track-a-lost-call-through-a-version,
+track-a-version-s-tuple-and-list-answers and track-an-argument-a-lost-call-changes stories'
+criteria: `C`, its functions, the versions and formulas a fake replies with, and how a test names a
+called function and a loss site."""
 
 from __future__ import annotations
 
@@ -63,6 +64,70 @@ GCD = code_reply("def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n  
 # `first_field`'s call, its tracked string
 MODF = code_reply("def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)")
 RE_SPLIT = code_reply('def split(string, pattern=","):\n    return string.split(pattern)')
+# a version of `_heapq.heappush` written as the real function is: it changes the list it is given
+HEAPPUSH = code_reply(
+    "def heappush(heap, item):\n"
+    "    heap.append(item)\n"
+    "    pos = len(heap) - 1\n"
+    "    while pos > 0:\n"
+    "        parent = (pos - 1) // 2\n"
+    "        if item < heap[parent]:\n"
+    "            heap[pos] = heap[parent]\n"
+    "            pos = parent\n"
+    "        else:\n"
+    "            break\n"
+    "    heap[pos] = item"
+)
+# a version of `_heapq.heappush` that puts the pushed item first: the list it changes differs from
+# the real call's
+HEAPPUSH_REVERSED = code_reply("def heappush(heap, item):\n    heap.insert(0, item)")
+# a version of `_heapq.heappush` that sorts the whole list: right on a list of one item, and on a
+# longer one wrong where the real call leaves the list unsorted
+HEAPPUSH_SORTED_CODE = (
+    "def heappush(heap, item):\n"
+    "    heap.append(item)\n"
+    "    i = 1\n"
+    "    while i < len(heap):\n"
+    "        j = i\n"
+    "        while j > 0:\n"
+    "            if heap[j - 1] <= heap[j]:\n"
+    "                break\n"
+    "            lower = heap[j - 1]\n"
+    "            heap[j - 1] = heap[j]\n"
+    "            heap[j] = lower\n"
+    "            j = j - 1\n"
+    "        i = i + 1"
+)
+HEAPPUSH_SORTED = code_reply(HEAPPUSH_SORTED_CODE)
+# a version of `_heapq.heappop` written as the real function is: it changes the list it is given
+# and answers with the item it took out
+HEAPPOP = code_reply(
+    "def heappop(heap):\n"
+    "    last = heap.pop()\n"
+    "    if len(heap) == 0:\n"
+    "        return last\n"
+    "    top = heap[0]\n"
+    "    end = len(heap)\n"
+    "    pos = 0\n"
+    "    child = 1\n"
+    "    while child < end:\n"
+    "        right = child + 1\n"
+    "        if right < end:\n"
+    "            if heap[right] <= heap[child]:\n"
+    "                child = right\n"
+    "        heap[pos] = heap[child]\n"
+    "        pos = child\n"
+    "        child = 2 * pos + 1\n"
+    "    while pos > 0:\n"
+    "        parent = (pos - 1) // 2\n"
+    "        if last < heap[parent]:\n"
+    "            heap[pos] = heap[parent]\n"
+    "            pos = parent\n"
+    "        else:\n"
+    "            break\n"
+    "    heap[pos] = last\n"
+    "    return top"
+)
 
 
 def at(line: int, col: int) -> str:

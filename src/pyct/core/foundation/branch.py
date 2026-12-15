@@ -175,11 +175,14 @@ class Downgrade:
     """One operation pyct has not taught, and where it was called.
 
     ``name`` is a method name or a dunder. ``site`` is found as a fork's is:
-    the innermost code outside pyct that made the call.
+    the innermost code outside pyct that made the call. ``changed`` holds, for a watched call
+    that changed a tracked list or dict it was given, the place of each such argument among
+    those the watch was given, its receiver at 0 (`pyct.core.entry.changed_arguments`).
     """
 
     name: str
     site: Site
+    changed: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -261,7 +264,10 @@ class VersionDrop:
     as Python writes it, the raise's type name, or empty when it ran past its
     time limit. ``run`` is the position of the run it was dropped on among the
     input's recorded runs of the site, from 0, or None when that run is not
-    recorded.
+    recorded. ``argument`` is the place, counted from 1 with a method's receiver as 1, of the
+    list or dict the version changed otherwise than the real call, None for a drop on the
+    answer; ``value`` and ``got`` are then that list or dict as the call and as the version
+    changed it.
     """
 
     site: Site
@@ -270,6 +276,7 @@ class VersionDrop:
     got: str
     reason: DropReason
     run: int | None = None
+    argument: int | None = None
 
 
 # what a sink holds: the forks, the facts, the downgrades, the recorded runs of loss sites, and the

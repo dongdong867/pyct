@@ -24,7 +24,7 @@ class Heard:
     def line(self, number: int) -> None:
         self.told.append(("line", number))
 
-    def downgrade(self, name: str, site: Site, count: int) -> None:
+    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None:
         self.told.append(("downgrade", name, site.line, count))
 
     def bound(self, note: str) -> None:
