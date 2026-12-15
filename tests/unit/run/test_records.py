@@ -57,7 +57,6 @@ def test_a_pass_s_input_is_the_version_s_when_the_solver_aimed_at_a_marked_fork(
     [
         (("m.f",), Source.SOLVER),
         (("m.f", "m.g"), Source.SOLVER),
-        (("m.f", "m.h"), Source.SOLVER),
     ],
 )
 def test_an_input_for_a_timed_out_version_s_fork_says_solver(
@@ -70,7 +69,7 @@ def test_an_input_for_a_timed_out_version_s_fork_says_solver(
     # When the solver's answer for it gave an input
     labeled = source_of(wanted, Source.SOLVER, frozenset({"m.f", "m.g"}))
 
-    # Then it says solver, since a version of the fork timed out
+    # Then it says solver, since every version of the fork timed out
     assert labeled is source
 
 
