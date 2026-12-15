@@ -138,3 +138,11 @@ def first_field(s: str) -> str:
     if fields[0] == "a":
         return "a"
     return "other"
+
+
+def paired(n: int) -> str:
+    t = bin(n)
+    k = pow(n, 1, 4)
+    if len(t) == k + 3:
+        return "paired"
+    return "other"
