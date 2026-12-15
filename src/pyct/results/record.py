@@ -195,8 +195,9 @@ class Environment:
 
 @dataclass(frozen=True)
 class SolverCounts:
-    """How many of the passes' asks ended in each answer. An answer the run's asker gave in
-    the solver's place counts under that answer."""
+    """How many asks of one group ended in each answer, the passes' or the rewrite tries'. In
+    the passes' tally, an answer the run's asker gave in the solver's place counts under that
+    answer."""
 
     sat: int
     unsat: int
@@ -206,10 +207,10 @@ class SolverCounts:
 
 @dataclass(frozen=True)
 class SolverSeconds:
-    """How many seconds the passes' asks took, summed by the answer each ended in. An answer
-    the run's asker gave in the solver's place adds 0.0 for an ``unsat`` given before any ask,
-    and, for a ``timeout`` given once a kept rewrite's run and ask used up the pick's limit, the
-    seconds those took."""
+    """How many seconds the asks of one group took, the passes' or the rewrite tries', summed by
+    the answer each ended in. In the passes' tally, an answer the run's asker gave in the
+    solver's place adds 0.0 for an ``unsat`` given before any ask, and, for a ``timeout`` given
+    once a kept rewrite's run and ask used up the pick's limit, the seconds those took."""
 
     sat: float
     unsat: float
@@ -281,7 +282,7 @@ class RunResult:
     def solver_seconds(self) -> SolverSeconds:
         """The seconds of the passes' asks, summed by the answer each ended in: the ask of an
         input a pass's ask gave was sat, and every other pass's ask is a miss. The asks a
-        rewrite's try makes between passes are not counted."""
+        rewrite's try makes between passes are not counted here; ``rewrite_solves`` holds them."""
         given = [record.solver_seconds for record in self.records]
         by_why = {why: 0.0 for why in MissWhy}
         for miss in self.misses:
