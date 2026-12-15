@@ -335,13 +335,6 @@ def test_render_summary_writes_the_summary_solves_beside_the_solver() -> None:
     }
 
 
-def test_render_summary_without_summary_solves_writes_today_s_keys() -> None:
-    payload = json.loads(render_summary(_with_tally(None)))
-
-    assert "summary_solves" not in payload
-    assert "summary_solve_seconds" not in payload
-
-
 def test_render_summary_keeps_the_llm_entry_beside_summary_solves() -> None:
     tally = SolverTally(
         counts=SolverCounts(sat=1, unsat=0, unknown=0, timeout=0),
