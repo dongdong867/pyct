@@ -22,10 +22,12 @@ from tests.acceptance.llm_summaries import (
     one_thread,  # noqa: F401
     run_summaries,
 )
-from tests.acceptance.lost_calls import BIN, BIN_WRONG, BINNED, QUARTER, SHIFTED
+from tests.acceptance.lost_calls import BIN, BIN_WRONG, BINNED, FRACTIONAL, QUARTER, SHIFTED
 
 REFUSED = "llm: version of builtins.bin refused: "
 THREE = [{"n": 5}, {"n": 2}, {"n": 3}]
+# a version of `math.modf` that calls int and float, which pyct's substitution reaches
+MODF_CONVERTED = code_reply("def modf(x):\n    return (x - int(x), float(int(x)))")
 
 
 def refused(done: Summarized) -> list[str]:
@@ -64,6 +66,26 @@ def test_a_version_that_gives_every_recorded_answer_passes() -> None:
     assert refused(done) == []
     [listed] = done.result.summaries
     assert (listed.state, listed.checked_on) == (SummaryState.IN_USE, 3)
+
+
+# llm-version-checked, a version that calls int and float
+def test_a_version_that_calls_int_and_float_passes_and_comes_into_use() -> None:
+    # Given `fractional`, whose `math.modf(x)` loses the tracked `x`, and a version of it that
+    # calls int and float
+    provider = FakeSummaries([MODF_CONVERTED])
+
+    # When pyct checks it on the call `fractional` recorded on 3.25
+    done = run_summaries(FRACTIONAL, {"x": 3.25}, provider)
+
+    # Then it passes on that call and ends in use
+    assert [line for line in done.llm_said() if " refused: " in line] == []
+    assert "llm: version of math.modf: checked on 1 past runs" in done.llm_said()
+    [listed] = done.result.summaries
+    assert (listed.function, listed.state, listed.checked_on) == (
+        "math.modf",
+        SummaryState.IN_USE,
+        1,
+    )
 
 
 # llm-version-checked, the checked line
