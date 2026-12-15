@@ -6,13 +6,13 @@ values reach.
 An upper layer puts each called function's version in use in
 `VERSIONS_IN_USE`, by the function's module and qualified name, before an
 input starts; `pyct.core.entry.calls_in_use` reads it then. While a version
-runs (`USING.forming`), each fork it records is marked ``summary``, and so
-is a later fork of the input whose condition holds the term of a value a
-version gave there (`summed`), so that an input aimed at one says the
-version gave it. A version value whose term is a bare name, a parameter
-handed back as it is, has no term of its own, and the forks that read it
-are not marked. `start` and `forget` clear what the marks know for each
-input.
+runs (`USING.forming`), each fork it records names it, and a fork of the
+input whose condition holds the term of a value a version gave there names
+that version (`summed`), so that an input aimed at one says a version gave
+it. A term a version gave from another version's value names both. A
+version value whose term is a bare name, a parameter handed back as it is,
+has no term of its own, and the forks that read it do not name it. `start`
+and `forget` clear what the marks know for each input.
 """
 
 from __future__ import annotations
@@ -94,24 +94,30 @@ VERSIONS_IN_USE: dict[str, VersionInUse] = {}
 
 
 class _Using:
-    """The live input's marks: whether a version is running, and what `summed` knows of the
-    input's terms."""
+    """The live input's marks: the version running, and what `summed` knows of the input's
+    terms."""
 
-    __slots__ = ("clean", "forming", "reads")
+    __slots__ = ("clean", "forming", "given", "reads")
 
     def __init__(self) -> None:
         self.clear()
 
     def clear(self) -> None:
-        self.forming = False
-        # each part of a term known to be or to hold the term of a value a version gave in the
-        # input, by its id, the part kept so that its id stays its own
-        self.reads: dict[int, list[Expression]] = {}
+        # the called function whose version is running, by its module and qualified name
+        self.forming: str | None = None
+        # each term of a value a version gave in the input, by its id, with the names of the
+        # versions that gave it, the term kept so that its id stays its own
+        self.given: dict[int, tuple[list[Expression], frozenset[str]]] = {}
+        # each part of a term known to be or to hold a term in `given`, by its id, with the names
+        # of every version whose term it is or holds, the part kept so that its id stays its own
+        self.reads: dict[int, tuple[list[Expression], frozenset[str]]] = {}
         # the ids of the parts known to hold none, each reachable from a fork the input keeps
         self.clean: set[int] = set()
 
 
 USING = _Using()
+
+_NONE: frozenset[str] = frozenset()
 
 
 def start() -> None:
@@ -124,15 +130,24 @@ def forget() -> None:
     USING.clear()
 
 
-def gave(values: Iterable[object]) -> None:
-    """Keep the term of each tracked value a version gave, for `summed`. A walk that finds no term
-    adds every part it reached to the clean parts, so a clean part can hold a term kept now only
-    when that term is itself clean, as when the version hands back a term it was given; only
-    then is no part known clean any more."""
-    terms = [term for each in values if isinstance(term := _term(each), list)]
-    USING.reads.update((id(term), term) for term in terms)
-    if any(id(term) in USING.clean for term in terms):
-        USING.clean.clear()
+def gave(name: str, values: Iterable[object]) -> None:
+    """Keep the term of each tracked value the version of ``name`` gave, for `summed`. A walk
+    keeps every part it reached with the names it found, so a part can hold a term kept now only
+    when that term was itself walked, as when the version hands back a term it was given; only
+    then is no part known any more."""
+    using = USING
+    walked = False
+    for each in values:
+        term = _term(each)
+        if not isinstance(term, list):
+            continue
+        key = id(term)
+        before = using.given.get(key, (term, _NONE))[1]
+        using.given[key] = (term, before | {name})
+        walked = walked or (name not in before and (key in using.reads or key in using.clean))
+    if walked:
+        using.reads.clear()
+        using.clean.clear()
 
 
 def _term(value: object) -> Expression:
@@ -140,39 +155,45 @@ def _term(value: object) -> Expression:
 
 
 def summed(fork: Branch) -> Branch:
-    """The fork, marked ``summary`` when a version is running, so that it recorded the fork, or
-    when its condition holds, as the very list, the term of a value a version gave in the
-    input; else the fork itself. A part found to hold no such term is not walked again in the
-    input, unless a later version hands back a term it was given that is such a part."""
-    reads = USING.reads
-    if not USING.forming and not reads:
+    """The fork, naming the version running, so that it recorded the fork, and each version whose
+    term its condition is or holds, as the very list; else the fork itself. A part walked is not
+    walked again in the input, unless a later version hands back a term it was given that is
+    such a part."""
+    using = USING
+    if using.forming is None and not using.given:
         return fork
-    if USING.forming or _reads_a_version(fork.expression, reads, USING.clean):
-        return dataclasses.replace(fork, summary=True)
-    return fork
+    names = _versions_read(fork.expression, using) if using.given else _NONE
+    if using.forming is not None:
+        names |= {using.forming}
+    return dataclasses.replace(fork, versions=names) if names else fork
 
 
-def _reads_a_version(
-    expression: Expression, reads: dict[int, list[Expression]], clean: set[int]
-) -> bool:
-    """Whether the expression is or holds a part ``reads`` keeps; a part found to hold one is kept
-    too, and the parts of an expression found to hold none join ``clean``."""
+def _versions_read(expression: Expression, using: _Using) -> frozenset[str]:
+    """The names of the versions whose terms the expression is or holds. Each part walked joins
+    ``using.reads`` with the names it holds, or ``using.clean`` when it holds none, its inner
+    parts before it."""
     if not isinstance(expression, list):
-        return False
-    seen: set[int] = set()
-    pending: list[list[Expression]] = [expression]
+        return _NONE
+    reads, clean = using.reads, using.clean
+    pending: list[tuple[list[Expression], list[list[Expression]] | None]] = [(expression, None)]
     while pending:
-        part = pending.pop()
+        part, inner = pending.pop()
         key = id(part)
-        if key in reads:
-            reads[id(expression)] = expression
-            return True
-        if key in clean or key in seen:
+        if key in reads or key in clean:
             continue
-        seen.add(key)
-        pending.extend(each for each in part if isinstance(each, list))
-    clean.update(seen)
-    return False
+        if inner is None:
+            inner = [each for each in part if isinstance(each, list)]
+            pending.append((part, inner))
+            pending.extend((each, None) for each in inner)
+            continue
+        names = using.given.get(key, (part, _NONE))[1].union(
+            *(reads[id(each)][1] for each in inner if id(each) in reads)
+        )
+        if names:
+            reads[key] = (part, names)
+        else:
+            clean.add(key)
+    return reads.get(id(expression), (expression, _NONE))[1]
 
 
 def as_it_went_in(value: object) -> object:

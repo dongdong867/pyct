@@ -14,7 +14,7 @@ operation's receiver and other operands, a `math` call's arguments, or a
 watched call's receiver and arguments as the watch was given them, each
 list or dict as a copy made then (`pyct.core.entry.in_use.as_it_went_in`).
 Each fork, fact and downgrade the version records is placed at the site,
-and each fork it records is marked ``summary``.
+and each fork it records names the function.
 
 The two answers are compared by their JSON text, a tuple's written as a
 JSON array (`pyct.core.entry.plain_json.answer_text`). On a match the target
@@ -132,7 +132,7 @@ def answered(
 def _applies(values: Sequence[object] | None, real: object) -> bool:
     """Whether the version is tried on this call: no version running, the values going in kept,
     and a real answer a version can stand for."""
-    return not in_use.USING.forming and values is not None and stands_for(real)
+    return in_use.USING.forming is None and values is not None and stands_for(real)
 
 
 def _versioned(
@@ -141,7 +141,7 @@ def _versioned(
     """The version run on ``values`` at the site, and its answer compared with the real one."""
     started = time.monotonic()
     try:
-        got = placed_at(site, lambda: _running(version, values))
+        got = placed_at(site, lambda: _running(name, version, values))
     except VersionTimeLimitError:
         return real, _dropped(site, name, real, "", DropReason.TIMEOUT)
     except Exception as error:
@@ -157,16 +157,17 @@ def _versioned(
     if text is None or text != answer_text(real):
         return real, _dropped(site, name, real, _written(got), DropReason.MISMATCH)
     if type(real) is list or type(real) is tuple:
-        return _tracked_items(got, real), None
+        return _tracked_items(name, got, real), None
     if type(got) not in SCALARS:
         return real, None
     made = _made(got, real)
-    in_use.gave((made,))
+    in_use.gave(name, (made,))
     return made, None
 
 
-def _tracked_items(got: object, real: object) -> object:
-    """The target's tuple or list, as the version answered ``got`` and the call ``real``."""
+def _tracked_items(name: str, got: object, real: object) -> object:
+    """The target's tuple or list, as the version of ``name`` answered ``got`` and the call
+    ``real``."""
     items = answer_items(real)
     tracked: list[object] = []
     for at, version_item in enumerate(answer_items(got)):
@@ -176,7 +177,7 @@ def _tracked_items(got: object, real: object) -> object:
 
     if not tracked:
         return real
-    in_use.gave(tracked)
+    in_use.gave(name, tracked)
     return items if type(real) is list else tuple(items)
 
 
@@ -187,13 +188,14 @@ def _made(got: object, real: object) -> object:
     return type(tracked).made(cast(int, real), tracked.expression, tracked.sink)
 
 
-def _running(version: VersionInUse, values: Sequence[object]) -> object:
-    """The version's answer for the values going in, each fork it records marked."""
-    in_use.USING.forming = True
+def _running(name: str, version: VersionInUse, values: Sequence[object]) -> object:
+    """The answer of the version of ``name`` for the values going in, each fork it records
+    naming it."""
+    in_use.USING.forming = name
     try:
         return version.version(*values)
     finally:
-        in_use.USING.forming = False
+        in_use.USING.forming = None
 
 
 def _sunk(drop: VersionDrop) -> None:
