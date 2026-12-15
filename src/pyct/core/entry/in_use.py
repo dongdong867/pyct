@@ -117,8 +117,6 @@ class _Using:
 
 USING = _Using()
 
-_NONE: frozenset[str] = frozenset()
-
 
 def start() -> None:
     """An input goes live: no fork reads a value a version gave yet."""
@@ -142,7 +140,7 @@ def gave(name: str, values: Iterable[object]) -> None:
         if not isinstance(term, list):
             continue
         key = id(term)
-        before = using.given.get(key, (term, _NONE))[1]
+        before = using.given.get(key, (term, frozenset()))[1]
         using.given[key] = (term, before | {name})
         walked = walked or (name not in before and _walked(term, using))
     if walked:
@@ -162,7 +160,7 @@ def summed(fork: Branch) -> Branch:
     using = USING
     if using.forming is None and not using.given:
         return fork
-    names = _versions_read(fork.expression, using) if using.given else _NONE
+    names = _versions_read(fork.expression, using) if using.given else frozenset()
     if using.forming is not None:
         names |= {using.forming}
     return dataclasses.replace(fork, versions=names) if names else fork
@@ -172,16 +170,16 @@ def _versions_read(expression: Expression, using: _Using) -> frozenset[str]:
     """The names of the versions whose terms the expression is or holds. Each part walked joins
     ``using.reads`` with the names it holds, or ``using.clean`` when it holds none."""
     if not isinstance(expression, list):
-        return _NONE
+        return frozenset()
     for part in _unwalked(expression, using):
-        names = using.given.get(id(part), (part, _NONE))[1].union(
+        names = using.given.get(id(part), (part, frozenset()))[1].union(
             *(using.reads[id(each)][1] for each in part if _is_read(each, using))
         )
         if names:
             using.reads[id(part)] = (part, names)
         else:
             using.clean.add(id(part))
-    return using.reads.get(id(expression), (expression, _NONE))[1]
+    return using.reads.get(id(expression), (expression, frozenset()))[1]
 
 
 def _is_read(part: Expression, using: _Using) -> bool:
