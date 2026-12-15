@@ -220,7 +220,7 @@ class SolverSeconds:
 @dataclass(frozen=True)
 class SolverTally:
     """The solves a rewrite's tries made, by the answer each ended in, and the seconds they
-    took. A solve the solver failed on counts in no bucket, as a pass's failed ask does."""
+    took. A solve the solver failed on counts in no bucket."""
 
     counts: SolverCounts
     seconds: SolverSeconds

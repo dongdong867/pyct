@@ -117,8 +117,7 @@ def _counts(counts: SolverCounts) -> dict[str, int]:
 
 
 def _summary_solves(tally: SolverTally | None) -> dict[str, dict[str, int] | dict[str, float]]:
-    """The solves the rewrite tries made, counted and timed apart from the passes' asks. A run
-    whose tries made none has no such keys."""
+    """The two summary keys, none for a run whose tries made no solve."""
     if tally is None:
         return {}
     return {
