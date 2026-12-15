@@ -5,9 +5,12 @@ recorded a run of that had no turn this run, one at a time, in the order
 recorded, with no stuck moment (``pyct.run.call_summaries``). Decision
 llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it. While
 the run's inputs run in pyct's own process no version could come into use,
-so a function gets no ask, said once in the run. A turn sends its ask
-through the summaries tool (`pyct.run.summaries.Summaries`), which reads and
-checks the reply.
+so a function gets no ask and no kept version is read, said once in the run.
+A turn first tries the function's version kept across runs, then sends its
+ask through the summaries tool (`pyct.run.summaries.Summaries`), which reads
+and checks the reply. Once the token limit is reached, a function a turn
+comes to tries only its kept version, once in the run, and waits unsaid when
+none serves it.
 
 A version that passed both checks comes into use from the next input on, in
 core's table of versions in use (`pyct.core.entry.calls_in_use`), when the
@@ -17,10 +20,10 @@ a list or dict aside; else
 it is kept as checked, and why is said once. Once it is in use, the latest
 input that recorded a call of its function runs again after the turn,
 labeled ``rewrite``. An input that dropped a version takes it out of use at
-every call site of its function, said with why, and its function is not
-asked about again this run. Once the run's inputs run in pyct's own process,
-each version in use goes out of use and is kept as checked, said once for
-each function.
+every call site of its function, said with why, deletes its entry among the
+versions kept across runs, and its function is not asked about again this
+run. Once the run's inputs run in pyct's own process, each version in use
+goes out of use and is kept as checked, said once for each function.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ from pyct.run.call_summaries import (
     call_request,
     skipped_because,
 )
+from pyct.run.kept_versions import KeptVersions, VersionKey
 from pyct.run.model_runs import CANNOT_FORK, can_fork
 from pyct.run.notes import VersionDropped, VersionNotUsed, VersionSkipped
 from pyct.run.stuck import Outcome, Running, going
@@ -64,8 +68,9 @@ _KEPT = (SummaryState.IN_USE, SummaryState.CHECKED)
 class Asking(Protocol):
     """What a function's turn uses of the summaries tool: each state an ask was sent for, where
     its notes are said, the run's token limit, the files the asks read code from, whether the
-    run's inputs run in a process of their own, the inputs to run again after the turn, a note
-    said once, and the ask itself."""
+    run's inputs run in a process of their own, the inputs to run again after the turn, whether
+    a turn can still give a function a version, the versions kept across runs, a note said once,
+    the function's key and kept version, and the ask itself."""
 
     functions: dict[str, FunctionState]
     told: Told
@@ -73,8 +78,16 @@ class Asking(Protocol):
     files: SourceFiles
     isolated: Callable[[], bool]
     again: list[int]
+    versions: KeptVersions | None
+
+    @property
+    def can_turn(self) -> bool: ...
 
     def say_once(self, note: VersionSkipped | VersionNotUsed) -> None: ...
+
+    def key_of(self, function: AskedFunction) -> VersionKey | None: ...
+
+    def from_cache(self, function: AskedFunction, run: Running) -> bool: ...
 
     def asked(
         self, function: AskedFunction, state: FunctionState, request: SummaryRequest, run: Running
@@ -116,30 +129,50 @@ class CallTurns:
         self.tool = tool
         self.functions = CalledFunctions()
         self.in_use = VersionsInUse()
+        # the functions a turn came to this run, each once: its kept version looked up, or it was
+        # skipped before the lookup
+        self.looked: set[str] = set()
+
+    def due(self) -> list[str]:
+        """The functions whose turn has not come: those that waited for it and whose kept version
+        was not looked up. Past the token limit a function no kept version serves leaves this list
+        and stays in `functions.waiting()`, so it gets no second turn."""
+        return [name for name in self.functions.waiting() if name not in self.looked]
 
     def between(self, run: Running) -> None:
-        """Ask about each function an input recorded a run of that had no turn this run, one at
-        a time, in the order recorded, until the token limit is reached or the run is no longer
-        going."""
-        for name in self.functions.waiting():
-            if self.tool.limit.reached or not going(run):
+        """Give each due function its turn, one at a time, in the order recorded, while a turn can
+        still give a function a version and the run goes on."""
+        for name in self.due():
+            if not self.tool.can_turn or not going(run):
                 return
-            self.functions.turned.add(name)
             self._turn(name, run)
 
     def _turn(self, name: str, run: Running) -> None:
-        """A function's one turn this run: skipped and said, or asked about."""
+        """A function's turn: skipped and said, its kept version used, or asked about. Once the
+        token limit is reached, a function no kept version serves waits, unsaid."""
         tool = self.tool
+        self.looked.add(name)
         if not tool.isolated():
-            tool.say_once(VersionNotUsed(name, IN_PYCT_S_PROCESS))
+            self._skipped(VersionNotUsed(name, IN_PYCT_S_PROCESS))
             return
         function = asked_function(name, run.records)
         reason = skipped_because(function)
         if reason is not None or not can_fork():
-            tool.say_once(VersionSkipped(name, reason or CANNOT_FORK))
+            self._skipped(VersionSkipped(name, reason or CANNOT_FORK))
             return
-        request = call_request(function, tool.files)
-        tool.asked(function, FunctionState(name), request, run)
+        if tool.from_cache(function, run):
+            self.functions.turned.add(name)
+        elif not tool.limit.reached:
+            self.functions.turned.add(name)
+            request = call_request(function, tool.files)
+            tool.asked(function, FunctionState(name, tool.key_of(function)), request, run)
+
+    def _skipped(self, note: VersionSkipped | VersionNotUsed) -> None:
+        """A function no version can serve at its turn: the turn ends, said once, while the token
+        limit is not reached; else it waits, unsaid."""
+        if not self.tool.limit.reached:
+            self.functions.turned.add(note.function)
+            self.tool.say_once(note)
 
     def kept(
         self, function: AskedFunction, text: str, file: str, code: types.CodeType
@@ -170,10 +203,13 @@ class CallTurns:
 
     def _dropped(self, drop: VersionDrop, record: InputRecord, number: int) -> None:
         """The version the input ``number`` dropped: out of use at every call site of its
-        function, said with why."""
+        function, said with why, and its kept entry deleted."""
         called = self.in_use.written[drop.name]
         self.in_use.stop(drop.name)
-        self.tool.functions[drop.name].last = SummaryState.DROPPED
+        state = self.tool.functions[drop.name]
+        state.last = SummaryState.DROPPED
+        if self.tool.versions is not None and state.key is not None and state.version is not None:
+            self.tool.versions.forget(state.key, state.version)
         reason = dropped_because(drop, record, called)
         self.tool.told.note(VersionDropped(drop.name, number, reason))
 

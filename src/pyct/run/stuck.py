@@ -143,10 +143,10 @@ class StuckTool(Protocol):
 class Between(Protocol):
     """A tool that asks between two passes, with no moment: summaries, about each called function an
     input recorded a run of, then runs again the inputs the versions it put in use were checked
-    on. ``can_ask`` as a ``StuckTool``'s."""
+    on. ``can_turn`` is false once no turn can give a function a version this run."""
 
     @property
-    def can_ask(self) -> bool: ...
+    def can_turn(self) -> bool: ...
 
     def between(self, run: Running) -> None: ...
 
@@ -236,15 +236,15 @@ class Stuck:
         return self._on_time
 
     def between(self, run: Running, progress: Progress) -> None:
-        """Give the tool that asks between passes its turn, while it can still ask and the run
-        goes on with a line to win, or, for the bugs goal, goes on at all, with the collector
-        paused, as no input runs; then, with the
-        collector on, the inputs it runs again. A turn is no moment: it counts toward no
-        ``MOMENTS`` and starts no count of inputs in a row."""
+        """Give the tool that asks between passes its turn, while a turn can still give a function
+        a version and the run goes on with a line to win, or, for the bugs goal, goes on at all,
+        with the collector paused, as no input runs; then, with the collector on, the inputs it
+        runs again. A turn is no moment: it counts toward no ``MOMENTS`` and starts no count of
+        inputs in a row."""
         tool = self._between
         if tool is None:
             return
-        if tool.can_ask and _turns_go_on(run, progress, self._clock()):
+        if tool.can_turn and _turns_go_on(run, progress, self._clock()):
             with collector_paused():
                 tool.between(run)
         tool.run_again(run)

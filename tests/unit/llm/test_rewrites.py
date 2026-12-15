@@ -5,6 +5,7 @@ import dataclasses
 from dataclasses import dataclass, field
 
 from pyct.config.llm import DEFAULT_LIMIT
+from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.connection import Connection
 from pyct.llm.rewrites import CONCRETE, SUMMARIES, TIGHT, LlmRewrites, request_text
 from pyct.llm.tool import Tool
@@ -114,6 +115,17 @@ def test_a_retry_after_the_solver_gave_up_on_an_earlier_try_asks_for_concrete_va
     )
 
     assert CONCRETE in request_text(dataclasses.replace(REQUEST, tries=tried))
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_a_retry_after_the_solver_gave_up_names_no_operations() -> None:
+    tried = (EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True),)
+
+    text = request_text(dataclasses.replace(REQUEST, tries=tried))
+
+    assert CONCRETE in text
+    assert llm_rewrites.SOLVER_HANDLES not in text
+    assert llm_rewrites.SOLVER_HANDLES in request_text(REQUEST)
 
 
 # what a request says once the solver answered unsat for the condition on the input's path

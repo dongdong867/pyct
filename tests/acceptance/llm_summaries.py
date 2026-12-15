@@ -31,6 +31,7 @@ from pyct.results.record import InputRecord, RunResult
 from pyct.run import isolation, model_runs
 from pyct.run.helpers import Helpers
 from pyct.run.isolation import Isolation
+from pyct.run.kept_versions import KeptVersions
 from pyct.run.notes import Note
 from pyct.run.run import run
 from pyct.run.setup import Setup
@@ -67,6 +68,8 @@ class FakeSummaries:
     tries: dict[str, int] = field(default_factory=dict)
     records: list[InputRecord] = field(default_factory=list)
     charged: int = 0
+    # the versions kept across runs the run reads and writes, None for none
+    versions: KeptVersions | None = None
 
     def summarize(self, request: SummaryRequest) -> SummaryReply | Unanswered:
         self.requests.append(request)
@@ -111,8 +114,8 @@ def run_summaries(
 ) -> Summarized:
     """``run()`` on ``spec`` from ``seed`` inside the block that substitutes its package, every
     input and each version check in a child forked from this process, with ``provider`` as the
-    summaries helper. ``isolation`` says where each input runs instead, such as in a fresh
-    interpreter."""
+    summaries helper and its ``versions`` as the kept versions. ``isolation`` says where each
+    input runs instead, such as in a fresh interpreter."""
     records = provider.records
     said: list[str] = []
     printed: list[tuple[str, Coverage]] = []
@@ -127,7 +130,9 @@ def run_summaries(
         if line is not None:
             said.append(line)
 
-    setup = Setup(isolation=isolation, helpers=Helpers(summaries=provider))
+    setup = Setup(
+        isolation=isolation, helpers=Helpers(summaries=provider), versions=provider.versions
+    )
     tell = Tell(report=report, noted=noted)
     with interception(spec):
         result = run(load_target(spec), seed, limits=limits, setup=setup, tell=tell)

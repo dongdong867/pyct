@@ -77,6 +77,34 @@ def test_the_first_request_asks_for_a_rewrite_never_wider_than_the_condition() -
     assert "concrete" not in text
 
 
+def sentence_with(text: str, words: str) -> str:
+    """The request's sentence that holds ``words``."""
+    [found] = [each for each in text.split(". ") if words in each]
+    return found
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_the_first_request_names_operations_the_solver_answers_quickly_on() -> None:
+    provider = FakeRewrites([ONE_VALUE])
+
+    run_rewrites(DIGITS, {"s": "5"}, provider)
+
+    quick = sentence_with(request_text(provider.requests[0]), "answers quickly on")
+    for name in ("`len(s)`", "`s[0]`", "`isdigit()`", "`int(s[0])`"):
+        assert name in quick
+
+
+# llm-rewrite-when-the-solver-gives-up
+def test_the_first_request_names_operations_the_solver_often_cannot_answer_on() -> None:
+    provider = FakeRewrites([ONE_VALUE])
+
+    run_rewrites(DIGITS, {"s": "5"}, provider)
+
+    slow = sentence_with(request_text(provider.requests[0]), "often cannot answer on")
+    for name in ("`count`", "`lstrip`", "`int()`", "`float()`"):
+        assert name in slow
+
+
 # llm-rewrite-when-the-solver-gives-up-sends-the-condition-and-its-path
 def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_answer() -> None:
     provider = FakeRewrites(['s == "-1e-30"'])

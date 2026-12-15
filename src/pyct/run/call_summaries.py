@@ -71,7 +71,8 @@ class CalledFunctions:
                 sites.append(run.site)
 
     def waiting(self) -> list[str]:
-        """The noted functions that had no turn this run, in the order noted."""
+        """The noted functions that had no turn this run, in the order noted. A function past the
+        token limit whose kept version was looked up and found none had a turn, but stays here."""
         return [name for name in self.sites if name not in self.turned]
 
     def calling(self, site: Site) -> str | None:
@@ -152,11 +153,16 @@ def _written_run(name: str, run: AskedRun) -> str:
     return f"{written_call(name, run.going_in)} -> {written_value(run.answer)}{changes}"
 
 
-def _source(function: AskedFunction, files: SourceFiles) -> str | None:
-    """The function's source, under its name, when it is a Python function whose file reads and
-    whose source fits in ``CODE_LIMIT``; else None."""
+def function_source(function: AskedFunction, files: SourceFiles) -> str | None:
+    """The function's source, under its name, when it is a Python function whose file reads, at
+    any length; else None."""
     callee = function.callee
     if callee is None or callee.file is None or callee.line is None:
         return None
-    source = function_code(callee.file, callee.line, function.name, files)
+    return function_code(callee.file, callee.line, function.name, files)
+
+
+def _source(function: AskedFunction, files: SourceFiles) -> str | None:
+    """The function's source when it fits in ``CODE_LIMIT``; else None."""
+    source = function_source(function, files)
     return source if source is not None and len(source) <= CODE_LIMIT else None
