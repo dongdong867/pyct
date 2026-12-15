@@ -81,16 +81,22 @@ HEAPPUSH = code_reply(
 # a version of `_heapq.heappush` that puts the pushed item first: the list it changes differs from
 # the real call's
 HEAPPUSH_REVERSED = code_reply("def heappush(heap, item):\n    heap.insert(0, item)")
-# a version of `_heapq.heappush` that inserts the item where the list stays sorted: right on a list
-# of one item, and on a longer one wrong where the real call leaves the list unsorted
+# a version of `_heapq.heappush` that sorts the whole list: right on a list of one item, and on a
+# longer one wrong where the real call leaves the list unsorted
 HEAPPUSH_SORTED_CODE = (
     "def heappush(heap, item):\n"
-    "    pos = 0\n"
-    "    while pos < len(heap):\n"
-    "        if item <= heap[pos]:\n"
-    "            break\n"
-    "        pos = pos + 1\n"
-    "    heap.insert(pos, item)"
+    "    heap.append(item)\n"
+    "    i = 1\n"
+    "    while i < len(heap):\n"
+    "        j = i\n"
+    "        while j > 0:\n"
+    "            if heap[j - 1] <= heap[j]:\n"
+    "                break\n"
+    "            lower = heap[j - 1]\n"
+    "            heap[j - 1] = heap[j]\n"
+    "            heap[j] = lower\n"
+    "            j = j - 1\n"
+    "        i = i + 1"
 )
 HEAPPUSH_SORTED = code_reply(HEAPPUSH_SORTED_CODE)
 # a version of `_heapq.heappop` written as the real function is: it changes the list it is given

@@ -12,10 +12,15 @@ import re
 from collections.abc import Callable
 from typing import cast
 
+from pyct.config.goal import Goal
+from pyct.config.limits import Limits
+from pyct.config.plateau import Plateau
 from pyct.results.record import InputRecord, Source
 from tests.acceptance.llm_summaries import (
+    FakeSummaries,
     Summarized,
     one_thread,  # noqa: F401
+    run_summaries,
 )
 from tests.acceptance.lost_calls import (
     HEAPPOP,
@@ -68,6 +73,15 @@ def contains(expression: object, part: object) -> bool:
     if expression == part:
         return True
     return isinstance(expression, list) and any(contains(each, part) for each in expression)
+
+
+def sorted_run() -> Summarized:
+    """`pushed` run from ``PUSH_ARGS`` with `HEAPPUSH_SORTED`'s version, past full coverage, for
+    failures, so that the run goes on to a longer list once `return "seven"` is covered."""
+    limits = Limits(plateau=Plateau(20), goal=Goal.BUGS)
+    done = run_summaries(PUSHED, PUSH_ARGS, FakeSummaries([HEAPPUSH_SORTED]), limits)
+    assert after_checked(done), done.said
+    return done
 
 
 def drops(done: Summarized) -> list[tuple[int, str]]:
@@ -129,9 +143,9 @@ def test_a_call_that_changes_a_list_and_answers_tracks_both() -> None:
 
 # llm-version-dropped, a later differing changed list
 def test_a_later_call_whose_changed_list_differs_drops_the_version() -> None:
-    # Given `pushed` and a version of `heappush` that keeps the list sorted, right on the seed
-    # When pyct runs it
-    done = versioned(PUSHED, PUSH_ARGS, HEAPPUSH_SORTED)
+    # Given `pushed` and a version of `heappush` that sorts the list, right on the seed
+    # When pyct runs it past full coverage
+    done = sorted_run()
 
     # Then the first input where the version's list differs from the real one drops the version,
     # the inputs before it record no change at the call, and the version is listed dropped
@@ -149,9 +163,9 @@ def test_a_later_call_whose_changed_list_differs_drops_the_version() -> None:
 
 # llm-version-dropped, the drop line
 def test_the_drop_line_names_the_argument_and_both_changed_lists() -> None:
-    # Given `pushed` and a version of `heappush` that keeps the list sorted
-    # When pyct runs it
-    done = versioned(PUSHED, PUSH_ARGS, HEAPPUSH_SORTED)
+    # Given `pushed` and a version of `heappush` that sorts the list
+    # When pyct runs it past full coverage
+    done = sorted_run()
 
     # Then stderr names the call, argument 1, the list the call made and the version's
     [(number, reason)] = drops(done)
@@ -163,9 +177,9 @@ def test_the_drop_line_names_the_argument_and_both_changed_lists() -> None:
 
 # llm-version-dropped, that input's real list plain
 def test_the_dropping_input_gets_the_real_list_plain() -> None:
-    # Given `pushed` and a version of `heappush` that keeps the list sorted
-    # When pyct runs it
-    done = versioned(PUSHED, PUSH_ARGS, HEAPPUSH_SORTED)
+    # Given `pushed` and a version of `heappush` that sorts the list
+    # When pyct runs it past full coverage
+    done = sorted_run()
 
     # Then the input that drops it records the change at the call and forks on no item of the list
     record = dropped_input(done)
