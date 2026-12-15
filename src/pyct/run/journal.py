@@ -54,7 +54,7 @@ kind) and its payload, padded to 8 bytes:
   traceback]``.
 - drop: a called function's version dropped in the call (``VersionDrop``), as JSON
   ``[file, line, col, name, value, got, reason, run]``, ``run`` null for a
-  run not recorded.
+  run not recorded, and the changed argument's place after it for a drop on one.
 - loss: a recorded run of a loss site (``LossRun``), as ``journal_losses``
   writes it.
 
@@ -255,7 +255,8 @@ class JournalWriter:
         """Write a called function's version dropped in the call, among the input's own facts."""
         site = drop.site
         fields = [site.file, site.line, site.col, drop.name, drop.value, drop.got, drop.reason]
-        self._json(DROP, [*fields, drop.run])
+        argument = [] if drop.argument is None else [drop.argument]
+        self._json(DROP, [*fields, drop.run, *argument])
 
     def bound(self, note: str) -> None:
         """Note that the call went past the forks it keeps, and go on with what it still keeps."""

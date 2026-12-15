@@ -30,12 +30,11 @@ while it fits in what the input's recorded runs may count together,
 share a site, the first one recorded there is the site's. Nothing here
 raises into the target.
 
-Each loss goes first to the versions in use (`pyct.core.entry.calls_in_use`),
-which hand back what the target gets: the real answer, or, for a call of a
-function with a version in use, the real answer tracked, which records no
-downgrade. The run a version is dropped on is recorded also past the first
-`MOST_RUNS`, and the drop follows it in the sink, with the run's position
-among the input's recorded runs of the site. While a version runs, no run is
+Each loss goes first to the versions in use (`pyct.core.entry.calls_in_use`), which hand back
+what the target gets, the real answer, tracked for a call of a function with a version in use,
+which records no downgrade, and whether the version stood for the call. The run a version is
+dropped on is recorded also past the first `MOST_RUNS`, and the drop follows it in the sink, with
+the run's position among the input's recorded runs of the site. While a version runs, no run is
 recorded.
 """
 
@@ -157,11 +156,11 @@ def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) ->
         return answer
     return _heard(
         lost,
-        operands,
+        Arguments(operands),
         answer,
         lambda: operation_callee(_type(operands[0]), lost.name),
         lambda callee: _run(lost, LossKind.OPERATION, _values(operands), _answered(answer), callee),
-    )
+    )[0]
 
 
 def _named(callee: Callable[[], Callee | None]) -> Callable[[], Callee | None]:
@@ -214,7 +213,7 @@ def _called(
             values = ()
         return _run(lost, kind, values, _answered(answer), found)
 
-    return _heard(lost, args, answer, lambda: callee_of(callee), run)
+    return _heard(lost, Arguments(args), answer, lambda: callee_of(callee), run)[0]
 
 
 def is_plain_data(value: object) -> bool:
@@ -286,11 +285,11 @@ def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:
 
 @dataclasses.dataclass(frozen=True)
 class Arguments:
-    """A watched call's arguments besides what the watch wrote: as it was given them, for a
-    function with a version in use, and each list or dict it changed, by its place, the receiver's
-    0 (`pyct.core.entry.changed_arguments`)."""
+    """A call's arguments besides what the watch wrote: as it was given them, for a function with
+    a version in use, and each list or dict it changed, by its position among them, a receiver
+    first (`pyct.core.entry.changed_arguments`)."""
 
-    given: list[object] | None = None
+    given: Sequence[object] | None = None
     changed: tuple[tuple[int, object], ...] = ()
 
 
@@ -300,45 +299,44 @@ def call_lost(
     answer: object,
     callee: object,
     arguments: Arguments | None = None,
-) -> object:
+) -> tuple[object, bool]:
     """A watched call's loss: the arguments the watch wrote, its answer, its callee, and its
-    ``arguments`` besides. What the target gets. Past the call's first starts the watch writes
-    none, and its run, recorded only when a version is dropped on it, is written from the
-    arguments as it was given them. When the receiver or a changed list or dict is not kept,
-    the run has no values, which says the function was called and is not asked about. A call
-    that changed one records its run whatever its answer."""
+    ``arguments`` besides. What the target gets, and whether a version stood for the call. Past
+    the call's first starts the watch writes none, and its run, recorded only when a version is
+    dropped on it, is written from the arguments as it was given them. When the receiver or a
+    changed list or dict is not kept, the run has no values, which says the function was called
+    and is not asked about. A call that changed one records its run whatever its answer."""
     held = arguments or Arguments()
     given = held.given
     known = held.changed or values is not None or given is not None
     if _LOSSES.sink is None or not (known or _unkept(lost, callee)):
-        return answer
+        return answer, False
 
     def run(found: Callee | None) -> LossRun | None:
         kept = values if values is not None else _all_written(given or [])
-        changes = _changes(kept, callee, held.changed)
+        changes = _changes(kept, held.changed)
         if changes is None:
             kept, changes = None, ()
         return _run(lost, LossKind.CALL, tuple(kept or ()), _answered(answer, changes), found)
 
-    return _heard(lost, given, answer, lambda: callee_of(callee), run)
+    return _heard(lost, held, answer, lambda: callee_of(callee), run)
 
 
 def _changes(
-    values: Sequence[GoingIn] | None, callee: object, changed: tuple[tuple[int, object], ...]
+    values: Sequence[GoingIn] | None, changed: tuple[tuple[int, object], ...]
 ) -> tuple[Changed, ...] | None:
-    """Each changed list or dict as its JSON text after the call, under its place's name among
-    ``values``, a receiver first; None when ``values`` or a text is not kept."""
+    """Each changed list or dict as its JSON text after the call, under its name among
+    ``values``; None when ``values`` or a text is not kept."""
     if not changed:
         return ()
     if values is None:
         return None
-    first = 0 if receivers_of(callee) else 1
     changes = []
-    for place, each in changed:
+    for at, each in changed:
         text = json_text(each, MOST_VALUE)
         if text is None:
             return None
-        changes.append(Changed(values[place - first].name, text))
+        changes.append(Changed(values[at].name, text))
     return tuple(changes)
 
 
@@ -354,7 +352,7 @@ def _unkept(lost: Downgrade, callee: object) -> bool:
     return False
 
 
-def _all_written(given: list[object]) -> list[GoingIn] | None:
+def _all_written(given: Sequence[object]) -> list[GoingIn] | None:
     """Each argument as `written` writes it, or None when one is not kept."""
     values: list[GoingIn] | None = []
     for value in given:
@@ -366,24 +364,26 @@ def _all_written(given: list[object]) -> list[GoingIn] | None:
 
 def _heard(
     lost: Downgrade,
-    given: Sequence[object] | None,
+    arguments: Arguments,
     answer: object,
     callee: Callable[[], Callee | None],
     run: Callable[[Callee | None], LossRun | None],
-) -> object:
+) -> tuple[object, bool]:
     """A loss heard of a call of ``callee``, found once: what the target gets from the versions in
-    use (`calls_in_use.answered`), the run recorded by ``run`` when it gives one, and the
-    version's drop after it."""
+    use (`calls_in_use.answered`) and whether the version stood for the call, the run recorded
+    by ``run`` when it gives one, and the version's drop after it."""
     found = functools.cache(_named(callee))
-    got, drop = answer, None
+    got, drop, stood = answer, None, False
     if _LOSSES.versions:
-        got, drop = load_calls_in_use().answered(lost, found(), given, answer)
+        given, changed = arguments.given, arguments.changed
+        made = load_calls_in_use().answered(lost, found(), given, answer, changed)
+        got, drop, stood = made.got, made.drop, made.stood
     at = _record(lost, lambda: run(found()), past=drop is not None)
     sink = _LOSSES.sink
     if drop is not None and sink is not None:
         with contextlib.suppress(Exception):
             sink.append(dataclasses.replace(drop, run=at))
-    return got
+    return got, stood
 
 
 def _record(lost: Downgrade, run: Callable[[], LossRun | None], *, past: bool) -> int | None:

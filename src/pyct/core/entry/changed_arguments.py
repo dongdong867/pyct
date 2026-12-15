@@ -9,9 +9,10 @@ place. Once the call answers, each is compared with its shadow, the items as pyc
 by its length and by the identity of the item at each position, or of the value under each key
 the shadow holds, read through the base type's own methods so nothing is recorded. A change pyct
 follows inside the call, through the list's or dict's own methods, keeps the shadow as it is
-and names nothing. One that differs turns plain, and the call records one downgrade at its site,
-named by its callee's qualified name after the last dot, with the place of each argument it
-changed, in the sink of the first.
+and names nothing. One that differs turns plain (`changed`), and, unless a version in use stood
+for the call (`pyct.core.entry.calls_in_use`), the call records one downgrade at its site, named
+by its callee's qualified name after the last dot, with the place of each argument it changed, in
+the sink of the first (`record`).
 """
 
 from __future__ import annotations
@@ -45,12 +46,14 @@ def noted(held: Noted | None, place: int, value: object) -> Noted | None:
     return kept
 
 
-def checked(held: Noted, callee: object, written: str) -> None:
-    """Turn plain each noted list or dict the call changed, and record the change at the call's
-    site, named by its callee, or by the name the call writes when its callee cannot be read."""
-    changed = [(place, container) for place, container in held if not _current(container)]
-    if not changed:
-        return
+def changed(held: Noted) -> Noted:
+    """Each noted list or dict the call changed, by its place, each turned plain."""
+    return [(place, container) for place, container in held if not _current(container)]
+
+
+def record(changed: Noted, callee: object, written: str) -> None:
+    """Record the change at the call's site, named by its callee, or by the name the call writes
+    when its callee cannot be read."""
     places = tuple(place for place, _ in changed)
     lost = Downgrade(name=_named(callee, written), site=caller_site(), changed=places)
     escapes.lost(changed[0][1].sink, lost)

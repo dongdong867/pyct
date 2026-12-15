@@ -264,7 +264,10 @@ class VersionDrop:
     as Python writes it, the raise's type name, or empty when it ran past its
     time limit. ``run`` is the position of the run it was dropped on among the
     input's recorded runs of the site, from 0, or None when that run is not
-    recorded.
+    recorded. ``argument`` is the place, counted from 1 with a method's receiver as 1, of the
+    list or dict the version changed otherwise than the real call, None for a drop on the
+    answer; ``value`` and ``got`` are then that list or dict as the call and as the version
+    changed it.
     """
 
     site: Site
@@ -273,6 +276,7 @@ class VersionDrop:
     got: str
     reason: DropReason
     run: int | None = None
+    argument: int | None = None
 
 
 # what a sink holds: the forks, the facts, the downgrades, the recorded runs of loss sites, and the

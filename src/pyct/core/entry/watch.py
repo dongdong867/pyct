@@ -37,7 +37,8 @@ receiver and each argument as it is given, a list or dict as a copy, and its ans
 back tracked, with no downgrade (`pyct.core.entry.calls_in_use`). Each tracked list or dict a
 judged call is given is checked once it answers, and a change the call made to one, which pyct
 did not follow, is a downgrade at the call's site that names the place of each argument it
-changed, recorded before the loss of its answer (`pyct.core.entry.changed_arguments`). A live
+changed, unless a version in use stood for the call, recorded after the version ran and before
+the loss of its answer (`pyct.core.entry.changed_arguments`). A live
 input that records loss runs also records the run of such a call, whatever its answer, holding
 each argument it changed as it is after the call (`pyct.core.entry.losses`).
 
@@ -101,13 +102,14 @@ class _Open:
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
     arguments as it was given them (`pyct.core.entry.calls_in_use`). A judged call also notes
-    each tracked list or dict it is given, and the place its next argument takes
-    (`pyct.core.entry.changed_arguments`)."""
+    each tracked list or dict it is given, the place its next argument takes, and the place of
+    the first value it is given, 0 for a receiver (`pyct.core.entry.changed_arguments`)."""
 
     __slots__ = (
         "at",
         "callee",
         "count",
+        "first",
         "frame",
         "given",
         "judged",
@@ -128,6 +130,7 @@ class _Open:
         self.given: list[object] | None = None
         self.noted: changed_arguments.Noted | None = None
         self.place = 1
+        self.first = 1
 
 
 class _Calls(threading.local):
@@ -168,6 +171,7 @@ def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_fi
         receivers = losses.receivers_of(callee)
         if receivers:
             call.noted = changed_arguments.noted(None, 0, receivers[0])
+            call.first = 0
         if losses.keeps_given(callee):
             call.given = [as_it_went_in(each) for each in receivers]
     _drop_left_at(calls, call)
@@ -202,9 +206,10 @@ def answer[Result](
     result: Result, name: str, /, *, _ending: Callable[[], bool] = sys.is_finalizing
 ) -> Result:
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
-    given is recorded, and a loss it shows, under ``name``. Whether it shows a loss is decided
-    before the change is recorded, since the decision reads the count of downgrades. A call that
-    changed one records its run of the site whatever its answer (`pyct.core.entry.losses`)."""
+    given is recorded, unless a version in use stood for the call, and a loss it shows, under
+    ``name``. Whether it shows a loss is decided before the change is recorded, since the decision
+    reads the count of downgrades. A call that changed one records its run of the site whatever
+    its answer (`pyct.core.entry.losses`)."""
     if _ending():
         return result
     calls = _calls()
@@ -216,13 +221,11 @@ def answer[Result](
     shows = (
         tracked is not None and escapes.RECORDED[0] == top.count and losses.is_plain_data(result)
     )
-    changed = _checked(top, name)
+    changed = [] if top.noted is None else changed_arguments.changed(top.noted)
     if not shows and not changed:
         return result
     lost = Downgrade(name=name, site=caller_site())
-    # for a function with a version in use, the answer tracked, which records no downgrade
-    arguments = losses.Arguments(top.given if shows else None, changed)
-    got = losses.call_lost(lost, top.values, result, top.callee, arguments)
+    got = _heard(top, lost, result, changed)
     if not shows:
         return result
     sink = tracked.sink  # pyrefly: ignore[missing-attribute]
@@ -234,14 +237,16 @@ def answer[Result](
     return result
 
 
-def _checked(top: _Open, name: str) -> tuple[tuple[int, object], ...]:
-    """Check the tracked lists and dicts the call was given, which records the change it made to
-    one (`pyct.core.entry.changed_arguments`): each such argument it changed, by its place."""
-    if top.noted is None:
-        return ()
-    formed = [each for each in top.noted if each[1].expression is not None]
-    changed_arguments.checked(top.noted, top.callee, name)
-    return tuple(each for each in formed if each[1].expression is None)
+def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
+    """The call's loss (`pyct.core.entry.losses.call_lost`): what the target gets, for a function
+    with a version in use the answer tracked, which records no downgrade, and each changed list or
+    dict holding its items tracked. The change is recorded unless the version stood for it."""
+    at = tuple((place - top.first, each) for place, each in changed)
+    arguments = losses.Arguments(top.given, at)
+    got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
+    if changed and not stood:
+        changed_arguments.record(changed, top.callee, lost.name)
+    return got
 
 
 def _calls() -> list[_Open]:

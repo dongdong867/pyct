@@ -372,7 +372,7 @@ class _Facts:
 
     def _drop(self, value: object) -> VersionDrop:
         """A called function's dropped version, read from its site, its name, its two values, its
-        reason and the position of its run."""
+        reason, the position of its run, and the changed argument's place when it has one."""
         match value:
             case [
                 str() as file,
@@ -383,10 +383,12 @@ class _Facts:
                 str() as got,
                 str() as why,
                 int() | None as run,
-            ]:
+                *argument,
+            ] if len(argument) <= 1 and all(type(each) is int for each in argument):
                 site = self._site(file, line, col)
-                return VersionDrop(site, name, held, got, DropReason(why), run)
-        raise ValueError("a drop is [file, line, col, name, value, got, reason, run]")
+                place = argument[0] if argument else None
+                return VersionDrop(site, name, held, got, DropReason(why), run, place)
+        raise ValueError("a drop is [file, line, col, name, value, got, reason, run] and its place")
 
     def _site(self, file: str, line: int, col: int) -> Site:
         """The one ``Site`` for this place, made the first time a fork names it."""

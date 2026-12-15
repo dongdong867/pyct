@@ -12,7 +12,8 @@ checks the reply.
 A version that passed both checks comes into use from the next input on, in
 core's table of versions in use (`pyct.core.entry.calls_in_use`), when the
 run's inputs run in a process of their own and a version can stand for
-every answer its runs recorded (`pyct.core.entry.in_use.stands_for`); else
+every answer its runs recorded (`pyct.core.entry.in_use.stands_for`), each run that changed
+a list or dict aside; else
 it is kept as checked, and why is said once. Once it is in use, the latest
 input that recorded a call of its function runs again after the turn,
 labeled ``rewrite``. An input that dropped a version takes it out of use at
@@ -206,11 +207,16 @@ class CallTurns:
 
 def dropped_because(drop: VersionDrop, record: InputRecord, called: str) -> str:
     """Why an input dropped a version, in plain words: it ran past its time limit, or the call it
-    was dropped on, written as Python writes it with ``called``, its answer, and the version's
-    answer or the type of what it raised."""
+    was dropped on, written as Python writes it with ``called``, and its answer and the version's
+    answer or the type of what it raised, or the argument it changed and the version's copy."""
     if drop.reason is DropReason.TIMEOUT:
         return "ran past its time limit"
     call = _dropped_call(drop, record, called)
+    if drop.argument is not None:
+        return (
+            f"{call} changed argument {drop.argument} to {drop.value}, "
+            f"the version changed it to {drop.got}"
+        )
     if drop.reason is DropReason.RAISED:
         return f"{call} was {drop.value}, the version raised {drop.got}"
     return f"{call} was {drop.value}, the version gave {drop.got}"
@@ -228,8 +234,11 @@ def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:
 
 def kinds_unused_because(runs: Sequence[CompleteRun]) -> str | None:
     """Why a checked version could not come into use by what its runs recorded, or None when it
-    could: an answer one of them recorded is one a version cannot stand for."""
+    could: an answer one of them that changed no list or dict recorded is one a version cannot
+    stand for."""
     for each in runs:
+        if each.run.arguments:
+            continue
         kind = _kind(each.run.answer)
         if kind is not None:
             return f"{ANSWER} is {kind}"

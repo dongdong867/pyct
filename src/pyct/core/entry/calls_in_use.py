@@ -23,31 +23,39 @@ recorded there; for a tuple or list, a new one of the real answer's type
 whose real items are each tracked with the term of the version's item at
 its place, a version item with no term leaving its real item plain. A
 version answer with no term, or with no item that has one, leaves the real
-answer as it is, and the downgrade is recorded as before. On a mismatch, a raise of an
+answer as it is, and the downgrade is recorded as before; so does a real answer the version
+cannot stand for, which a tracked answer the call gave back keeps tracked. A watched call that
+changed a tracked list or dict it was given (`pyct.core.entry.changed_arguments`) has the
+version's copy of each compared after the answer, by JSON text too. On a match each real item,
+a dict's keys and values both, that a version item with a term stands for is replaced in place by
+the real item tracked with that term, and the version stood for the call, so the change records
+no downgrade, when each such list or dict got a tracked item. On a mismatch, a raise of an
 ``Exception``, or a call that runs past its time limit
 (`pyct.core.entry.in_use.VersionTimeLimitError`), the target gets the real
 answer plain, the downgrade is recorded as before, the function's version is
 not used again in the input at any site, and the caller is handed a
-`VersionDrop`. A raise that is neither an ``Exception`` nor a
-``KeyboardInterrupt`` while the version runs, the input's deadline, drops
-the version when it had run ``VERSION_SECONDS``: its drop goes into the input's sink, and the
-raise passes on. A deadline sooner, and a ``KeyboardInterrupt``, pass on alone.
+`VersionDrop`, which names the changed argument the version got wrong. A raise that is
+neither an ``Exception`` nor a ``KeyboardInterrupt`` while the version runs, the input's
+deadline, drops the version when it had run ``VERSION_SECONDS``: its drop goes into the input's
+sink, and the raise passes on. A deadline sooner, and a ``KeyboardInterrupt``, pass on alone.
 
 A version does not apply, and the target gets the real answer as before,
 while any version runs, so that a version that reaches a call of a function
 in use does not call that function's version; when the values going in were
 not kept; and when the real answer is not one a version can stand for
 (`pyct.core.entry.in_use.stands_for`), so that the target never loses a
-subclass's own attributes.
+subclass's own attributes, and the call changed no list or dict.
 """
 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import itertools
 import reprlib
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, cast, override
 
 from pyct.core.entry import in_use
@@ -57,6 +65,7 @@ from pyct.core.entry.in_use import (
     VersionInUse,
     VersionTimeLimitError,
     answer_items,
+    changed_items,
     stands_for,
 )
 from pyct.core.entry.plain_copy import SCALARS
@@ -114,38 +123,56 @@ def in_use_now(name: str) -> bool:
     return name in LIVE.versions and name not in LIVE.dropped
 
 
+@dataclass(frozen=True)
+class Answered:
+    """What the target gets at a loss, the drop when the version was dropped on this call, and
+    whether the version stood for each list or dict the call changed."""
+
+    got: object
+    drop: VersionDrop | None = None
+    stood: bool = False
+
+
 def answered(
-    lost: Downgrade, callee: Callee | None, values: Sequence[object] | None, real: object
-) -> tuple[object, VersionDrop | None]:
+    lost: Downgrade,
+    callee: Callee | None,
+    values: Sequence[object] | None,
+    real: object,
+    changed: Sequence[tuple[int, object]] = (),
+) -> Answered:
     """What the target gets at the loss ``lost`` of a call of ``callee``, given the values going
-    in, None when none were kept, and the real answer: the real answer tracked on a match, else
-    the real answer; and the drop, when the version was dropped on this call."""
+    in, None when none were kept, the real answer, and each list or dict the call changed by its
+    position among the values: the real answer tracked on a match, else the real answer."""
     with contextlib.suppress(Exception):
         name = None if callee is None else callee.name
-        version = None if name is None or not in_use_now(name) else LIVE.versions[name]
-        if version is None or not _applies(values, real):
-            return real, None
-        return _versioned(lost.site, cast(str, name), version, cast(Sequence[object], values), real)
-    return real, None
+        if name is None or not in_use_now(name) or not _applies(values, real, changed):
+            return Answered(real)
+        return _versioned(lost.site, name, cast(Sequence[object], values), real, changed)
+    return Answered(real)
 
 
-def _applies(values: Sequence[object] | None, real: object) -> bool:
+def _applies(values: Sequence[object] | None, real: object, changed: Sequence[object]) -> bool:
     """Whether the version is tried on this call: no version running, the values going in kept,
-    and a real answer a version can stand for."""
-    return not in_use.USING.forming and values is not None and stands_for(real)
+    and a real answer a version can stand for or a list or dict the call changed."""
+    return not in_use.USING.forming and values is not None and (stands_for(real) or bool(changed))
 
 
 def _versioned(
-    site: Site, name: str, version: VersionInUse, values: Sequence[object], real: object
-) -> tuple[object, VersionDrop | None]:
-    """The version run on ``values`` at the site, and its answer compared with the real one."""
+    site: Site,
+    name: str,
+    values: Sequence[object],
+    real: object,
+    changed: Sequence[tuple[int, object]],
+) -> Answered:
+    """The version run on ``values`` at the site, and its answer and changed copies compared with
+    the real ones."""
     started = time.monotonic()
     try:
-        got = placed_at(site, lambda: _running(version, values))
+        got = placed_at(site, lambda: _running(LIVE.versions[name], values))
     except VersionTimeLimitError:
-        return real, _dropped(site, name, real, "", DropReason.TIMEOUT)
+        return Answered(real, _dropped(site, name, real, "", DropReason.TIMEOUT))
     except Exception as error:
-        return real, _dropped(site, name, real, type(error).__name__, DropReason.RAISED)
+        return Answered(real, _dropped(site, name, real, type(error).__name__, DropReason.RAISED))
     except KeyboardInterrupt:
         raise
     except BaseException:
@@ -155,29 +182,77 @@ def _versioned(
         raise
     text = answer_text(got)
     if text is None or text != answer_text(real):
-        return real, _dropped(site, name, real, _written(got), DropReason.MISMATCH)
+        return Answered(real, _dropped(site, name, real, _written(got), DropReason.MISMATCH))
+    drop = _changed_otherwise(site, name, values, changed)
+    if drop is not None:
+        return Answered(real, drop)
+    stood = [_tracked_change(values[at], container) for at, container in changed]
+    return Answered(_tracked_answer(got, real), None, bool(stood) and all(stood))
+
+
+def _changed_otherwise(
+    site: Site, name: str, values: Sequence[object], changed: Sequence[tuple[int, object]]
+) -> VersionDrop | None:
+    """The drop for the first list or dict the version changed otherwise than the real call,
+    named by its place counted from 1; None when each matched."""
+    for at, container in changed:
+        if answer_text(values[at]) != answer_text(container):
+            drop = _dropped(site, name, container, _written(values[at]), DropReason.MISMATCH)
+            return dataclasses.replace(drop, argument=at + 1)
+    return None
+
+
+def _tracked_answer(got: object, real: object) -> object:
+    """The target's answer, as the version answered ``got`` and the call ``real``."""
+    if not stands_for(real):
+        return real
     if type(real) is list or type(real) is tuple:
-        return _tracked_items(got, real), None
+        return _tracked_items(got, real)
     if type(got) not in SCALARS:
-        return real, None
+        return real
     made = _made(got, real)
     in_use.gave((made,))
-    return made, None
+    return made
 
 
 def _tracked_items(got: object, real: object) -> object:
     """The target's tuple or list, as the version answered ``got`` and the call ``real``."""
     items = answer_items(real)
+    if not _tracking(answer_items(got), items):
+        return real
+    return items if type(real) is list else tuple(items)
+
+
+def _tracked_change(copy: object, real: object) -> bool:
+    """Replace in place each item of the list or dict the call changed, a dict's keys and values
+    both, by the real item tracked with the term of the version's item at its place, when that
+    one has a term: whether any had. Each is written through the base type, so nothing is
+    recorded, and a dict's pairs go back in their order."""
+    items = changed_items(real)
+    if not _tracking(changed_items(copy), items):
+        return False
+    if issubclass(type(real), dict):
+        pairs = cast("dict[object, object]", real)
+        half = len(items) // 2
+        dict.clear(pairs)
+        dict.update(pairs, zip(items[:half], items[half:], strict=True))
+    else:
+        list.__setitem__(cast("list[object]", real), slice(None), items)
+    return True
+
+
+def _tracking(version_items: Sequence[object], items: list[object]) -> bool:
+    """Replace each of ``items`` by itself tracked with the term of the version's item at its
+    place, when that one has a term: whether any had."""
     tracked: list[object] = []
-    for at, version_item in enumerate(answer_items(got)):
+    for at, version_item in enumerate(version_items):
         if type(version_item) in SCALARS:
             items[at] = _made(version_item, items[at])
             tracked.append(items[at])
 
-    if not tracked:
-        return real
-    in_use.gave(tracked)
-    return items if type(real) is list else tuple(items)
+    if tracked:
+        in_use.gave(tracked)
+    return bool(tracked)
 
 
 def _made(got: object, real: object) -> object:
