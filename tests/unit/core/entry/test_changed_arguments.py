@@ -6,9 +6,11 @@ import sys
 
 import pytest
 
-from pyct.core.entry import watch
+from pyct.core.dicts.dict_state import DictState
+from pyct.core.entry import changed_arguments, watch
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Downgrade, SinkItem
+from pyct.core.lists.list_state import ListState
 from pyct.core.lists.lists import ConcolicList
 
 
@@ -49,3 +51,26 @@ def test_a_change_pyct_follows_inside_the_call_names_nothing() -> None:
     assert [lost for lost in downgrades(sink) if lost.changed] == []
     assert items.expression is not None
     assert list(items) == [3, 5, 9]
+
+
+def test_a_call_of_the_list_s_own_method_does_not_check_the_list_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given a tracked list, and a count of the checks of a list against its form after a call
+    sink: list[SinkItem] = []
+    items = ConcolicList.made([3, 9], "items", sink)
+    checked: list[object] = []
+    current = changed_arguments._current
+
+    def counted(container: ListState | DictState) -> bool:
+        checked.append(container)
+        return current(container)
+
+    monkeypatch.setattr(changed_arguments, "_current", counted)
+
+    # When the target calls the list's own `append`, which keeps the form up to date itself
+    answer(called(items.append)(given(5)), "append")
+
+    # Then the call checks none, and the list stays tracked
+    assert checked == []
+    assert items.expression is not None
