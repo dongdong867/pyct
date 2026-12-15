@@ -95,3 +95,14 @@ def test_a_version_may_call_itself() -> None:
 
     # Then its name resolves to itself, and it passes
     assert reason is None
+
+
+def test_pyct_s_driver_names_are_not_names_the_substitution_binds() -> None:
+    # Given the six names the form writes into a version's module
+    written = {TICK, CALL, PAST, FOLLOW, RUNS, TRACKED}
+
+    # When they are set beside the names the substitution binds
+    shared = written & set(BOUND)
+
+    # Then none is a bound name, which would send the driver's own call back into pyct's
+    assert shared == set()
