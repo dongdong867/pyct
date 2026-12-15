@@ -74,6 +74,18 @@ def test_an_input_for_a_timed_out_version_s_fork_says_solver(
     assert labeled is source
 
 
+def test_an_input_for_a_fork_with_any_timed_out_version_says_solver() -> None:
+    # Given the fork aimed at, which `m.f` and `m.g` made, with only `m.f` taken out of use on
+    # a timeout
+    wanted = aimed("m.f", "m.g")
+
+    # When the solver's answer for it gave an input
+    labeled = source_of(wanted, Source.SOLVER, frozenset({"m.f"}))
+
+    # Then it says solver, though `m.g` is still in use
+    assert labeled is Source.SOLVER
+
+
 def test_a_tally_leaves_out_a_solve_the_solver_failed_on() -> None:
     tally = solver_tally([(Timeout(), 1.5), (Error("cvc5 crashed"), 0.25)])
 
