@@ -30,7 +30,9 @@ def test_a_record_holds_the_recorded_runs_of_its_call_s_loss_sites() -> None:
 def aimed(*, summary: bool) -> object:
     forks = (
         Branch(["<", "x", 3], True, Site("m.py", 2, 3)),
-        Branch([">", "t", 3], False, Site("m.py", 5, 3), summary=summary),
+        Branch(
+            [">", "t", 3], False, Site("m.py", 5, 3), versions=frozenset({"m.f"} if summary else ())
+        ),
     )
     return plan(forks)
 
