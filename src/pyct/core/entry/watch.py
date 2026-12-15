@@ -98,10 +98,10 @@ class _Open:
     downgrades the process had recorded when its last argument was in hand, and, while a live
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
-    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the place
-    its next argument takes, the place of its first value and whether it checks the tracked lists
-    and dicts it is given, which it does unless its callee is a tracked list's or dict's own
-    method (`pyct.core.entry.changed_arguments`)."""
+    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
+    place its next argument takes, the place of its first value and whether it checks the tracked
+    lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
+    own method (`pyct.core.entry.changed_arguments`)."""
 
     __slots__ = (
         "at",
