@@ -18,6 +18,7 @@ stood for the call (`pyct.core.entry.calls_in_use`), the call records one downgr
 from __future__ import annotations
 
 import contextlib
+import types
 
 from pyct.core.dicts.dict_state import DictState
 from pyct.core.entry.losses import callee_of
@@ -31,6 +32,15 @@ _issubclass, _type = issubclass, type
 
 # each list or dict a call was given, by its place
 type Noted = list[tuple[int, ListState | DictState]]
+
+
+def follows(callee: object) -> bool:
+    """Whether ``callee`` is a method of a tracked list or dict, which keeps its shadow up to date
+    itself, so that the call has no change to find."""
+    return _type(callee) is types.MethodType and _issubclass(
+        _type(callee.__self__),  # pyrefly: ignore[missing-attribute]
+        _FOLLOWED,
+    )
 
 
 def noted(held: Noted | None, place: int, value: object) -> Noted | None:

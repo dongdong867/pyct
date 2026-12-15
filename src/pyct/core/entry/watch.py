@@ -98,13 +98,15 @@ class _Open:
     downgrades the process had recorded when its last argument was in hand, and, while a live
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
-    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
-    tracked lists and dicts it is given, the place its next argument takes and the place of its
-    first value (`pyct.core.entry.changed_arguments`)."""
+    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the place
+    its next argument takes, the place of its first value and whether it checks the tracked lists
+    and dicts it is given, which it does unless its callee is a tracked list's or dict's own
+    method (`pyct.core.entry.changed_arguments`)."""
 
     __slots__ = (
         "at",
         "callee",
+        "checks",
         "count",
         "first",
         "frame",
@@ -126,6 +128,7 @@ class _Open:
         self.values: list[GoingIn] | None = None
         self.given: list[object] | None = None
         self.noted: changed_arguments.Noted | None = None
+        self.checks = False
         self.place = 1
         self.first = 1
 
@@ -165,10 +168,12 @@ def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_fi
     if call.judged:
         call.values = losses.watching(frame, callee)
         call.callee = callee
+        call.checks = not changed_arguments.follows(callee)
         receivers = losses.receivers_of(callee)
         if receivers:
-            call.noted = changed_arguments.noted(None, 0, receivers[0])
             call.first = 0
+            if call.checks:
+                call.noted = changed_arguments.noted(None, 0, receivers[0])
         if losses.keeps_given(callee):
             call.given = [as_it_went_in(each) for each in receivers]
     _drop_left_at(calls, call)
@@ -189,7 +194,8 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
     if top.judged:
         if top.tracked is None:
             top.tracked = _tracked_in(value)
-        top.noted = changed_arguments.noted(top.noted, top.place, value)
+        if top.checks:
+            top.noted = changed_arguments.noted(top.noted, top.place, value)
         top.place += 1
     if top.values is not None:
         top.values = losses.written(top.values, value)
