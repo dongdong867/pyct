@@ -146,7 +146,7 @@ def test_downgrades_a_dict_changed_outside() -> None:
     called, tested, under = lines_of("stored_outside")
     seed = first_line(result.stdout)
     assert at(seed, called) == [] and at(seed, tested) == []
-    assert downgrade_names(seed) == [("__bool__", 1)]
+    assert downgrade_names(seed) == [("__setitem__", 1)]
     assert under in covered_in(seed, str(FILE))
 
 
