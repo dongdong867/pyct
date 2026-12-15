@@ -249,7 +249,9 @@ class Tally:
     def counted(self) -> tuple[DowngradeCount, ...]:
         """The downgrades as the line lists them, one entry per run of one name at one site."""
         return tuple(
-            DowngradeCount(entry.name, entry.count, entry.site, entry.changed)
+            DowngradeCount(
+                name=entry.name, count=entry.count, site=entry.site, changed=entry.changed
+            )
             for entry in self._entries
         )
 
