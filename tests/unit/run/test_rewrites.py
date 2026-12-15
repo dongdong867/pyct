@@ -37,7 +37,7 @@ from pyct.run.rewrites import Rewrites, _Around, _Child
 from pyct.run.stuck import Handled, Moment, Outcome
 from pyct.run.target import Target, interception, load_target
 from pyct.run.tell import Ask, Tell, Told
-from pyct.solver.answer import Sat, Timeout, Unsat
+from pyct.solver.answer import Answer, Sat, Timeout, Unsat
 from tests.acceptance.harness import REPO_ROOT
 from tests.acceptance.llm_rewrites import TOKENS, FakeRewrites, file_of, llm_said, run_rewrites
 
@@ -304,13 +304,15 @@ def test_a_try_s_ask_past_the_budget_is_not_asked() -> None:
     )
     file = loaded(TEXT).file
     told = Told(Scope.of_module(file), Tell())
-    around = _Around(spent, told, Building())  # pyrefly: ignore[bad-argument-type]
+    solves: list[tuple[Answer, float]] = []
+    around = _Around(spent, told, Building(), solves)  # pyrefly: ignore[bad-argument-type]
     site = Site(file, 2, 7)
     wanted = plan((Branch([">", "n", 0], False, site),))
     assert wanted is not None
     given = GivenUp(Condition(site, True), wanted, Seed.of({"n": 0}), MissWhy.TIMEOUT)
 
     assert around.ask(wanted.asked, given) is None
+    assert solves == []
 
 
 # llm-rewrite-no-fork-no-input-ran-the-condition
