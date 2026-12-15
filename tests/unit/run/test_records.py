@@ -86,6 +86,18 @@ def test_an_input_for_a_fork_with_any_timed_out_version_says_solver() -> None:
     assert labeled is Source.SOLVER
 
 
+def test_an_input_for_a_fork_whose_versions_are_all_in_use_says_rewrite() -> None:
+    # Given the fork aimed at, which `m.h` and `m.k` made, with only other versions, `m.f` and
+    # `m.g`, taken out of use on a timeout
+    wanted = aimed("m.h", "m.k")
+
+    # When the solver's answer for it gave an input
+    labeled = source_of(wanted, Source.SOLVER, frozenset({"m.f", "m.g"}))
+
+    # Then it says rewrite
+    assert labeled is Source.REWRITE
+
+
 def test_a_tally_leaves_out_a_solve_the_solver_failed_on() -> None:
     tally = solver_tally([(Timeout(), 1.5), (Error("cvc5 crashed"), 0.25)])
 
