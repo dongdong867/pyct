@@ -64,6 +64,40 @@ def test_a_version_s_answer_is_compared_by_its_json_text(body: str, reason: str 
     assert found == reason
 
 
+@pytest.mark.parametrize(
+    ("body", "going_in", "answer"),
+    [
+        ("int(x)", 3.25, 3),
+        ("float(x)", 3, 3.0),
+        ("bool(x)", 3, True),
+        ("sum(range(x))", 4, 6),
+    ],
+    ids=["int", "float", "bool", "range"],
+)
+def test_a_version_that_calls_a_conversion_passes_its_check(
+    body: str, going_in: float, answer: object
+) -> None:
+    # Given a recorded call whose value going in was tracked
+    runs = (call(1, answer, (going_in, True)),)
+
+    # When a version calls a conversion on it and gives the recorded answer
+    reason = checked(f"def f(x):\n    return {body}", runs, "f")
+
+    # Then the conversion answers as plain Python's does, and the version passes
+    assert reason is None
+
+
+def test_a_version_that_calls_int_and_disagrees_is_refused_with_its_answer() -> None:
+    # Given a recorded call f(3.25) whose answer is 3
+    runs = (call(1, 3, (3.25, True)),)
+
+    # When a version that calls int gives 4
+    reason = checked("def f(x):\n    return int(x) + 1", runs, "f")
+
+    # Then it is refused with the call, the real answer and the version's
+    assert reason == "f(3.25) was 3, the version gave 4"
+
+
 def test_a_version_whose_answer_on_the_latest_run_is_not_tracked_is_refused() -> None:
     # Given a recorded call whose value going in was tracked
     runs = (call(1, "0b101", (5, True)),)

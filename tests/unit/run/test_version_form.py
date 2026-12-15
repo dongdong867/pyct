@@ -7,9 +7,10 @@ import pytest
 
 from pyct.core.foundation.branch import Changed, GoingIn
 from pyct.intercept.model_code import Refused
+from pyct.intercept.substitute import BOUND
 from pyct.run import model_runs
 from pyct.run.version_checks import AskedRun, CompleteRun, check_version
-from pyct.run.version_form import compiled_version
+from pyct.run.version_form import CALL, FOLLOW, PAST, RUNS, TICK, TRACKED, compiled_version
 
 
 @pytest.fixture(autouse=True)
@@ -94,6 +95,17 @@ def test_a_version_may_call_itself() -> None:
 
     # Then its name resolves to itself, and it passes
     assert reason is None
+
+
+def test_pyct_s_driver_names_are_not_names_the_substitution_binds() -> None:
+    # Given the six names the form writes into a version's module
+    written = {TICK, CALL, PAST, FOLLOW, RUNS, TRACKED}
+
+    # When they are set beside the names the substitution binds
+    shared = written & set(BOUND)
+
+    # Then none is a bound name, which would send the driver's own call back into pyct's
+    assert shared == set()
 
 
 def test_a_version_may_change_a_parameter_in_place() -> None:
