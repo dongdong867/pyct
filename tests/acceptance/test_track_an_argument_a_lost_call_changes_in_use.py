@@ -45,9 +45,9 @@ from tests.acceptance.test_track_an_argument_a_lost_call_changes import (
 POPPED = "targets.summaries.calls::popped"
 PUSH_ARGS = {"items": [3], "n": 5}
 # `if items[0] == 7:` in `pushed`, and `if smallest + items[0] == 8:` in `popped`
-PUSHED_TEST, POPPED_TEST = 148, 173
+PUSHED_TEST, POPPED_TEST = 156, 181
 # `smallest = heapq.heappop(items)` in `popped`
-POP_LINE = 172
+POP_LINE = 180
 # the term of the input's first item, which `heappop` answers with
 FIRST_ITEM = ["[]", "items", 0]
 DROPPED = re.compile(r"llm: version of _heapq\.heappush dropped at input (\d+): (.*)")

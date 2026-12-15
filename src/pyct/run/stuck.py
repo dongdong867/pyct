@@ -37,6 +37,7 @@ from typing import Protocol
 from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
 from pyct.config.goal import Goal
+from pyct.core.foundation.branch import Branch
 from pyct.results.causes import LOSS_KINDS, Condition, Reason, WhyEntry
 from pyct.results.coverage import Progress, no_gain
 from pyct.results.graphs import LONGEST_STRETCH
@@ -143,7 +144,9 @@ class StuckTool(Protocol):
 class Between(Protocol):
     """A tool that asks between two passes, with no moment: summaries, about each called function an
     input recorded a run of, then runs again the inputs the versions it put in use were checked
-    on. ``can_turn`` is false once no turn can give a function a version this run."""
+    on. ``can_turn`` is false once no turn can give a function a version this run.
+    ``timed_out`` takes the fork a version made that the solver timed out on, and returns the
+    names of the functions whose versions it took out of use."""
 
     @property
     def can_turn(self) -> bool: ...
@@ -151,6 +154,8 @@ class Between(Protocol):
     def between(self, run: Running) -> None: ...
 
     def run_again(self, run: Running) -> None: ...
+
+    def timed_out(self, fork: Branch) -> tuple[str, ...]: ...
 
 
 # an entry as moments tell it apart: by its file and condition, which stay as they were when
@@ -248,6 +253,11 @@ class Stuck:
             with collector_paused():
                 tool.between(run)
         tool.run_again(run)
+
+    def timed_out(self, fork: Branch) -> tuple[str, ...]:
+        """Tell the tool between passes of a fork a version made that the solver timed out on: the
+        names of the functions whose versions it took out of use, none with no such tool."""
+        return () if self._between is None else self._between.timed_out(fork)
 
     def heard(self, record: InputRecord, number: int) -> None:
         """Tell each tool of an input the run kept as its input ``number``, from 1: a seed's, a

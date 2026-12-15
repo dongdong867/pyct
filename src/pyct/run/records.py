@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import assert_never
 
 from pyct.branches.compare import compare
@@ -90,10 +90,12 @@ def record_of(
     )
 
 
-def source_of(wanted: Plan, source: Source) -> Source:
+def source_of(wanted: Plan, source: Source, timed_out: Set[str]) -> Source:
     """Where the input a pass's answer gave came from: ``rewrite`` for the solver's own answer
     when the fork aimed at is a version's, one a version recorded or one that reads a value a
-    version gave (``Branch.summary``), else ``source``, a kept rewrite's included."""
-    if source is Source.SOLVER and wanted.prefix[-1].summary:
+    version gave (``Branch.versions``), and none of those versions is in ``timed_out``, the
+    versions taken out of use on a solver timeout; else ``source``, a kept rewrite's included."""
+    versions = wanted.prefix[-1].versions
+    if source is Source.SOLVER and versions and not versions & timed_out:
         return Source.REWRITE
     return source

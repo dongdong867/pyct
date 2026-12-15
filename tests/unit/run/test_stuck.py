@@ -10,7 +10,7 @@ import pytest
 
 from pyct.binding.bind import Seed
 from pyct.config.goal import Goal
-from pyct.core.foundation.branch import Site
+from pyct.core.foundation.branch import Branch, Site
 from pyct.results.causes import Condition, Reason, Source, SourceKind, Tries, WhyEntry
 from pyct.results.coverage import Progress, Reach, Scope
 from pyct.results.graphs import LONGEST_STRETCH
@@ -339,6 +339,10 @@ class Turns:
     def run_again(self, run: object) -> None:
         self.calls.append(("run again", run))
 
+    def timed_out(self, fork: Branch) -> tuple[str, ...]:
+        self.calls.append(("timed out", fork))
+        return tuple(sorted(fork.versions))
+
 
 # the bounds of a run whose goal is bugs, which goes on past full coverage
 BUGS = Bounds(goal=Goal.BUGS)
@@ -390,3 +394,13 @@ def test_the_inputs_a_turn_used_run_again_after_it() -> None:
     Stuck([], between=tool).between(run, missing(5))
 
     assert tool.calls == [("between", run), ("run again", run)]
+
+
+def test_a_timed_out_fork_goes_to_the_tool_between_passes() -> None:
+    tool = Turns()
+    fork = Branch(["<", "x", 10], False, site(2), versions=frozenset({"builtins.bin"}))
+
+    taken = Stuck([], between=tool).timed_out(fork)
+
+    assert taken == ("builtins.bin",)
+    assert tool.calls == [("timed out", fork)]

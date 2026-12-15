@@ -97,9 +97,10 @@ class Branch:
     `is` held on that pass; None on any other fork. see-why reads an `is` test's sides from it
     (``results.senses``). Like ``lost_as``, it is not part of the fork, and it is not printed.
 
-    ``summary`` is set on a fork a called function's version recorded, or whose condition reads a
-    value a version gave (``pyct.core.entry.in_use.summed``): an input aimed at it is labeled
-    ``summary``. Like ``lost_as``, it is not part of the fork, and it is not printed.
+    ``versions`` names, by the called function's module and qualified name, each version that
+    made the fork: the one running as it was recorded, and each that gave a value its condition
+    reads (``pyct.core.entry.in_use.summed``). Like ``lost_as``, it is not part of the fork, and
+    it is not printed.
     """
 
     expression: Expression
@@ -108,7 +109,13 @@ class Branch:
     raising: bool = False
     lost_as: str = field(default="__bool__", compare=False)
     is_held: bool | None = field(default=None, compare=False)
-    summary: bool = field(default=False, compare=False)
+    versions: frozenset[str] = field(default=frozenset(), compare=False)
+
+    @property
+    def summary(self) -> bool:
+        """Whether a called function's version made the fork, so that an input aimed at it is the
+        version's."""
+        return bool(self.versions)
 
     @property
     def where(self) -> ForkSite:

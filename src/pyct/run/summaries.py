@@ -32,7 +32,8 @@ token limit stopped the asks too, once per function.
 The summary line lists each function an ask was sent for or a kept version was
 tried for, once, with its sites, where its version came from, and what came
 of its last version (``SummaryState``): its version in use,
-checked, or dropped by an input; failed, by a check or a reply with no code
+checked, dropped by an input, or timed out, out of use once the solver timed
+out on a fork it made; failed, by a check or a reply with no code
 block; unanswered; or unchecked, when the check could not run or the
 deadline ended it. An ask the token limit refused sent nothing and leaves
 that as it was.
@@ -48,7 +49,7 @@ from dataclasses import dataclass
 
 from pyct.binding.bind import Seed
 from pyct.config.llm import REWRITES_TOOL
-from pyct.core.foundation.branch import Site
+from pyct.core.foundation.branch import Branch, Site
 from pyct.intercept.model_code import Refused
 from pyct.results.causes import WhyEntry
 from pyct.results.llm_asks import (
@@ -260,6 +261,11 @@ class Summaries:
         """An input the run kept as its input ``number``, which the functions' turns hear
         (``pyct.run.call_turns``)."""
         self.calls.heard(record, number)
+
+    def timed_out(self, fork: Branch) -> tuple[str, ...]:
+        """Take out of use each version in use that made the fork the solver timed out on
+        (``CallTurns.timed_out``)."""
+        return self.calls.timed_out(fork)
 
     def close(self) -> None:
         """The run ends: no version of its is in use any more."""

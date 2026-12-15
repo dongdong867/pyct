@@ -14,7 +14,7 @@ def test_a_kept_fork_that_reads_a_formula_s_value_is_marked_and_heard_marked() -
     tally.go_live()
     try:
         term = ["%", "n", 4]
-        in_use.gave((ConcolicInt.made(1, expression=term, sink=tally),))
+        in_use.gave("builtins.pow", (ConcolicInt.made(1, expression=term, sink=tally),))
         tally.append(Branch([">", term, 3], False, Site("m.py", 6, 7)))
     finally:
         tally.seal()

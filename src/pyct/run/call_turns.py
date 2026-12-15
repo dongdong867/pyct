@@ -23,7 +23,11 @@ labeled ``rewrite``. An input that dropped a version takes it out of use at
 every call site of its function, said with why, deletes its entry among the
 versions kept across runs, and its function is not asked about again this
 run. Once the run's inputs run in pyct's own process, each version in use
-goes out of use and is kept as checked, said once for each function.
+goes out of use and is kept as checked, said once for each function. At the
+first solver timeout on a fork a version in use made, the version goes out of
+use at every call site of its function for the rest of the run, said with the
+fork's site; it is slow there, not wrong, so its kept entry stays and its
+function is not asked about again this run.
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ from typing import Protocol
 from pyct.core.entry import losses
 from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse, answer_kind, stands_for
 from pyct.core.entry.losses import ANSWER
-from pyct.core.foundation.branch import DropReason, Site, VersionDrop
+from pyct.core.foundation.branch import Branch, DropReason, Site, VersionDrop
 from pyct.results.llm_asks import SummaryState
 from pyct.results.record import InputRecord
 from pyct.results.source_files import SourceFiles
@@ -213,6 +217,18 @@ class CallTurns:
         reason = dropped_because(drop, record, called)
         self.tool.told.note(VersionDropped(drop.name, number, reason))
 
+    def timed_out(self, fork: Branch) -> tuple[str, ...]:
+        """Each version still in use that made the fork the solver timed out on: out of use at
+        every call site of its function, said with the fork's site, its kept entry left as it
+        is. The names of their functions, in order."""
+        names = tuple(name for name in sorted(fork.versions) if name in self.in_use.written)
+        reason = timed_out_because(fork.site)
+        for name in names:
+            self.in_use.stop(name)
+            self.tool.functions[name].last = SummaryState.TIMED_OUT
+            self.tool.told.note(VersionNotUsed(name, reason))
+        return names
+
     def fell_back(self) -> None:
         """Once the run's inputs run in pyct's own process, each version still in use goes out of
         use, kept as checked, said once for each function."""
@@ -256,6 +272,11 @@ def dropped_because(drop: VersionDrop, record: InputRecord, called: str) -> str:
     if drop.reason is DropReason.RAISED:
         return f"{call} was {drop.value}, the version raised {drop.got}"
     return f"{call} was {drop.value}, the version gave {drop.got}"
+
+
+def timed_out_because(site: Site) -> str:
+    """Why a version is not used once the solver timed out on a fork it made at ``site``."""
+    return f"the solver timed out on a fork it made at {site.file}:{site.line}:{site.col}"
 
 
 def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:

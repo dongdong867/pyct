@@ -239,6 +239,50 @@ def test_a_kept_rewrite_whose_ask_used_the_limit_keeps_the_plan_for_a_moment(
     assert list(tool.given_up) == [Condition(site, True)]
 
 
+def test_a_pick_a_kept_rewrite_ran_out_on_is_answered_in_the_solver_s_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+    tool, site = kept_at_line_2()
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, site),))
+    assert wanted is not None
+
+    def slow(wanted: object, origin: object, limit: float, asked: object = None) -> Solved:
+        time.sleep(limit)
+        return Solved(Unsat(), limit, Ask(0, wanted.aim, 0, ()))  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(rewrites_module, "solver_answer", slow)
+
+    solved = tool.solved(wanted, Seed.of({"s": "0", "n": 0}), 0.2)
+
+    assert isinstance(solved.answer, Timeout)
+    assert solved.in_place is True
+
+
+def test_the_plan_s_own_timeout_after_a_kept_rewrite_is_the_solver_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+    tool, site = kept_at_line_2()
+    wanted = plan((Branch(["==", ["float", "s"], 1e-30], False, site),))
+    assert wanted is not None
+    held: list[object] = []
+
+    def answered(wanted: object, origin: object, limit: float, asked: object = None) -> Solved:
+        held.append(asked)
+        answer = Unsat() if asked is not None else Timeout()
+        return Solved(answer, 0.0, Ask(0, wanted.aim, 0, ()))  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(rewrites_module, "solver_answer", answered)
+    monkeypatch.setattr(loop_module, "solver_answer", answered)
+
+    solved = tool.solved(wanted, Seed.of({"s": "0", "n": 0}), 5.0)
+
+    assert held[0] is not None and held[1] is None
+    assert isinstance(solved.answer, Timeout)
+    assert solved.in_place is False
+
+
 def test_the_ask_with_a_kept_rewrite_gets_what_its_child_left_of_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -13,13 +13,19 @@ from pyct.binding.bind import Seed
 from pyct.binding.model import apply
 from pyct.branches.plan import Plan
 from pyct.branches.tree import Tree
-from pyct.config.goal import Goal
 from pyct.core.foundation.branch import Branch, Fact, ForkSite
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import WhyEntry
 from pyct.results.coverage import Coverage, Progress, no_gain
 from pyct.results.record import InputRecord, Miss, Source, Stop, StopKind, why_uncovered
-from pyct.run.bounds import Bounds
+from pyct.run.bounds import (
+    Bounds,
+    covered_or_plateau,
+    seconds_left,
+    solve_limit,
+    spent,
+    spent_or_covered,
+)
 from pyct.run.collector import collector_paused
 from pyct.run.isolation import Call
 from pyct.run.process import InputStartError
@@ -57,7 +63,8 @@ class Attempt:
 
     ``unrun`` is the site of a fork the pass picked and then stopped before it
     ran an input for: the pick spends the fork, so only the pass knows it.
-    ``asked`` is the pass's ask, numbered by the loop.
+    ``asked`` is the pass's ask, numbered by the loop. ``timed_out`` is the fork aimed at when
+    the solver's own ask on it timed out and a version made it (``Branch.versions``).
     """
 
     stop: Stop | None = None
@@ -65,6 +72,7 @@ class Attempt:
     miss: Miss | None = None
     unrun: ForkSite | None = None
     asked: Ask | None = None
+    timed_out: Branch | None = None
 
     @property
     def record(self) -> InputRecord | None:
@@ -76,13 +84,15 @@ class Attempt:
 class Solved:
     """The answer for a pass's fork, the seconds its ask took, the ask with its programs, the
     source its input takes: the solver's, or a kept rewrite's, and the input the ask declared
-    its values from when it is not the pass's own."""
+    its values from when it is not the pass's own. ``in_place`` is true when the asker gave the
+    answer in the solver's place, with no ask of the plan's own."""
 
     answer: Answer
     seconds: float
     asked: Ask
     source: Source = Source.SOLVER
     origin: Seed | None = None
+    in_place: bool = False
 
 
 class Asker:
@@ -99,10 +109,12 @@ class Asker:
 
 @dataclass(frozen=True)
 class Ways:
-    """How a pass runs an input, and how it asks for one."""
+    """How a pass runs an input, and how it asks for one. ``timed_out`` names the versions the run
+    took out of use on a solver timeout, by their functions, which the loop adds to."""
 
     call: Call
     asker: Asker = field(default_factory=Asker)
+    timed_out: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -136,7 +148,8 @@ class Loop:
     ``bounds`` is the one place the loop reads its deadline from, for each
     input and each solve; ``pause`` moves it later. ``stuck`` says when the
     run is stuck, and holds each moment between two passes (``pyct.run.stuck``);
-    with no tool in it the run is never stuck. ``asker`` asks for each pass's
+    with no tool in it the run is never stuck, and it hears of each fork a version made that
+    the solver timed out on (``Stuck.timed_out``). ``asker`` asks for each pass's
     input and hears of it (``Asker``).
     """
 
@@ -184,6 +197,8 @@ class Loop:
             _let_go(self.inputs, self.tree.oldest)
             attempt = self._next(waiting)
             _hand_out(attempt, self.told, self._numbers, self.misses)
+            if attempt.timed_out is not None:
+                self._ways.timed_out.update(self._stuck.timed_out(attempt.timed_out))
             if attempt.stop is not None:
                 return Looped(
                     tuple(self.records), tuple(self.misses), attempt.stop, self._untried(attempt)
@@ -208,10 +223,10 @@ class Loop:
         kept, no input runs, but a rewrite's input runs past full coverage, so
         a rewrite's check ends with an answer, and that stop is kept for later.
         """
-        stop = self._stopped or _spent_or_covered(self.bounds, self.progress)
+        stop = self._stopped or spent_or_covered(self.bounds, self.progress)
         if source is Source.SUMMARY and stop is not None and stop.kind is StopKind.FULL:
             self._stopped = stop
-            stop = Stop(StopKind.BUDGET) if _spent(_seconds_left(self.bounds.until)) else None
+            stop = Stop(StopKind.BUDGET) if spent(seconds_left(self.bounds.until)) else None
         if stop is None:
             try:
                 executed = self._ways.call(seed.args, self.bounds.until, seed.terms)
@@ -375,7 +390,7 @@ def _attempt(
     same thing twice, and a target that swallows the alarm leaves no failure
     for a second rule to read. Then the tree, so a run that emptied the tree
     says so even when another reason also holds, then every line and branch
-    covered, then the plateau (``_covered_or_plateau``).
+    covered, then the plateau (``covered_or_plateau``).
 
     Each solve gets the solver timeout, or what is left of the budget when
     that is less, so the budget still bounds the solver. A solver that
@@ -385,18 +400,18 @@ def _attempt(
     takes: the solver's, or a kept rewrite's (``pyct.run.rewrites``). After
     a timeout or a slow ``unknown`` the site waits (``site_waits``).
     """
-    left = _seconds_left(bounds.until)
-    if _spent(left):
+    left = seconds_left(bounds.until)
+    if spent(left):
         return Attempt(stop=Stop(StopKind.BUDGET))
     wanted = tree.next()
     if wanted is None:
         return Attempt(stop=Stop(StopKind.NO_FORK))
     unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
-    stop = _covered_or_plateau(bounds, progress)
+    stop = covered_or_plateau(bounds, progress)
     if stop is not None:
         return Attempt(stop=stop, unrun=unrun)
     origin = inputs[wanted.path]
-    limit = _solve_limit(bounds, left)
+    limit = solve_limit(bounds, left)
     solved = ways.asker.solved(wanted, origin, limit)
     if site_waits(solved.answer, solved.seconds, limit):
         tree.ran_long()
@@ -411,25 +426,29 @@ def _unanswered(
     wanted: Plan, answer: Unsat | Unknown | Timeout | Error, solved: Solved, unrun: ForkSite
 ) -> Attempt:
     """The pass for an answer that gives no input: the run's end when the solver crashed, and
-    a miss on the fork otherwise. ``answer`` is ``solved.answer``, which the caller narrowed,
-    so the type check knows it is no ``Sat``."""
+    a miss on the fork otherwise, named timed out when the solver's own ask on a version's
+    fork timed out. ``answer`` is ``solved.answer``, which the caller narrowed, so the type
+    check knows it is no ``Sat``."""
     if isinstance(answer, Error):
         stop = Stop(StopKind.SOLVER_FAILED, answer.detail)
         return Attempt(stop=stop, unrun=unrun, asked=solved.asked)
     miss = Miss(wanted.aim.site, miss_why(answer), wanted.aim.raising, solved.seconds)
-    return Attempt(miss=miss, asked=solved.asked)
+    aimed = wanted.prefix[-1]
+    timed_out = isinstance(answer, Timeout) and not solved.in_place and aimed.summary
+    return Attempt(miss=miss, asked=solved.asked, timed_out=aimed if timed_out else None)
 
 
 def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float | None) -> Attempt:
     """The pass that runs the input the answer gave, labeled with the answer's source, or
-    ``rewrite`` for a fork a version gave (`source_of`)."""
+    ``rewrite`` for a fork whose versions are all still in use, none taken out on a timeout
+    (`source_of`)."""
     try:
         executed = ways.call(found.args, until, found.terms)
     except InputStartError as error:
         unrun = ForkSite(wanted.aim.site, wanted.aim.raising)
         return Attempt(stop=_could_not_start(error), unrun=unrun, asked=solved.asked)
     record = record_of(found.args, executed, wanted, solved.seconds)
-    source = source_of(wanted, solved.source)
+    source = source_of(wanted, solved.source, ways.timed_out)
     return Attempt(ran=Ran(_labeled(record, source), found), asked=solved.asked)
 
 
@@ -447,51 +466,8 @@ def solver_answer(
     return Solved(answer, time.monotonic() - started, ask)
 
 
-def _spent_or_covered(bounds: Bounds, progress: Progress) -> Stop | None:
-    """The stop on a spent budget, then on every line and branch covered, for the coverage
-    goal, as ``_attempt`` checks them. None when neither holds."""
-    if _spent(_seconds_left(bounds.until)):
-        return Stop(StopKind.BUDGET)
-    if bounds.goal is Goal.COVERAGE and progress.full():
-        return Stop(StopKind.FULL)
-    return None
-
-
-def _covered_or_plateau(bounds: Bounds, progress: Progress) -> Stop | None:
-    """The stop on every line and branch covered, for the coverage goal, then the plateau, which
-    counts only the inputs after the last seed and so never holds while one waits. None when
-    neither holds."""
-    if bounds.goal is Goal.COVERAGE and progress.full():
-        return Stop(StopKind.FULL)
-    plateau = bounds.plateau
-    after_the_seeds = len(progress.covered) - bounds.seeds
-    if plateau is not None and after_the_seeds >= plateau and no_gain(progress.covered, plateau):
-        return Stop(StopKind.NO_GAIN, plateau=plateau)
-    return None
-
-
 def _let_go(inputs: dict[int, Seed], oldest: int) -> None:
     """Let go of each input whose path no later pick can extend: an answer holding a long list
     is kept only while an answer may still start from it."""
     for path in [path for path in inputs if path < oldest]:
         del inputs[path]
-
-
-def _seconds_left(until: float | None) -> float | None:
-    """The seconds the deadline still allows. No deadline, no limit."""
-    return None if until is None else until - time.monotonic()
-
-
-def _spent(left: float | None) -> bool:
-    """Whether the budget is spent. A deadline that has passed is no time at all; cvc5 reads
-    ``--tlimit-per=0`` as no limit."""
-    return left is not None and left <= 0
-
-
-def _solve_limit(bounds: Bounds, left: float | None) -> float:
-    """The seconds one solve gets: the solver timeout, or ``left`` when the budget has less.
-
-    ``left`` is read once, before the budget check, so a solve always gets
-    the same time the check found above zero.
-    """
-    return bounds.solver_timeout if left is None else min(bounds.solver_timeout, left)

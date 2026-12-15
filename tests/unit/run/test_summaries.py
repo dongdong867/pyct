@@ -12,7 +12,15 @@ import pytest
 from pyct.binding.bind import Seed
 from pyct.branches.plan import Plan
 from pyct.core.entry.in_use import VERSIONS_IN_USE
-from pyct.core.foundation.branch import Callee, Changed, GoingIn, LossKind, LossRun, Site
+from pyct.core.foundation.branch import (
+    Branch,
+    Callee,
+    Changed,
+    GoingIn,
+    LossKind,
+    LossRun,
+    Site,
+)
 from pyct.results.causes import Condition, Reason, Source, SourceKind, WhyEntry
 from pyct.results.coverage import Scope
 from pyct.results.llm_asks import AskCost, SummaryState, Unanswered, VersionSummary, Why
@@ -379,3 +387,13 @@ def test_summaries_can_ask_until_an_answer_leaves_no_token(
     tool.between(run)
 
     assert tool.can_ask is can_ask
+
+
+def test_a_timed_out_function_s_entry_is_given_up() -> None:
+    run = Run([record(quartered(3)), record(quartered(13))])
+    tool, _ = turned(Fake(SummaryReply(POW, AskCost(1))), run)
+    fork = Branch(["==", "k", 2], False, Site(FILE, 16, 7), versions=frozenset({POW_NAME}))
+
+    tool.timed_out(fork)
+
+    assert taken(tool, run, LOST) == Handled((Outcome.GAVE_UP,), asked=False)

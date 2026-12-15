@@ -347,9 +347,10 @@ class _Facts:
                 *note,
             ] if _fork_notes(note):
                 site = self._site(file, line, col)
-                held, summary = (note[0] if note else None), len(note) == 2
+                held = note[0] if note else None
+                versions = frozenset(note[1]) if len(note) == 2 else frozenset()
                 read = self._expression(expression)
-                return Branch(read, taken, site, raising, is_held=held, summary=summary)
+                return Branch(read, taken, site, raising, is_held=held, versions=versions)
         raise ValueError("a fork is [expression, taken, file, line, col, raising] and its notes")
 
     def _fact(self, value: object) -> Fact:
@@ -475,7 +476,14 @@ def _ending(value: object) -> Failure | None:
 
 def _fork_notes(note: Sequence[object]) -> bool:
     """Whether a fork's items past its sixth are its notes: none, an `is`'s bool, or that bool or
-    null and ``true`` for a fork that reads a version's value."""
+    null and the names of the versions that made the fork."""
     if len(note) == 2:
-        return note[1] is True and (note[0] is None or type(note[0]) is bool)
+        names = note[1]
+        held = note[0] is None or type(note[0]) is bool
+        return (
+            held
+            and type(names) is list
+            and bool(names)
+            and all(type(each) is str for each in names)
+        )
     return len(note) < 2 and all(type(each) is bool for each in note)
