@@ -1,8 +1,21 @@
 """The trace says how long each ask took, sums the seconds by answer, and names the lines each
 input covered first."""
 
+import dataclasses
+
 from pyct.core.foundation.branch import Site
-from pyct.results.record import Aim, InputRecord, Miss, MissWhy, Source, Stop, StopKind
+from pyct.results.record import (
+    Aim,
+    InputRecord,
+    Miss,
+    MissWhy,
+    SolverCounts,
+    SolverSeconds,
+    SolverTally,
+    Source,
+    Stop,
+    StopKind,
+)
 from pyct.results.trace import render_miss, render_stop, render_trace
 from tests.unit.results.test_trace import COVERAGE, stopped_with
 
@@ -53,3 +66,24 @@ def test_render_stop_sums_the_seconds_of_the_asks_after_the_counts() -> None:
     lines = render_stop(stopped_with(Stop(kind=StopKind.NO_FORK), miss)).splitlines()
 
     assert lines[2] == "solver seconds: 0.000 sat, 0.000 unsat, 0.000 unknown, 10.001 timeout"
+
+
+# Given a run whose rewrite tries made 4 solves, all ending in a timeout
+# When the run's end is rendered
+# Then the two summary lines come after the solver seconds and before the uncovered lines
+def test_render_stop_writes_the_summary_solves_after_the_solver_seconds() -> None:
+    tally = SolverTally(
+        counts=SolverCounts(sat=0, unsat=0, unknown=0, timeout=4),
+        seconds=SolverSeconds(sat=0.0, unsat=0.0, unknown=0.0, timeout=3.6254),
+    )
+    result = dataclasses.replace(stopped_with(Stop(kind=StopKind.NO_FORK)), rewrite_solves=tally)
+
+    lines = render_stop(result).splitlines()
+
+    assert lines[1:5] == [
+        "solver: 0 sat, 0 unsat, 0 unknown, 0 timeout",
+        "solver seconds: 0.000 sat, 0.000 unsat, 0.000 unknown, 0.000 timeout",
+        "summary solves: 0 sat, 0 unsat, 0 unknown, 4 timeout",
+        "summary solve seconds: 0.000 sat, 0.000 unsat, 0.000 unknown, 3.625 timeout",
+    ]
+    assert lines[5].startswith("uncovered ")
