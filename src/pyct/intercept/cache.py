@@ -119,7 +119,7 @@ def cached(
     if folder is None:
         return build(read())
     entry = os.path.join(folder, _name(path))
-    held = _held(entry)
+    held = owned_bytes(entry)
     stat = _stat(path)
     if held is not None and stat is not None and _settled(held, stat):
         code = _code(held)
@@ -152,7 +152,7 @@ def _version(root: Path) -> str:
     key = hashlib.sha256(repr((files, stats)).encode()).digest()
     named = hashlib.sha256(repr(files).encode()).hexdigest()[:16]
     record = os.path.join(root, "substituted", f"version-{named}")
-    held = _held(record)
+    held = owned_bytes(record)
     if held is not None and len(held) == _VERSION.size:
         recorded, version = _VERSION.unpack(held)
         if recorded == key and set(version) <= _HEX:
@@ -160,7 +160,7 @@ def _version(root: Path) -> str:
     made = _digest(files)
     if all(_trusted_now(stat) for stat in stats):
         try:
-            _put(root, record, _VERSION.pack(key, made.encode()))
+            write_whole(root, record, _VERSION.pack(key, made.encode()))
         except OSError as error:
             # only a digest saved: the entries are still read and written as before
             logger.debug("pyct cannot keep the transform's version in %s (%s)", root, error)
@@ -229,6 +229,23 @@ def _usable(root: Path) -> bool:
     return True
 
 
+class NotOwnedError(Exception):
+    """A folder is another user's, or another user may write to it."""
+
+
+def owned_folder(*names: str) -> Path:
+    """``<cache>`` with ``names`` below it, each folder made with mode 0700 and checked to be this
+    user's alone; the last one, or `NotOwnedError`, or the `OSError` that stopped one."""
+    folder = cache_folder()
+    each = folder
+    for name in ("", *names):
+        each = each / name
+        each.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not owned_alone(each.stat()):
+            raise NotOwnedError(f"another user owns {each} or may write to it")
+    return each
+
+
 def owned_alone(found: os.stat_result) -> bool:
     """Whether this user owns the file, and no one else may write to it."""
     return found.st_uid == os.getuid() and not found.st_mode & 0o022
@@ -240,19 +257,32 @@ _WARNED: set[Path] = set()
 
 def _cannot_keep(root: Path, why: str) -> None:
     """Say once per folder that code cannot be kept there, with the first reason met."""
-    if root in _WARNED:
+    warn_once(
+        _WARNED,
+        root,
+        "substituted code",
+        why,
+        "every run substitutes the target's package again",
+    )
+
+
+def warn_once(warned: set[Path], root: Path, what: str, why: str, then: str) -> None:
+    """Say once per folder in ``warned`` that ``what`` cannot be kept in ``root`` for ``why``,
+    so that ``then``, and that the cache variable names another folder."""
+    if root in warned:
         return
-    _WARNED.add(root)
+    warned.add(root)
     logger.warning(
-        "pyct cannot keep substituted code in %s (%s), so every run substitutes the target's "
-        "package again; %s names another folder",
+        "pyct cannot keep %s in %s (%s), so %s; %s names another folder",
+        what,
         root,
         why,
+        then,
         CACHE_VARIABLE,
     )
 
 
-def _held(entry: str) -> bytes | None:
+def owned_bytes(entry: str) -> bytes | None:
     """What the entry holds, or None when there is none, or it is not this user's alone."""
     try:
         handle = os.open(entry, os.O_RDONLY)
@@ -306,12 +336,12 @@ def _write(root: Path, entry: str, data: bytes) -> None:
     leave one whole entry behind.
     """
     try:
-        _put(root, entry, data)
+        write_whole(root, entry, data)
     except OSError as error:
         _cannot_keep(root, str(error))
 
 
-def _put(root: Path, path: str, data: bytes) -> None:
+def write_whole(root: Path, path: str, data: bytes) -> None:
     """Write a file under ``root`` whole, beside it first and then in its place, or raise the
     `OSError` that stopped it, removing its temporary file when the move fails."""
     folder = os.path.dirname(path)

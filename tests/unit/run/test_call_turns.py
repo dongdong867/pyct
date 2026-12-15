@@ -10,7 +10,7 @@ from pyct.core.foundation.branch import Changed
 from pyct.results.coverage import Scope
 from pyct.run.call_turns import kinds_unused_because
 from pyct.run.notes import VersionNotUsed
-from pyct.run.summaries import Summaries
+from pyct.run.summaries import Summaries, VersionPlaces
 from pyct.run.target import load_target
 from pyct.run.tell import Tell, Told
 from pyct.run.version_checks import AskedRun, CompleteRun
@@ -31,7 +31,7 @@ def test_inputs_in_pyct_s_own_process_skip_each_function_with_no_ask_said_once()
     fake, notes = Fake(), []
     told = Told(scope=Scope.of_module(FILE), tell=Tell(noted=notes.append))
     target = load_target("targets.summaries.calls::deep")
-    summaries = Summaries(fake, target, told, isolated=lambda: False)
+    summaries = Summaries(fake, target, told, places=VersionPlaces(lambda: False))
 
     summaries.between(heard(summaries, [record(shift(37, 8, 13, 2))]))
     summaries.between(heard(summaries, [record(shift(38, 8, 13, 3), binned(22, 8, 3))]))

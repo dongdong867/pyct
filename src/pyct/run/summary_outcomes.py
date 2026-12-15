@@ -8,21 +8,25 @@ from dataclasses import dataclass
 
 from pyct.core.foundation.branch import Site
 from pyct.results.causes import Source, SourceKind, WhyEntry
-from pyct.results.llm_asks import SummaryState
+from pyct.results.llm_asks import SummaryState, VersionOrigin
+from pyct.run.kept_versions import VersionKey
 from pyct.run.stuck import Outcome
 
 
 @dataclass
 class FunctionState:
-    """One called function an ask was sent for, across the run: its module and qualified name,
-    the version that passed the checks, the runs it was checked on, and what
-    came of the last ask sent for it, unanswered until its answer is read. An ask the token limit
-    refused sent nothing and changes none of these."""
+    """One called function an ask was sent for, or a kept version was taken for, across the run:
+    its module and qualified name, its key among the kept versions, None when the run keeps none,
+    the version that passed the checks, the runs it was checked on, what came of the last ask
+    sent for it or of its kept version, unanswered until an answer is read, and where that
+    version came from. An ask the token limit refused sent nothing and changes none of these."""
 
     name: str
+    key: VersionKey | None = None
     version: str | None = None
     checked_on: int | None = None
     last: SummaryState = SummaryState.UNANSWERED
+    origin: VersionOrigin = VersionOrigin.MODEL
 
 
 def sources_of(entry: WhyEntry, kind: SourceKind) -> list[Source]:

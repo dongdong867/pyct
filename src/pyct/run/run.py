@@ -13,14 +13,13 @@ from pyct.results.record import Environment, RunResult, Source
 from pyct.run.as_found import modules_as_found
 from pyct.run.bounds import Bounds
 from pyct.run.defaults import with_defaults
-from pyct.run.helpers import Helpers
 from pyct.run.isolation import Inputs
 from pyct.run.llm_seeds import SeedProvider, ask_seeds
 from pyct.run.loop import Loop, Looped, Start
 from pyct.run.rewrites import Rewrites
 from pyct.run.setup import Setup
 from pyct.run.stuck import Stuck, StuckTool
-from pyct.run.summaries import Summaries
+from pyct.run.summaries import Summaries, VersionPlaces
 from pyct.run.target import Target, argument_checks
 from pyct.run.tell import Tell, Told
 from pyct.run.token_limit import TokenLimit, heard_seeds
@@ -99,7 +98,7 @@ def run(
     told = Told(scope=scope, tell=tell, imported=target.import_lines)
     limit = TokenLimit()
     starts, bounds = _starts(target, seeds, heard_seeds(setup.helpers.seeds, limit), bounds, told)
-    summaries, rewrites = _tools(setup.helpers, target, told, limit, inputs)
+    summaries, rewrites = _tools(setup, target, told, limit, inputs)
     loop = _loop(inputs, bounds, told, summaries, rewrites)
     looped = _went(loop, starts, summaries)
     covered = frozenset[int]().union(*(record.covered_lines for record in looped.records))
@@ -130,16 +129,16 @@ def _went(loop: Loop, starts: Sequence[Start], summaries: Summaries | None) -> L
 
 
 def _tools(
-    helpers: Helpers, target: Target, told: Told, limit: TokenLimit, inputs: Inputs
+    setup: Setup, target: Target, told: Told, limit: TokenLimit, inputs: Inputs
 ) -> tuple[Summaries | None, Rewrites | None]:
     """The LLM tools that take missed lines, each that is switched on, sharing the run's token
-    limit; summaries learn from ``inputs`` whether each input runs in a process of its own."""
-    summaries = helpers.summaries
-    rewrites = helpers.rewrites
+    limit; summaries learn from ``inputs`` whether each input runs in a process of its own, and
+    hold the run's kept versions."""
+    summaries = setup.helpers.summaries
+    rewrites = setup.helpers.rewrites
+    places = VersionPlaces(lambda: inputs.isolated, setup.versions)
     return (
-        None
-        if summaries is None
-        else Summaries(summaries, target, told, limit, isolated=lambda: inputs.isolated),
+        None if summaries is None else Summaries(summaries, target, told, limit, places=places),
         None if rewrites is None else Rewrites(rewrites, target, told, limit),
     )
 
