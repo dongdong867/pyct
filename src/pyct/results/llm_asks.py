@@ -92,14 +92,17 @@ class SummaryState(StrEnum):
 
     ``IN_USE``: its version passed the checks and is in use. ``CHECKED``: its version passed the
     checks and is not used. ``DROPPED``: its version passed the checks, came into use, and an
-    input's call of the function dropped it. ``FAILED``: its version failed a check, or the reply
-    held no code block. ``UNANSWERED``: the ask got no answer. ``UNCHECKED``: pyct could not check
-    its version, since no child could run it or the run's deadline ended the check.
+    input's call of the function dropped it. ``TIMED_OUT``: its version passed the checks, came
+    into use, and the solver timed out on a fork it made. ``FAILED``: its version failed a check,
+    or the reply held no code block. ``UNANSWERED``: the ask got no answer. ``UNCHECKED``: pyct
+    could not check its version, since no child could run it or the run's deadline ended the
+    check.
     """
 
     IN_USE = "in use"
     CHECKED = "checked"
     DROPPED = "dropped"
+    TIMED_OUT = "timed out"
     FAILED = "failed"
     UNANSWERED = "unanswered"
     UNCHECKED = "unchecked"
@@ -118,8 +121,8 @@ class VersionSummary:
     """One called function the version tool sent an ask for or took a kept version of, as the
     summary line's ``llm.rewrites`` lists it: its module and qualified name, the sites that
     called it, in code order, what came of its last version, the past runs that version was
-    checked on, None unless its state is ``IN_USE``, ``CHECKED`` or ``DROPPED``, the version that
-    passed them, None likewise, and where the version came from."""
+    checked on, None unless its state is ``IN_USE``, ``CHECKED``, ``DROPPED`` or ``TIMED_OUT``, the
+    version that passed them, None likewise, and where the version came from."""
 
     function: str
     sites: tuple[Site, ...]

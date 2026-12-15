@@ -165,7 +165,8 @@ class Rewrites(Asker):
         number-form rewrite's declared from the input numbered for it (``Kept.reused``); then,
         when it gives no input, the plan's own, each within what is left of ``limit``. When
         the kept rewrite, in its run or its ask, used up ``limit``, the plan's own does not run
-        and the pick ends as a ``timeout``, its limit run out. The first plan at a condition
+        and the pick ends as a ``timeout`` given in the solver's place (``Solved.in_place``),
+        its limit run out. The first plan at a condition
         whose ask ended in ``timeout``, ``unknown`` or ``unsat`` is kept. A plan whose path
         already holds its aimed fork's check on the other side, which no input meets, is
         answered ``unsat`` before any ask or kept rewrite runs, so it is never kept."""
@@ -187,7 +188,8 @@ class Rewrites(Asker):
         solved = super().solved(wanted, origin, rest) if rest > 0 else _unasked(wanted, Timeout())
         self._keep(wanted, origin, solved)
         asked = dataclasses.replace(solved.asked, programs=(*programs, *solved.asked.programs))
-        return Solved(solved.answer, time.monotonic() - started, asked)
+        seconds = time.monotonic() - started
+        return Solved(solved.answer, seconds, asked, in_place=solved.in_place)
 
     def ran(self, record: InputRecord, number: int) -> None:
         """Drop each kept rewrite the input's ask used whose condition it took the other side
@@ -346,7 +348,7 @@ def _unasked(wanted: Plan, answer: Answer) -> Solved:
     """The answer for a plan the solver was not asked about: ``unsat`` for one whose path holds
     its aimed fork's check on the other side, or ``timeout`` for one whose limit a kept rewrite
     used up, in its run or its ask, before the plan's own ask could run."""
-    return Solved(answer, 0.0, Ask(0, wanted.aim, wanted.path, ()))
+    return Solved(answer, 0.0, Ask(0, wanted.aim, wanted.path, ()), in_place=True)
 
 
 def _left(started: float, limit: float) -> float:

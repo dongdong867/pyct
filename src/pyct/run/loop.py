@@ -63,7 +63,8 @@ class Attempt:
 
     ``unrun`` is the site of a fork the pass picked and then stopped before it
     ran an input for: the pick spends the fork, so only the pass knows it.
-    ``asked`` is the pass's ask, numbered by the loop.
+    ``asked`` is the pass's ask, numbered by the loop. ``timed_out`` is the fork aimed at when
+    the solver's own ask on it timed out and a version made it (``Branch.versions``).
     """
 
     stop: Stop | None = None
@@ -71,6 +72,7 @@ class Attempt:
     miss: Miss | None = None
     unrun: ForkSite | None = None
     asked: Ask | None = None
+    timed_out: Branch | None = None
 
     @property
     def record(self) -> InputRecord | None:
@@ -82,13 +84,15 @@ class Attempt:
 class Solved:
     """The answer for a pass's fork, the seconds its ask took, the ask with its programs, the
     source its input takes: the solver's, or a kept rewrite's, and the input the ask declared
-    its values from when it is not the pass's own."""
+    its values from when it is not the pass's own. ``in_place`` is true when the asker gave the
+    answer in the solver's place, with no ask of the plan's own."""
 
     answer: Answer
     seconds: float
     asked: Ask
     source: Source = Source.SOLVER
     origin: Seed | None = None
+    in_place: bool = False
 
 
 class Asker:
@@ -142,7 +146,8 @@ class Loop:
     ``bounds`` is the one place the loop reads its deadline from, for each
     input and each solve; ``pause`` moves it later. ``stuck`` says when the
     run is stuck, and holds each moment between two passes (``pyct.run.stuck``);
-    with no tool in it the run is never stuck. ``asker`` asks for each pass's
+    with no tool in it the run is never stuck, and it hears of each fork a version made that
+    the solver timed out on (``Stuck.timed_out``). ``asker`` asks for each pass's
     input and hears of it (``Asker``).
     """
 
@@ -190,6 +195,8 @@ class Loop:
             _let_go(self.inputs, self.tree.oldest)
             attempt = self._next(waiting)
             _hand_out(attempt, self.told, self._numbers, self.misses)
+            if attempt.timed_out is not None:
+                self._stuck.timed_out(attempt.timed_out)
             if attempt.stop is not None:
                 return Looped(
                     tuple(self.records), tuple(self.misses), attempt.stop, self._untried(attempt)
@@ -417,13 +424,16 @@ def _unanswered(
     wanted: Plan, answer: Unsat | Unknown | Timeout | Error, solved: Solved, unrun: ForkSite
 ) -> Attempt:
     """The pass for an answer that gives no input: the run's end when the solver crashed, and
-    a miss on the fork otherwise. ``answer`` is ``solved.answer``, which the caller narrowed,
-    so the type check knows it is no ``Sat``."""
+    a miss on the fork otherwise, named timed out when the solver's own ask on a version's
+    fork timed out. ``answer`` is ``solved.answer``, which the caller narrowed, so the type
+    check knows it is no ``Sat``."""
     if isinstance(answer, Error):
         stop = Stop(StopKind.SOLVER_FAILED, answer.detail)
         return Attempt(stop=stop, unrun=unrun, asked=solved.asked)
     miss = Miss(wanted.aim.site, miss_why(answer), wanted.aim.raising, solved.seconds)
-    return Attempt(miss=miss, asked=solved.asked)
+    aimed = wanted.prefix[-1]
+    timed_out = isinstance(answer, Timeout) and not solved.in_place and aimed.summary
+    return Attempt(miss=miss, asked=solved.asked, timed_out=aimed if timed_out else None)
 
 
 def _input(ways: Ways, wanted: Plan, found: Seed, solved: Solved, until: float | None) -> Attempt:
