@@ -119,4 +119,5 @@ def titled(name: str, term: str) -> Declared:
     return "String", f"(str.++ {_head(term, _titled_at)} {name})", condition
 
 
+# the case changes whose value holds a declared name, by the head on str each writes
 RECASED: Mapping[str, Callable[[str, str], Declared]] = {"title": titled, "swapcase": swapped}

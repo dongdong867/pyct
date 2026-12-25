@@ -36,3 +36,12 @@ def long_address(n: int):
     if len("ab" * n + "@x") > 50000:
         return 1
     return 0
+
+
+def count_from_a_list(row: list, k: int):
+    bar = "*" * row[-1]
+    if bar == "***":
+        return 2
+    if k > 10:
+        return 1
+    return 0

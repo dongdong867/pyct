@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 
 import pytest
 
-from pyct.binding.shapes import ListShape
+from pyct.binding.shapes import ListAnswer, ListShape
 from pyct.core.foundation.branch import Branch, Expression
 from pyct.solver.answer import Sat, Unsat
 from pyct.solver.answer_size import MOST_ITEMS
@@ -238,6 +238,34 @@ def test_a_count_read_from_a_list_is_an_int() -> None:
 
     assert isinstance(answer, Sat), answer
     assert "2" in str(answer.model["xs"])
+
+
+# a read whose kind neither its position nor its list says
+LAST: Expression = ["[]", "xs", -1]
+
+
+@needs_cvc5
+@pytest.mark.parametrize(
+    ("expression", "count"),
+    [
+        (["==", ["*", "'ab'", LAST], "'abab'"], 2),
+        (["==", ["*", LAST, "'ab'"], "'abab'"], 2),
+        (["==", ["+", "'<'", ["*", "'ab'", LAST], "'>'"], "'<abab>'"], 2),
+        (["==", ["len", ["*", "'ab'", LAST]], 6], 3),
+    ],
+    ids=["right", "left", "joined", "length"],
+)
+def test_a_count_read_from_a_list_of_two_kinds_is_an_int(
+    expression: Expression, count: int
+) -> None:
+    shapes = {"xs": ListShape(("str", "int"))}
+
+    answer = solve((_fork(expression),), {}, 10.0, shapes, {"xs": ["a", 1]})
+
+    assert isinstance(answer, Sat), answer
+    items = answer.model["xs"]
+    assert isinstance(items, ListAnswer), items
+    assert items.arrays["int"].stored[items.length - 1] == count
 
 
 @needs_cvc5

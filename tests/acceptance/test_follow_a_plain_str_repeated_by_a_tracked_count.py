@@ -104,6 +104,26 @@ def test_a_long_joined_length_is_reached_with_one_answer() -> None:
     assert summary_line(result.stdout)["solver"] == counts
 
 
+# follow-a-plain-string-repeated-by-a-tracked-count-length-picks-the-count
+def test_a_count_read_from_a_list_of_strs_and_ints_is_picked_and_the_run_goes_on() -> None:
+    # Given a count read from the end of a list that holds a str too, and a later fork on k
+    # When pyct runs it
+    result = run_pyct(f"{REPEATS}::count_from_a_list", '{"row": ["a", 1], "k": 0}')
+
+    # Then a solver input's last item makes the three copies
+    assert result.returncode == 0, result.stderr
+    lines = solved(input_lines(result.stdout))
+    after = "def count_from_a_list("
+    two = line_of("return 2", REPEATS_FILE, after=after)
+    (copied,) = [line for line in lines if covers(line, two, REPEATS_FILE)]
+    row = args_of(copied)["row"]
+    assert isinstance(row, list) and row[-1] == 3
+
+    # and another takes the later fork
+    one = line_of("return 1", REPEATS_FILE, after=after)
+    assert any(covers(line, one, REPEATS_FILE) for line in lines)
+
+
 # follow-a-plain-string-repeated-by-a-tracked-count-build-in-a-summary-keeps-its-term
 def test_a_build_in_a_summary_keeps_its_term_on_the_number(stub: Stub, tmp_path: Path) -> None:
     # Given a number-form reply whose build repeats a plain str by the number, for a condition

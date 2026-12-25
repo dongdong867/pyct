@@ -483,7 +483,7 @@ class _Program:
         return read
 
     def _hold_fact(self, fact: str) -> None:
-        """Assert, once, a fact every input on the path meets."""
+        """Assert, once, a fact the path's inputs meet, or a limit its answer is held to."""
         if fact != "true" and fact not in self.facts:
             self.facts.add(fact)
             self.definitions.append(f"(assert {fact})")

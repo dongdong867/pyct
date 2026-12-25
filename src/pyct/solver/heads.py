@@ -299,11 +299,11 @@ ON_A_CHARACTER: Mapping[str, Callable[[str], str]] = {
     "isint": numerals.is_int_character,
 }
 
-# a fact about a form's value that holds for every operand, keyed as `FORMS` is. Render asserts
-# it once where the form is written, for cvc5 to reason with
+# a condition on a form's value, keyed as `FORMS` is. Render asserts it once where the form is
+# written: a fact cvc5 reasons with, or a limit an answer is held to
 FACTS: Mapping[tuple[str, type], Callable[..., str]] = {
     ("int", str): numerals.int_fact,
-    # not a truth of every count, but the size an answer may have (see `repeats`)
+    # the size an answer may have, which a larger count breaks (see `repeats`)
     ("characters", int): repeats.held_to_the_cap,
 }
 

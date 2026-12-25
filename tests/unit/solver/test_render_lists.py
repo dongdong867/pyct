@@ -375,8 +375,19 @@ def test_a_read_of_a_mixed_list_is_typed_a_str_by_what_the_path_does_with_it(
     assert "|arg.items.int|" not in text
 
 
-def test_a_read_of_a_mixed_list_is_typed_an_int_by_what_the_path_does_with_it() -> None:
-    text = program((fork([">", ["+", ["[]", "items", -1], 1], 5]),), {}, MIXED).text
+@pytest.mark.parametrize(
+    "condition",
+    [
+        [">", ["+", ["[]", "items", -1], 1], 5],
+        # a slice's bound is an int, whatever the slice cuts
+        ["==", ["[:]", "'abcd'", None, ["[]", "items", -1]], "'abc'"],
+        ["==", ["[:]", "'abcd'", ["[]", "items", -1], None], "'cd'"],
+    ],
+)
+def test_a_read_of_a_mixed_list_is_typed_an_int_by_what_the_path_does_with_it(
+    condition: Expression,
+) -> None:
+    text = program((fork(condition),), {}, MIXED).text
 
     assert "(select |arg.items.int| (+ |arg.items.len| (- 1)))" in text
 
