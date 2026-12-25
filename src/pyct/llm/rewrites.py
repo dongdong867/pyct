@@ -50,7 +50,8 @@ TIGHT = (
     " that is equivalent to the condition or narrower, never wider than the condition, so that"
     " every input it holds for reaches the condition and takes the wanted side. Leave a value"
     " free only where every value it allows meets the condition, such as `n > 10` for the"
-    " condition `n > 5`, and never `n > 3`."
+    " condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow many"
+    " inputs, not one."
 )
 CONCRETE = (
     "Write an expression on the parameters that is equivalent to the condition or narrower, so"
