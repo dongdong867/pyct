@@ -3,12 +3,14 @@ constructor's under ``self``, in each object the seed names with ``"__class__"``
 JSON object a class hint builds."""
 
 import inspect
-from collections.abc import Mapping, Sequence
+import json
+import types
+from collections.abc import Callable, Mapping
 from typing import cast
 
 from pyct.binding.annotations import contradictions
 from pyct.binding.builds import form_class, object_forms
-from pyct.binding.call import by_position, call_arguments, positional_only
+from pyct.binding.call import by_position, positional_only, target_arguments
 from pyct.binding.classes import ClassNameError, signature_of
 from pyct.binding.resolve import seed_annotations
 from pyct.binding.seed_keys import ARGS_KEY
@@ -28,9 +30,9 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
     ``float``, ``str`` or ``bool``, so the default is tracked like a value
     the seed gave and an input's line writes it. It goes after the keys the
     seed gave, in signature order. The target's own default is left to
-    Python when its hint contradicts it, and when the signature of the
-    callable pyct calls, a wrapper's own where the target is one, does not
-    take the parameter or cannot be read (``_own_defaults``). A parameter an
+    Python when a signature its call meets, a wrapper's or that of a function
+    inside one, does not take it, when its hint contradicts it, and when
+    Python cannot write it as text (``_own_defaults``). A parameter an
     object's ``"__args__"`` items fill by position is not filled, and any
     other default is left to Python. A constructor Python could not read, or
     the class of an object that does not load, fills nothing at that level;
@@ -60,50 +62,88 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
 
 def _own_defaults(target: Target, seed: Mapping[str, object]) -> dict[str, object]:
     """The simple defaults of the target's own parameters ``seed`` leaves out, each only when
-    the callable pyct calls takes it (``_binds``).
+    every signature the call meets takes it (``_signatures_met``).
 
-    The target's signature can be that of a function inside a wrapper, so
-    the wrapper's own is read here; one Python cannot read fills none. A
-    default its hint contradicts, as in ``s: int = "auto"``, is not filled:
-    the seed check refuses that value, so a printed line that held it could
-    not run again.
+    Two more are not filled, since a printed line that held one could not
+    run again: a default its hint contradicts, as in ``s: int = "auto"``,
+    which the seed check refuses, and one Python cannot write as text.
     """
-    called = _called_signature(target)
-    if called is None:
+    met = _signatures_met(target.fn)
+    if not met:
         return {}
 
     checks = seed_annotations(target.signature, target.fn)
-    positional = positional_only(target.signature)
     own: dict[str, object] = {}
     for name, default in _simple_defaults(target.signature, seed).items():
+        if contradictions(checks, {name: default}) or not _writable(default):
+            continue
         added = {**own, name: default}
-        contradicted = contradictions(checks, {name: default})
-        if not contradicted and _binds(called, positional, {**seed, **added}):
+        if all(_binds(each, target, {**seed, **added}) for each in met):
             own = added
     return own
 
 
-def _called_signature(target: Target) -> inspect.Signature | None:
-    """The signature of the target's callable itself, never of a function it wraps, or None when
-    Python cannot read it. Reading it can run the target's own code, as ``load_target``'s read
-    can, so any Exception or a SystemExit means the same."""
+def _writable(default: object) -> bool:
+    """Whether Python writes ``default`` as text: it refuses an int with more digits than
+    ``sys.get_int_max_str_digits()``."""
     try:
-        return inspect.signature(target.fn, follow_wrapped=False)
+        json.dumps(default)
+    except ValueError:
+        return False
+    return True
+
+
+def _signatures_met(fn: Callable[..., object]) -> list[inspect.Signature]:
+    """The signature of ``fn`` itself, then of each callable it wraps in turn (``_steps``).
+
+    A step Python cannot read is left out when it wraps another, as a
+    ``functools.cache`` wrapper does. There is none at all when the last
+    step cannot be read, or when the steps loop. Reading one can run the
+    target's own code, as ``load_target``'s read can, so any Exception or a
+    SystemExit means it cannot be read.
+    """
+    try:
+        steps = _steps(fn)
+    except (Exception, SystemExit):
+        return []
+    signatures = [_own_signature(step) for step in steps]
+    if signatures[-1] is None:
+        return []
+    return [each for each in signatures if each is not None]
+
+
+def _steps(fn: Callable[..., object]) -> list[Callable[..., object]]:
+    """``fn`` and each callable its ``__wrapped__`` chain reaches, as ``inspect.unwrap`` follows
+    it. A bound method's ``__wrapped__`` is a plain function that still takes the instance, so
+    each step after a bound method is bound to the same object."""
+    outer: list[Callable[..., object]] = []
+    # append returns None, so the walk never stops early
+    last = inspect.unwrap(fn, stop=outer.append)
+    steps: list[Callable[..., object]] = []
+    instance: object = None
+    for step in (*outer, last):
+        if isinstance(step, types.MethodType):
+            instance = step.__self__
+        elif instance is not None:
+            step = types.MethodType(step, instance)
+        steps.append(step)
+    return steps
+
+
+def _own_signature(step: Callable[..., object]) -> inspect.Signature | None:
+    """The signature of ``step`` itself, not of what it wraps, or None when it cannot be read."""
+    try:
+        return inspect.signature(step, follow_wrapped=False)
     except (Exception, SystemExit):
         return None
 
 
-def _binds(
-    called: inspect.Signature,
-    positional: Sequence[inspect.Parameter],
-    args: Mapping[str, object],
-) -> bool:
-    """Whether Python's binding takes ``args`` as a call passes them: the ``positional``
-    parameters by position and the rest by name (``call_arguments``). A missing argument is no
-    refusal here."""
-    values, keywords = call_arguments(positional, args)
+def _binds(signature: inspect.Signature, target: Target, args: Mapping[str, object]) -> bool:
+    """Whether ``signature`` takes ``args`` as the call passes them (``target_arguments``). A
+    missing argument is no refusal here."""
+    values, keywords = target_arguments(positional_only(target.signature), args, target.self_name)
     try:
-        called.bind_partial(*values, **keywords)
+        signature.bind_partial(*values, **keywords)
     except TypeError:
         return False
     return True

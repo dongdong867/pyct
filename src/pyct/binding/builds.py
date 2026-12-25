@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any, TypeGuard, cast
 
 from pyct.binding.annotations import Builds, Check, Fields, Items, NoOneClass, item_check
-from pyct.binding.call import call_arguments, positional_only
+from pyct.binding.call import call_arguments, positional_only, target_arguments
 from pyct.binding.classes import ClassNameError, load_class, signature_of, written
 from pyct.binding.hints import NOTHING, Inside, inside_of
 from pyct.binding.places import step_in
@@ -458,13 +458,9 @@ def _target_call(
     """The target's own arguments, and the build of the instance a method runs on, whose
     object takes the first position."""
     if self_build is None:
-        values, keywords = call_arguments(positional, args)
-        return (list(values), keywords), None
+        return target_arguments(positional, args, None), None
     name = self_build.name
-    rest = {key: value for key, value in args.items() if key != name}
-    after = [parameter for parameter in positional if parameter.name != name]
-    values, keywords = call_arguments(after, rest)
-    call: tuple[list[object], dict[str, object]] = ([None, *values], keywords)
+    call = target_arguments(positional, args, name)
     own, by_name = call_arguments(self_build.positional, cast(dict[str, object], args[name]))
     return call, Build(self_build.cls, name, list(own), by_name, call[0], 0)
 
