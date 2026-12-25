@@ -1,11 +1,14 @@
 """A number-form try runs the reply's condition on its number, builds each parameter the reply
 names from the solver's answer in a child, and fails, with its reason, on a build that gives no
-plain value, raises or branches on the number; a build that cannot run ends the tries."""
+plain value, raises, branches on the number or keeps no term on it; a build that cannot run ends
+the tries."""
 
 import json
 import types
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+
+import pytest
 
 from pyct.binding.bind import Seed
 from pyct.branches.plan import plan
@@ -18,13 +21,13 @@ from pyct.results.record import InputRecord, MissWhy, Stop
 from pyct.rewrite.ask import GivenUp, Unread
 from pyct.rewrite.condition import HELD_COL, HELD_LINE
 from pyct.rewrite.kept import Kept
-from pyct.rewrite.notes import RewriteNote, RewriteSkipped
+from pyct.rewrite.notes import RewriteFailed, RewriteNote, RewriteSkipped
 from pyct.rewrite.number import NumberRewrite, number_code, number_in
 from pyct.rewrite.number_try import BuildRun, NumberTry
 from pyct.rewrite.outcomes import TryFailed
 from pyct.rewrite.provider import RewriteReply, RewriteRequest
 from pyct.rewrite.request import About
-from pyct.rewrite.tries import Asking, Tried
+from pyct.rewrite.tries import ASKS, Asking, Tried
 from pyct.solver.answer import Answer, Sat
 
 SITE = Site("m.py", 2, 7)
@@ -32,9 +35,14 @@ FORK = Branch(["==", ["float", "s"], 1e-30], False, SITE)
 PLAN = plan((FORK,))
 assert PLAN is not None
 GIVEN = GivenUp(Condition(SITE, True), PLAN, Seed.of({"s": "5", "t": "keep"}), MissWhy.TIMEOUT)
+# the same condition when it recorded no fork, its side guarding line 3, which each input runs
+NO_FORK = GivenUp(GIVEN.condition, None, GIVEN.origin, None, lines=(3,))
 ABOUT = About("m:2:7", "def f(s, t):\n    ...", {"m.py": "m"})
 FILE = "<rewrite m:2:7>"
 TEXT = "n: int\nn > 10\ns = str(n)"
+# a build whose value pyct follows nothing of the number into
+NO_TERM = BuildRun(json.dumps({"s": "31"}), {}, ExecutionResult(frozenset(), ()))
+FOLLOWS_NOTHING = "pyct follows no value from n into the input"
 
 
 def coded(text: str = TEXT) -> NumberRewrite:
@@ -100,11 +108,11 @@ class Fake:
 
     def run_input(self, seed: Seed, plan: object) -> InputRecord | Stop:
         self.seeds.append(seed)
-        return InputRecord(dict(seed.args), (Branch(FORK.expression, True, SITE),), frozenset())
+        return InputRecord(dict(seed.args), (Branch(FORK.expression, True, SITE),), frozenset({3}))
 
 
-def tried(fake: Fake) -> Tried:
-    return Asking(fake, GIVEN, ABOUT, ("s", "t"), Kept()).tries(fake)
+def tried(fake: Fake, given: GivenUp = GIVEN) -> Tried:
+    return Asking(fake, given, ABOUT, ("s", "t"), Kept()).tries(fake)
 
 
 def test_a_parameter_with_no_build_keeps_the_given_up_value() -> None:
@@ -148,6 +156,38 @@ def test_a_build_that_branches_on_the_number_fails_the_try() -> None:
 
     assert made == TryFailed("the build of s branches on n")
     assert fake.seeds == []
+
+
+def test_a_build_with_no_term_on_the_number_runs_its_input_and_fails_the_try() -> None:
+    fake = Fake(build_run=NO_TERM)
+
+    made = NumberTry(coded(), GIVEN, fake)({"n": 31})
+
+    assert made == TryFailed(FOLLOWS_NOTHING)
+    assert [seed.args for seed in fake.seeds] == [{"s": "31", "t": "keep"}]
+
+
+def test_a_term_on_one_built_parameter_is_enough() -> None:
+    values = json.dumps({"s": "31", "t": "fixed"})
+    one_term = BuildRun(values, {"s": ["str", "n"]}, ExecutionResult(frozenset(), ()))
+    rewrite = coded("n: int\nn > 10\ns = str(n)\nt = [n, 'fixed'][1]")
+
+    seed = NumberTry(rewrite, GIVEN, Fake(build_run=one_term))({"n": 31})
+
+    assert isinstance(seed, Seed)
+    assert seed.args == {"s": "31", "t": "fixed"}
+    assert seed.terms == {"s": ["str", "n"]}
+
+
+@pytest.mark.parametrize("given", [GIVEN, NO_FORK], ids=["fork", "no fork"])
+def test_a_build_with_no_term_fails_each_try_on_its_first_solver_ask(given: GivenUp) -> None:
+    fake = Fake(build_run=NO_TERM)
+
+    assert tried(fake, given) == Tried(False, True)
+
+    failed = [note for note in fake.notes if isinstance(note, RewriteFailed)]
+    assert [note.reason for note in failed] == [FOLLOWS_NOTHING] * ASKS
+    assert len(fake.asks) == ASKS
 
 
 def test_a_number_condition_met_at_its_start_still_asks_the_solver() -> None:
