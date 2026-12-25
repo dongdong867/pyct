@@ -23,6 +23,7 @@ from pyct.solver.heads import (
     RESULTS,
     SORTS,
     STRING_ORDERS,
+    TO_DECLARE,
     WORKS_ON,
     forms,
     operator,
@@ -32,7 +33,7 @@ from pyct.solver.letters import Key, Spellings, fixed_position
 from pyct.solver.lists import ListTerms, Origin, TrackedList
 from pyct.solver.literals import leaf_term, plain_operand, string_order
 from pyct.solver.program_text import program_text
-from pyct.solver.recased import TO_DECLARE, Declared
+from pyct.solver.recased import Declared
 from pyct.solver.size_holds import held_small
 from pyct.solver.splits import SPLITS
 from pyct.solver.symbols import leaf_sort
@@ -440,15 +441,15 @@ class _Program:
                 term = f"(ite {term} 1 0)"
         return floats.from_int(term) if kind is float and whole else term
 
-    def _declared(self, declared: Callable[[str, str], Declared], term: str) -> str:
+    def _declared(self, declared: Callable[..., Declared], *operands: str) -> str:
         """A value no term writes whole: a name declared in it, of the sort the form says, held
         to the condition that makes the value Python's.
 
-        The condition is asserted with the definitions, on every path: it
-        only says what the name is, and some value always meets it.
+        The condition is asserted with the definitions, on every path: it says what the name is,
+        and some value meets it, but for a repeat past the size an answer may have (`repeats`).
         """
         name = f"e!{len(self.definitions)}"
-        sort, value, condition = declared(name, term)
+        sort, value, condition = declared(name, *operands)
         self.definitions.append(f"(declare-const {name} {sort})")
         self.definitions.append(f"(assert {condition})")
         return value
@@ -482,7 +483,7 @@ class _Program:
         return read
 
     def _hold_fact(self, fact: str) -> None:
-        """Assert, once, a fact every input on the path meets."""
+        """Assert, once, a fact the path's inputs meet, or a limit its answer is held to."""
         if fact != "true" and fact not in self.facts:
             self.facts.add(fact)
             self.definitions.append(f"(assert {fact})")

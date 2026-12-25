@@ -10,10 +10,8 @@ a tracked list, so its walk fixes how many pieces the join holds, as any list's 
 (follow-the-length-of-a-split).
 """
 
-from dataclasses import replace
-
 from pyct.core.foundation.branch import Branch, Expression, IsLeaf
-from pyct.solver.dag import Node, distinct
+from pyct.solver.dag import Node, distinct, rewritten
 from pyct.solver.str_formats import concatenated, is_format
 
 # a list a walk measured: its name, or its form's identity
@@ -32,12 +30,7 @@ def expanded(prefix: tuple[Branch, ...], is_leaf: IsLeaf) -> tuple[Branch, ...]:
     rewriting = _Rewriting(_walk_ends(prefix))
     for node in order:
         rewriting.rewrite(node)
-    return tuple(
-        replace(fork, expression=rewriting.written.get(id(fork.expression), fork.expression))
-        if isinstance(fork.expression, list)
-        else fork
-        for fork in prefix
-    )
+    return rewritten(prefix, rewriting.written)
 
 
 def _walk_ends(prefix: tuple[Branch, ...]) -> dict[_Walked, int]:

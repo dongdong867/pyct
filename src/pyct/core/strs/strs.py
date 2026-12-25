@@ -8,6 +8,7 @@ from typing import Self
 from pyct.core.foundation import escapes, values, walk_key_escapes
 from pyct.core.foundation.branch import BranchSink, Downgrade, Expression, caller_site
 from pyct.core.foundation.spans import UNKNOWN, Span, added, exactly
+from pyct.core.foundation.str_operands import literal, position, within_cvc5
 from pyct.core.foundation.values import downgrade_the_rest, downgraded, forked, own, pickled
 from pyct.core.numbers import numbers, texts
 from pyct.core.numbers.bools import ConcolicBool
@@ -16,7 +17,6 @@ from pyct.core.numbers.numbers import compare
 from pyct.core.strs import str_joins, str_lengths
 from pyct.core.strs.str_cases import changed, characters, check, width, width_and_fill
 from pyct.core.strs.str_formats import reflected
-from pyct.core.strs.str_operands import literal, position, within_cvc5
 from pyct.core.strs.str_positions import long_enough, placed, search_positions, slice_bounds
 from pyct.core.strs.str_repeats import times, times_on_the_right
 from pyct.core.strs.str_splits import (
