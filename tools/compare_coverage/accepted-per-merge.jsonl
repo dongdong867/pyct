@@ -305,6 +305,12 @@
 {"set": "v2", "target": "targets.strs.code_at_position::code_at", "seed": {"s": "abc", "n": 0}, "status": "differs", "only_legacy": [], "only_v2": [3]}
 {"set": "v2", "target": "targets.strs.count_beside_split::address", "seed": {"email": ""}, "status": "differs", "only_legacy": [], "only_v2": [9]}
 {"set": "v2", "target": "targets.strs.count_beside_split::fields", "seed": {"line": ""}, "status": "differs", "only_legacy": [], "only_v2": [16, 17, 19]}
+{"set": "v2", "target": "targets.strs.counted_repeats::by_a_bool", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [31]}
+{"set": "v2", "target": "targets.strs.counted_repeats::count_on_the_left", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [13]}
+{"set": "v2", "target": "targets.strs.counted_repeats::count_on_the_right", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [19]}
+{"set": "v2", "target": "targets.strs.counted_repeats::long_address", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [37]}
+{"set": "v2", "target": "targets.strs.counted_repeats::long_enough", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [7]}
+{"set": "v2", "target": "targets.strs.counted_repeats::no_copies", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [25]}
 {"set": "v2", "target": "targets.strs.deep_copy::check", "seed": {"name": "x"}, "status": "differs", "only_legacy": [], "only_v2": [7]}
 {"set": "v2", "target": "targets.strs.empty_needle::past", "seed": {"s": "abc", "n": 0}, "status": "differs", "only_legacy": [], "only_v2": [4]}
 {"set": "v2", "target": "targets.strs.index_out_of_range::pick", "seed": {"s": "ab", "n": 5}, "status": "differs", "only_legacy": [], "only_v2": [3, 4]}
