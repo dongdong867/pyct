@@ -10,7 +10,7 @@ from collections import ChainMap
 from collections.abc import Callable, Iterable, Mapping
 
 from pyct.core.foundation.branch import Expression
-from pyct.solver import bits, floats, numerals
+from pyct.solver import bits, floats, numerals, repeats
 from pyct.solver.cases import CASES, PADDINGS
 from pyct.solver.checks import CHECKS
 from pyct.solver.ints import floor_division, modulo
@@ -25,7 +25,7 @@ from pyct.solver.positions import (
     sliced,
     starts_with,
 )
-from pyct.solver.recased import TO_DECLARE
+from pyct.solver.recased import RECASED, Declared
 from pyct.solver.spans import equal, length, unequal, within, without
 from pyct.solver.splits import SPLITS
 from pyct.solver.strings import contains, not_contains, repeated, without_prefix, without_suffix
@@ -35,6 +35,10 @@ from pyct.solver.words import WORD_EDGES
 # the sort of every type pyct binds. Nothing else reaches a solver yet. Float64 is SMT-LIB's
 # name for the IEEE double, `(_ FloatingPoint 11 53)`
 SORTS: Mapping[type, str] = {int: "Int", str: "String", float: "Float64", bool: "Bool"}
+
+# a str no term writes whole: each takes a declared name and the operands rendered, and gives
+# the name's sort, the value's term and the condition that makes it Python's answer
+TO_DECLARE: Mapping[str, Callable[..., Declared]] = {**RECASED, "copies": repeats.copies}
 
 # the type of the value each head builds, as Python has it, so a head above it knows what its
 # operands are: `+` joins two strs and adds two ints. None is a head whose value has its
@@ -85,6 +89,8 @@ RESULTS: Mapping[str, type | None] = {
     # the edges of a word a split built by steps finds (`words`)
     **dict.fromkeys(WORD_EDGES, int),
     "len": int,
+    # the length of a str literal repeated by a tracked count (`measured`)
+    "characters": int,
     # a character's code and a code's character, where pyct binds `ord` and `chr`
     "ord": int,
     "chr": str,
@@ -163,10 +169,12 @@ def operator(head: str, kind: type | None) -> str:
 
 
 # the type a head works on whatever its operands are: Python's `/` divides two ints as floats,
-# and a `math` function reads an int as the double Python converts it to
+# and a `math` function reads an int as the double Python converts it to. A repeat reads its count
+# as an int, a bool as 1 or 0
 WORKS_ON: Mapping[str, type] = {
     "/": float,
     **dict.fromkeys(("sqrt", "fabs", "copysign", "isfinite", "isnan", "isinf", "isclose"), float),
+    "copies": int,
 }
 # the heads that search a container: over a range they work on ints, whatever the item is, so a
 # bool item reads as the int 1 or 0, as Python's range reads it
@@ -192,6 +200,7 @@ STRING_ORDERS: Mapping[str, tuple[bool, bool]] = {
 FORMS: Mapping[tuple[str, type], Callable[..., str]] = {
     ("//", int): floor_division,
     ("%", int): modulo,
+    ("characters", int): repeats.characters,
     ("~", int): bits.inverted,
     ("<<", int): bits.shifted_left,
     (">>", int): bits.shifted_right,
@@ -215,7 +224,8 @@ FORMS: Mapping[tuple[str, type], Callable[..., str]] = {
     ("index", str): first_index,
     ("rindex", str): last_index,
     ("replace", str): replaced,
-    # a str repeated a plain number of times, the count on either side
+    # a str repeated a plain number of times, the count on either side. One repeated by a tracked
+    # count is `copies` by now (`measured`)
     ("*", str): repeated,
     ("removeprefix", str): without_prefix,
     ("removesuffix", str): without_suffix,
@@ -291,7 +301,11 @@ ON_A_CHARACTER: Mapping[str, Callable[[str], str]] = {
 
 # a fact about a form's value that holds for every operand, keyed as `FORMS` is. Render asserts
 # it once where the form is written, for cvc5 to reason with
-FACTS: Mapping[tuple[str, type], Callable[[str], str]] = {("int", str): numerals.int_fact}
+FACTS: Mapping[tuple[str, type], Callable[..., str]] = {
+    ("int", str): numerals.int_fact,
+    # not a truth of every count, but the size an answer may have (see `repeats`)
+    ("characters", int): repeats.held_to_the_cap,
+}
 
 # a form exact only inside a bound, which answers its term and the bound, keyed as `FORMS` is,
 # or no bound where these operands need none. Render holds the bound on the path (see

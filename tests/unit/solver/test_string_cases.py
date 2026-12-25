@@ -7,7 +7,7 @@ from pyct.core.foundation.branch import Branch, Expression
 from pyct.solver.answer import Error, Sat, Unsat
 from pyct.solver.cases import CASES, PADDINGS
 from pyct.solver.cvc5 import solve
-from pyct.solver.recased import HEAD, TO_DECLARE
+from pyct.solver.recased import HEAD, RECASED
 from pyct.solver.strings import encode
 from tests.unit.solver.agreement import (
     SITE,
@@ -78,7 +78,7 @@ def _declared_program(values: list[tuple[str, str]]) -> list[str]:
     """One program asking title or swapcase of each value, each rest declared by name."""
     lines = ["(set-logic ALL)"]
     for at, (head, value) in enumerate(values):
-        _, term, condition = TO_DECLARE[head](f"d{at}", f"s{at}")
+        _, term, condition = RECASED[head](f"d{at}", f"s{at}")
         lines += [f"(declare-const s{at} String)", f"(assert (= s{at} {encode(value)}))"]
         lines += [f"(declare-const d{at} String)", f"(assert {condition})"]
         lines += [f"(declare-const v{at} String)", f"(assert (= v{at} {term}))"]
@@ -91,8 +91,7 @@ def test_cvc5_agrees_with_python_on_title_and_swapcase() -> None:
     rng = random.Random(0)
     # most within the characters written one by one, and some past them into the declared rest
     values = [
-        (rng.choice(list(TO_DECLARE)), _value(rng, HEAD if at % 4 else HEAD + 6))
-        for at in range(120)
+        (rng.choice(list(RECASED)), _value(rng, HEAD if at % 4 else HEAD + 6)) for at in range(120)
     ]
 
     answers = asked(_declared_program(values))
@@ -114,7 +113,7 @@ def test_a_declared_string_is_named_in_its_value_and_held_by_its_condition() -> 
 
 # what each head on a case path means in Python
 PYTHON_HEADS: dict[str, Callable[..., object]] = {
-    **{head: method(head) for head in [*CASES, *PADDINGS, *TO_DECLARE]},
+    **{head: method(head) for head in [*CASES, *PADDINGS, *RECASED]},
     "==": lambda a, b: a == b,
     "!=": lambda a, b: a != b,
     "<": lambda a, b: a < b,
@@ -126,7 +125,7 @@ LETTERS: list[str] = list("aAb -")
 
 def _term(rng: random.Random, receiver: Expression) -> Expression:
     """One random case change, strip or padding of the receiver."""
-    head = rng.choice([*CASES, *PADDINGS, *TO_DECLARE])
+    head = rng.choice([*CASES, *PADDINGS, *RECASED])
     if head in PADDINGS:
         fill = [] if head == "zfill" or rng.random() < 0.5 else [repr(rng.choice("*-"))]
         return [head, receiver, rng.randint(0, 5), *fill]
@@ -163,7 +162,7 @@ def test_cvc5_agrees_with_python_on_every_case_path_it_answers() -> None:
         path for path, answer in zip(paths, answers, strict=True) if isinstance(answer, Sat | Unsat)
     ]
     heads = {str(part) for path in answered for fork in path for part in _heads(fork.expression)}
-    assert heads >= {*CASES, *PADDINGS, *TO_DECLARE}
+    assert heads >= {*CASES, *PADDINGS, *RECASED}
     wrong = [
         path
         for path, answer in zip(paths, answers, strict=True)

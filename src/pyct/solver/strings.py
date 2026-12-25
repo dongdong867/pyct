@@ -240,15 +240,10 @@ def repeated(left: str, right: str) -> str:
     """``s * k`` or ``k * s``: k copies of s joined, k a plain count of one or more.
 
     Such a count arrives as its numeral. Core hands back the empty string
-    itself for a plain count of zero or less. With no numeral on either side
-    the count is a tracked one, which has no term yet.
+    itself for a plain count of zero or less, and a tracked count is written
+    by `repeats`, so one operand is the count and the other the string.
     """
     term, count = (right, left) if left.isdigit() else (left, right)
-    if not count.isdigit():
-        raise UnencodedError(
-            f"pyct cannot render {left} * {right}: only a plain count repeats a str"
-        )
-
     times = int(count)
     return term if times == 1 else f"(str.++ {' '.join([term] * times)})"
 

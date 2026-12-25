@@ -119,6 +119,4 @@ def titled(name: str, term: str) -> Declared:
     return "String", f"(str.++ {_head(term, _titled_at)} {name})", condition
 
 
-# a str no term writes whole: each takes a declared name and the string rendered, and gives
-# the name's sort, the value's term and the condition that makes it Python's answer
-TO_DECLARE: Mapping[str, Callable[[str, str], Declared]] = {"title": titled, "swapcase": swapped}
+RECASED: Mapping[str, Callable[[str, str], Declared]] = {"title": titled, "swapcase": swapped}

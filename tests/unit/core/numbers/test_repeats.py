@@ -7,7 +7,7 @@ from unittest.mock import ANY
 
 import pytest
 
-from pyct.core.foundation.branch import Downgrade, SinkItem
+from pyct.core.foundation.branch import Branch, Downgrade, SinkItem
 from pyct.core.foundation.values import raised_by_target
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt
@@ -98,6 +98,19 @@ def test_a_repeat_in_place_is_tracked() -> None:
 
     assert type(text) is ConcolicStr
     assert (str.__str__(text), text.expression) == ("abab", ["*", "'ab'", "n"])
+
+
+@SIDES
+def test_a_split_of_a_repeat_is_built_by_steps(repeat: Repeat) -> None:
+    sink: list[SinkItem] = []
+
+    pieces: Any = repeat("ab,", _count(2, sink)).split(",")  # pyrefly: ignore[missing-attribute]
+
+    # the solver cannot work the string out from the input's values, so Python's own list holds
+    # its pieces, each step of the split a fork
+    assert type(pieces) is list
+    assert [str.__str__(piece) for piece in pieces] == ["ab", "ab", ""]
+    assert len(sink) == 3 and all(isinstance(item, Branch) for item in sink)
 
 
 @SIDES

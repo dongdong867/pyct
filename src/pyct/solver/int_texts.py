@@ -14,10 +14,9 @@ tied to a number past ``10**30`` by ``str.from_int``, ran past its time limit.
 """
 
 from collections.abc import Callable
-from dataclasses import replace
 
 from pyct.core.foundation.branch import Branch, Expression
-from pyct.solver.dag import Node, distinct
+from pyct.solver.dag import Node, distinct, rewritten
 from pyct.solver.literals import literal_of
 
 # the type of the leaf a part of a condition is, or None for anything else (`Leaves.kind`)
@@ -34,12 +33,7 @@ def on_ints(prefix: tuple[Branch, ...], kind: Kind) -> tuple[Branch, ...]:
     written: dict[int, Expression] = {}
     for node in order:
         written[id(node)] = _on_int(node, written, kind)
-    return tuple(
-        replace(fork, expression=written.get(id(fork.expression), fork.expression))
-        if isinstance(fork.expression, list)
-        else fork
-        for fork in prefix
-    )
+    return rewritten(prefix, written)
 
 
 def _on_int(node: Node, written: dict[int, Expression], kind: Kind) -> Expression:

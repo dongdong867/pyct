@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 
 from pyct.core.foundation.branch import Branch, Expression
-from pyct.solver.answer import Sat, Unknown, Unsat
+from pyct.solver.answer import Sat, Unsat
 from pyct.solver.cvc5 import solve
 from pyct.solver.strings import repeated
 from tests.unit.solver.agreement import SITE, needs_cvc5
@@ -33,13 +33,6 @@ def test_render_writes_a_repeat_on_either_side_as_a_string(expression: Expressio
     text = render((_fork(["==", expression, "'abab'"]),), {"s": str})
 
     assert '(= (str.++ |arg.s| |arg.s|) "abab")' in text
-
-
-@pytest.mark.parametrize("expression", [["*", "'ab'", "n"], ["*", "n", "'ab'"]])
-def test_a_repeat_by_a_tracked_count_is_a_miss(expression: Expression) -> None:
-    path = (_fork(["==", expression, "'abab'"]),)
-
-    assert solve(path, {"n": int}, 5.0) == Unknown()
 
 
 # a repeat inside each kind of fork the target may write on it, and what Python makes of it

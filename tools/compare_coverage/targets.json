@@ -756,6 +756,7 @@
     {"set": "v2", "target": "targets.strs.code_at_position::code_at", "seed": {"s": "abc", "n": 0}},
     {"set": "v2", "target": "targets.strs.count_beside_split::address", "seed": {"email": ""}},
     {"set": "v2", "target": "targets.strs.count_beside_split::fields", "seed": {"line": ""}},
+    {"set": "v2", "target": "targets.strs.counted_repeats::long_address", "seed": {"n": 1}},
     {"set": "v2", "target": "targets.strs.deep_copy::check", "seed": {"name": "x"}},
     {"set": "v2", "target": "targets.strs.digit_checksum::checksum", "seed": {"number": "41111111"}},
     {"set": "v2", "target": "targets.strs.empty_needle::past", "seed": {"s": "abc", "n": 0}},
