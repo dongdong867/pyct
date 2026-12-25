@@ -12,7 +12,7 @@ from pyct.binding.annotations import contradictions
 from pyct.binding.builds import form_class, object_forms
 from pyct.binding.call import by_position, positional_only, target_arguments
 from pyct.binding.classes import ClassNameError, signature_of
-from pyct.binding.resolve import seed_annotations
+from pyct.binding.resolve import GATHERING, seed_annotations
 from pyct.binding.seed_keys import ARGS_KEY
 from pyct.run.target import Target, argument_checks
 
@@ -31,8 +31,9 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
     the seed gave and an input's line writes it. It goes after the keys the
     seed gave, in signature order. The target's own default is left to
     Python when a signature its call meets, a wrapper's or that of a function
-    inside one, does not take it, when its hint contradicts it, and when
-    Python cannot write it as text (``_own_defaults``). A parameter an
+    inside one, does not take it or names it with another default, when its
+    hint contradicts it, and when Python cannot write it as text
+    (``_own_defaults``). A parameter an
     object's ``"__args__"`` items fill by position is not filled, and any
     other default is left to Python. A constructor Python could not read, or
     the class of an object that does not load, fills nothing at that level;
@@ -62,11 +63,12 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
 
 def _own_defaults(target: Target, seed: Mapping[str, object]) -> dict[str, object]:
     """The simple defaults of the target's own parameters ``seed`` leaves out, each only when
-    every signature the call meets takes it (``_signatures_met``).
+    every signature the call meets (``_signatures_met``) takes it and, where it names the
+    parameter, gives it the same default (``_same_call``).
 
     Two more are not filled, since a printed line that held one could not
-    run again: a default its hint contradicts, as in ``s: int = "auto"``,
-    which the seed check refuses, and one Python cannot write as text.
+    run again: a default Python cannot write as text, and one its hint
+    contradicts, as in ``s: int = "auto"``, which the seed check refuses.
     """
     met = _signatures_met(target.fn)
     if not met:
@@ -75,10 +77,11 @@ def _own_defaults(target: Target, seed: Mapping[str, object]) -> dict[str, objec
     checks = seed_annotations(target.signature, target.fn)
     own: dict[str, object] = {}
     for name, default in _simple_defaults(target.signature, seed).items():
-        if contradictions(checks, {name: default}) or not _writable(default):
+        # contradictions writes the value it refuses, so one Python cannot write goes first
+        if not _writable(default) or contradictions(checks, {name: default}):
             continue
         added = {**own, name: default}
-        if all(_binds(each, target, {**seed, **added}) for each in met):
+        if all(_same_call(each, target, seed, added) for each in met):
             own = added
     return own
 
@@ -138,15 +141,47 @@ def _own_signature(step: Callable[..., object]) -> inspect.Signature | None:
         return None
 
 
-def _binds(signature: inspect.Signature, target: Target, args: Mapping[str, object]) -> bool:
-    """Whether ``signature`` takes ``args`` as the call passes them (``target_arguments``). A
-    missing argument is no refusal here."""
+def _same_call(
+    signature: inspect.Signature,
+    target: Target,
+    seed: Mapping[str, object],
+    added: Mapping[str, object],
+) -> bool:
+    """Whether ``signature`` takes ``seed`` with ``added``, and each parameter it names that
+    only ``added`` gives a value gets the default it has there, by type and value. A value its
+    ``*args`` or ``**kwargs`` takes is not compared."""
+    given = _bound(signature, target, seed)
+    filled = _bound(signature, target, {**seed, **added})
+    if given is None or filled is None:
+        return False
+    named = {
+        name: each for name, each in signature.parameters.items() if each.kind not in GATHERING
+    }
+    return all(
+        _same(value, named[name].default)
+        for name, value in filled.items()
+        if name in named and name not in given
+    )
+
+
+def _bound(
+    signature: inspect.Signature, target: Target, args: Mapping[str, object]
+) -> Mapping[str, object] | None:
+    """The value each parameter of ``signature`` gets when ``args`` are passed as the call passes
+    them (``target_arguments``), or None when it refuses them. A missing argument is no refusal
+    here."""
     values, keywords = target_arguments(positional_only(target.signature), args, target.self_name)
     try:
-        signature.bind_partial(*values, **keywords)
+        return signature.bind_partial(*values, **keywords).arguments
     except TypeError:
-        return False
-    return True
+        return None
+
+
+def _same(value: object, default: object) -> bool:
+    """Whether two values are one object, or equal and of the same simple type."""
+    if value is default:
+        return True
+    return type(value) in _SIMPLE and type(value) is type(default) and value == default
 
 
 def _simple_defaults(

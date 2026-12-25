@@ -176,8 +176,14 @@ def test_a_target_s_other_defaults_and_gathering_parameters_stay_with_python() -
     assert with_defaults(target, {"name": "ann"}) == {"name": "ann", "level": 3}
 
 
-def long_default(n: int, big: int = 10**5000, small: int = 3) -> None:
-    """A target with an int default too long for Python to write as text."""
+def long_default(
+    n: int,
+    big: int = 10**5000,
+    label: str = 10**5000,  # type: ignore[assignment]
+    small: int = 3,
+) -> None:
+    """A target with int defaults too long for Python to write as text, one under a hint that
+    refuses an int."""
 
 
 def test_a_target_s_int_default_too_long_to_write_is_left_to_python() -> None:

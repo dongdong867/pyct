@@ -47,6 +47,37 @@ def any_places(*places: int) -> None:
     """Takes every position, and no name."""
 
 
+@functools.wraps(checked)
+def none_by_default(value: str, strict: bool | None = None) -> str:
+    if strict is None:
+        strict = True
+    return checked(value, strict)
+
+
+@functools.wraps(checked)
+def zero_by_default(value: str, strict: int = 0) -> str:
+    return checked(value, bool(strict))
+
+
+@functools.wraps(checked)
+def same_default(value: str, strict: bool = False) -> str:
+    return checked(value, strict)
+
+
+@functools.wraps(checked)
+def always_asks(value: str, strict: bool) -> str:
+    return checked(value, strict)
+
+
+def after_a_gap(a: int, b: tuple[int, ...] = (), c: int = 0, /) -> None:
+    """A function whose last default needs a value for the one before it."""
+
+
+@functools.wraps(after_a_gap)
+def other_gap(a: int, b: tuple[int, ...] | None = None, c: int = 0, /) -> None:
+    """Gives the skipped parameter a default of its own."""
+
+
 passes_all = open_to_all(checked)
 open_over_narrow = open_to_all(narrow)
 cached = functools.cache(checked)
@@ -81,6 +112,30 @@ def test_a_wrapper_s_default_is_filled_only_when_the_wrapper_takes_its_name() ->
 def test_a_wrapper_s_positional_only_default_is_filled_only_when_it_has_a_place() -> None:
     assert with_defaults(own_target(one_place), {"a": 1}) == {"a": 1}
     assert with_defaults(own_target(any_places), {"a": 1}) == {"a": 1, "c": 0}
+
+
+def test_a_default_is_filled_only_when_each_wrapper_that_names_it_has_the_same_one() -> None:
+    for fn in (none_by_default, zero_by_default, always_asks, open_to_all(none_by_default)):
+        assert with_defaults(own_target(fn), {"value": "a"}) == {"value": "a"}, fn
+    filled = with_defaults(own_target(same_default), {"value": "a"})
+    assert filled == {"value": "a", "strict": False}
+
+
+def test_a_default_after_a_gap_is_filled_only_when_the_wrapper_skips_to_the_same_value() -> None:
+    assert with_defaults(own_target(open_to_all(after_a_gap)), {"a": 1}) == {"a": 1, "c": 0}
+    assert with_defaults(own_target(other_gap), {"a": 1}) == {"a": 1}
+
+
+def test_a_wrapper_s_branch_on_its_own_default_runs() -> None:
+    target = own_target(none_by_default)
+
+    result = run(target, {"value": "a"}, setup=Setup(isolation=Isolation.IN_PROCESS))
+
+    # the code itself, since getsourcelines reads a wrapper as the function it wraps
+    source, start = inspect.getsourcelines(none_by_default.__code__)
+    turned_on = next(start + at for at, line in enumerate(source) if "strict = True" in line)
+    assert turned_on in result.records[0].covered_lines
+    assert result.records[0].args == {"value": "a"}
 
 
 def test_a_target_whose_own_signature_python_cannot_read_takes_no_own_default() -> None:
