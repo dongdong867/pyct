@@ -36,6 +36,7 @@ HANDLER, HANDLER_FILE = spec("handler", "parse")
 ENDS, ENDS_FILE = spec("ends", "ends")
 SITES, SITES_FILE = spec("sites", "sites")
 TWO_GUARDS, TWO_GUARDS_FILE = spec("two_guards", "two")
+FALLS, FALLS_FILE = spec("joins", "falls")
 
 NO_TRIES = {
     "not_tried": 0,
@@ -82,6 +83,19 @@ def test_names_the_side_no_input_took() -> None:
         "condition": condition(UNTAKEN_FILE, 3, 7, True),
         "tries": {**NO_TRIES, "unsat": 1},
     } in why_uncovered(result.stdout)
+
+
+# see-why-a-line-was-missed-names-the-side-no-input-took
+def test_a_body_that_falls_through_names_the_side_no_input_took() -> None:
+    # None is never tracked, so `a or b` records no fork
+    result = run_pyct(FALLS, '{"s": "q", "a": null, "b": null}')
+
+    assert result.returncode == 0, result.stderr
+    entry = entry_for(result.stdout, 28)
+    assert entry["reason"] == "no fork", entry
+    assert entry["condition"] == condition(FALLS_FILE, 27, 7, True)
+    why = f"why 28 in {FALLS_FILE}: {FALLS_FILE}:27:7 never true, no fork"
+    assert any(line.startswith(why) for line in result.stderr.splitlines()), result.stderr
 
 
 # see-why-a-line-was-missed-says-a-fork-was-not-tried

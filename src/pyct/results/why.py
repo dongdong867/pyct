@@ -389,16 +389,30 @@ class _Walk:
     def _reaching(self, line: int, *, shown: bool) -> WhyEntry | None:
         """The first reaching side no input took, of a condition an input reached.
 
-        ``shown`` asks only for a side a run would show it took, by a fork or
-        by a line or a fork only that side leads to.
+        ``shown`` asks only for a side a run would show it took: by a fork, by a
+        line or a fork only that side leads to, or by a line it leads straight to
+        that no input covered. A side whose other side never ran is passed over:
+        an input that got past the test took this one, and one that raised in the
+        test took neither.
         """
         for place in self.flow.reaching(line):
             if place.node in self.passed or not self._reached(place):
                 continue
-            knowable = self._forks_at(place.step) or self.flow.knowable(place)
+            other = self.flow.other_side(place)
+            if other is not None and self._never_ran(other):
+                continue
+            knowable = (
+                self._forks_at(place.step)
+                or self._never_ran(place.node)
+                or self.flow.knowable(place)
+            )
             if knowable == shown:
                 return self._named(place.step)
         return None
+
+    def _never_ran(self, side: int) -> bool:
+        """Whether no input took the side, as a line it leads straight to shows."""
+        return not self.flow.led_to(side) <= self.seen.covered
 
     def _ended(self, line: int) -> bool:
         """Whether an input that went as far toward the line as any did ended there.

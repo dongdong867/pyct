@@ -105,6 +105,32 @@ class Flow:
         ]
         return tuple(self._place(node) for node in sorted(sides, key=self._tested_before))
 
+    def led_to(self, side: int) -> frozenset[int]:
+        """The lines a run that takes this side goes on to run for certain: its block's, and,
+        past a block that always goes on, the next block's."""
+        graph = self._graph
+        (block,) = graph.successors[side]
+        passed = {block}
+        while block in graph.running_on and self._plain[block]:
+            self.pace.step()
+            (block,) = self._plain[block]
+            if block in passed:
+                break
+            passed.add(block)
+        return frozenset(line for each in passed for line in graph.held[each])
+
+    def other_side(self, place: Place) -> int | None:
+        """The node of the other side of the test ``place`` is one side of, if it has two."""
+        step = place.step
+        own = (step.kind, step.line, step.col, step.raising)
+        for node in self._graph.successors[place.source]:
+            other = self._graph.steps.get(node)
+            if node == place.node or other is None:
+                continue
+            if (other.kind, other.line, other.col, other.raising) == own:
+                return node
+        return None
+
     def marked(self, lines: Iterable[int], forks: Iterable[Fork]) -> frozenset[int]:
         """The nodes a run passed, as far as covered lines and recorded forks prove it.
 

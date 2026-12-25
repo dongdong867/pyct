@@ -7,7 +7,15 @@ import types
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from pyct.results.blocks import Op, Step, StepKind, blocks_of_code, exits, handler_ranges
+from pyct.results.blocks import (
+    RUNS_ON,
+    Op,
+    Step,
+    StepKind,
+    blocks_of_code,
+    exits,
+    handler_ranges,
+)
 from pyct.results.graphs import Pace
 
 
@@ -17,6 +25,7 @@ class Graph:
 
     Nodes below ``len(lines)`` are blocks; the ones above are sides and
     raises, each with its step. ``normal`` is the flow with the raises left out.
+    ``running_on`` is the blocks made only of instructions that always go on.
     """
 
     successors: list[list[int]]
@@ -26,6 +35,7 @@ class Graph:
     raises: tuple[int, ...]
     entry: int
     yields: dict[int, int]
+    running_on: frozenset[int]
 
     @classmethod
     def of(cls, code: types.CodeType, raising: frozenset[tuple[int, int]], pace: Pace) -> Graph:
@@ -46,14 +56,16 @@ class Graph:
             if blocks[builder.block_at(start)][0].name != "END_ASYNC_FOR":
                 builder.raise_into(start, covered)
         normal += [[] for _ in range(len(builder.successors) - len(normal))]
-        yields = {
-            index: op.line
-            for index, block in enumerate(blocks)
-            for op in block
-            if op.name == "YIELD_VALUE" and op.line
-        }
-        steps = builder.steps
-        return cls(builder.successors, normal, steps, builder.held(), builder.raises, 0, yields)
+        return cls(
+            successors=builder.successors,
+            normal=normal,
+            steps=builder.steps,
+            held=builder.held(),
+            raises=builder.raises,
+            entry=0,
+            yields=_yields(blocks),
+            running_on=_running_on(blocks, pace),
+        )
 
     def blocks_of(self, line: int) -> list[int]:
         return self._by_line.get(line, [])
@@ -135,3 +147,21 @@ class _Builder:
             index: frozenset(op.line for op in block if op.line)
             for index, block in enumerate(self.blocks)
         }
+
+
+def _yields(blocks: list[list[Op]]) -> dict[int, int]:
+    """Each block that holds a yield, and the yield's line."""
+    return {
+        index: op.line
+        for index, block in enumerate(blocks)
+        for op in block
+        if op.name == "YIELD_VALUE" and op.line
+    }
+
+
+def _running_on(blocks: list[list[Op]], pace: Pace) -> frozenset[int]:
+    return frozenset(
+        index
+        for index, block in enumerate(pace.each(blocks))
+        if all(op.name in RUNS_ON for op in block)
+    )
