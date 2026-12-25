@@ -7,8 +7,8 @@ from typing import cast
 
 from pyct.core.foundation.branch import Downgrade, caller_site
 from pyct.core.foundation.escapes import lost
+from pyct.core.foundation.str_operands import literal
 from pyct.core.foundation.values import own
-from pyct.core.strs.str_operands import literal
 from pyct.core.strs.strs import ConcolicStr
 
 

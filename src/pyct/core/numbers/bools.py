@@ -26,7 +26,7 @@ from pyct.core.foundation.values import (
     refused_delete,
     refused_set,
 )
-from pyct.core.numbers import numbers, texts
+from pyct.core.numbers import numbers, repeats, texts
 from pyct.core.numbers.numbers import INT_KEPT, compare, promoted
 
 
@@ -128,8 +128,11 @@ class ConcolicBool(int):
     __radd__ = numbers.arithmetic("+", *promoted(int.__radd__), reflected=True)
     __sub__ = numbers.arithmetic("-", *promoted(int.__sub__))
     __rsub__ = numbers.arithmetic("-", *promoted(int.__rsub__), reflected=True)
-    __mul__ = numbers.arithmetic("*", *promoted(int.__mul__))
-    __rmul__ = numbers.arithmetic("*", *promoted(int.__rmul__), reflected=True)
+    # a plain str on the other side is repeated, a tracked str (see `repeats`)
+    __mul__ = repeats.on_text("__mul__", numbers.arithmetic("*", *promoted(int.__mul__)))
+    __rmul__ = repeats.on_text(
+        "__rmul__", numbers.arithmetic("*", *promoted(int.__rmul__), reflected=True)
+    )
     # `/` answers a float even on two ints, which numbers tracks as a tracked float
     __truediv__ = numbers.division("/", *promoted(int.__truediv__))
     __rtruediv__ = numbers.division("/", *promoted(int.__rtruediv__), reflected=True)

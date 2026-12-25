@@ -13,10 +13,10 @@ from collections.abc import Sequence
 
 from pyct.core.foundation.branch import Expression
 from pyct.core.foundation.spans import narrowed
+from pyct.core.foundation.str_operands import position
 from pyct.core.foundation.values import forked, own
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.str_cases import Tracked
-from pyct.core.strs.str_operands import position
 
 # the steps a followed slice takes: one character forward, or one back
 _STEPS = (1, -1)

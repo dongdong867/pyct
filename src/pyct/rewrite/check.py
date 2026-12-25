@@ -19,8 +19,8 @@ from pyct.binding.bind import Seed, access_name, leaf_name
 from pyct.binding.model import apply
 from pyct.branches.plan import Plan
 from pyct.core.foundation.branch import READ_HEADS, Branch, Expression, Fact
+from pyct.core.foundation.str_operands import literal
 from pyct.core.numbers.numbers import operand
-from pyct.core.strs.str_operands import literal
 from pyct.core.strs.strs import ConcolicStr
 from pyct.results.record import InputRecord, Stop
 from pyct.rewrite.ask import GivenUp, Recorded, reached

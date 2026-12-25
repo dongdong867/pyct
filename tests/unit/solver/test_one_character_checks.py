@@ -10,7 +10,7 @@ from collections.abc import Callable
 import pytest
 
 from pyct.core.foundation.branch import Branch, Expression
-from pyct.core.strs.str_operands import LAST_CHARACTER
+from pyct.core.foundation.str_operands import LAST_CHARACTER
 from pyct.solver.answer import Sat, Unsat
 from pyct.solver.checks import CHECKS
 from pyct.solver.cvc5 import solve
