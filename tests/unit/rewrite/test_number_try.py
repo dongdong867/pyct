@@ -104,7 +104,8 @@ class Fake:
 
     def ask(self, asked: tuple[Branch | Fact, ...], given: GivenUp) -> Answer | None:
         self.asks.append(asked)
-        return Sat({"n": 11})
+        # a new number each time, since each ask of a check rules out the earlier ones
+        return Sat({"n": 10 + len(self.asks)})
 
     def run_input(self, seed: Seed, plan: object) -> InputRecord | Stop:
         self.seeds.append(seed)

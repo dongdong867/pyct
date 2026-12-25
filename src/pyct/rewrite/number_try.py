@@ -80,6 +80,16 @@ class NumberTry:
     given: GivenUp
     around: Numbering
 
+    @property
+    def number(self) -> str:
+        """The number's name."""
+        return self.rewrite.name
+
+    @property
+    def built(self) -> tuple[str, ...]:
+        """The parameters built from the number."""
+        return self.rewrite.built
+
     @functools.cached_property
     def start(self) -> GivenUp:
         """The given-up condition with its input numbered by the reply's number at ``START``,

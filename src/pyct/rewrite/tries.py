@@ -23,8 +23,9 @@ found before an ask or after it, a spent budget, checked before the solver's
 ask, and an input that met the run's stop.
 For a condition with a fork, a rewrite whose input took the wanted side is
 kept only once its check keeps it (``pyct.rewrite.check``); a further input
-that took the other side, and the solver's ``timeout``, ``unknown`` or
-failure on a further ask, fail the try.
+that took the other side, the solver's ``timeout``, ``unknown`` or
+failure on a further ask, and a number whose every value builds the same
+input, fail the try.
 When no parameter is left that a rewrite may read, each holding an object
 inside a list, tuple or dict, the condition is given up before the first
 ask.
