@@ -4,9 +4,10 @@ A module-level or class-level line the import did not run is the
 import's; a line in a function no input entered names the function, even
 one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
-got past names the cause, when an input reached it. Failing that, the
-sides past the deepest place on the way an input reached are asked in
-test order (``README.md › Rules › the summary line``).
+got past names the cause, when an input reached it. Failing that, a side
+past the deepest place on the way an input reached is named, one shown not
+taken ahead of an ending, and one only knowable after it
+(``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import itertools
 import logging
 import time
 import types
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import Branch, Fact, ForkSite, Site
@@ -280,9 +281,10 @@ class _Walk:
         return self.causes[run]
 
     def cause(self, line: int) -> WhyEntry:
-        """The first place on the line's way no input got past, else the first reaching side
-        shown not taken, else a handler no raise reached, else the inputs that ended before it."""
-        found = self._on_the_way(line) or self._reaching(line)
+        """The first place on the line's way no input got past, else a side shown not taken,
+        else a handler no raise reached, the inputs that ended before the line or the yield one
+        was left at, else a side only knowable, else what ``_first_unshown`` picks."""
+        found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
         if found is not None:
             return found
         if self._no_raise_reached(line):
@@ -292,6 +294,11 @@ class _Walk:
         at_yield = self._suspended(line)
         if at_yield is not None:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
+        # an input may have taken a side only knowable and ended before the line that would
+        # show it, so an ending is named ahead of it
+        found = self._first_untaken(line, self.flow.knowable)
+        if found is not None:
+            return found
         # no input ended, so the line waits on a condition the run cannot show a side of, as a
         # ternary's, which joins again at once
         return self._first_unshown(line)
@@ -304,7 +311,8 @@ class _Walk:
 
     def _first_unshown(self, line: int) -> WhyEntry:
         """The first side of ``_untaken``, else the first condition on the way no run shows it
-        passed, else the first reaching side, one whose other side never ran last.
+        passed, else the first reaching side, one whose other side never ran last. The
+        fallbacks past ``_untaken`` may pick a condition no input reached.
 
         What is left when no side is shown untaken and no input ended: never
         ``ended before``, which needs an input that ended.
@@ -389,9 +397,9 @@ class _Walk:
 
     def _untaken(self, line: int) -> Iterator[Place]:
         """The sides past the deepest place on the line's way an input reached, in test order,
-        of a condition an input reached, that no input is shown to have taken.
+        of a condition an input reached, that no line or fork shows an input passed.
 
-        A side whose other side never ran is passed over: an input that got past the test
+        A side whose other side never ran is left out: an input that got past the test
         took this one, and one that raised in the test took neither.
         """
         for place in self.flow.reaching(line, self.flow.deepest(line, self.passed)):
@@ -400,17 +408,17 @@ class _Walk:
             if not self._other_never_ran(place):
                 yield place
 
-    def _reaching(self, line: int) -> WhyEntry | None:
-        """The first side of ``_untaken`` a run would show it took: by a fork, by a line or a
-        fork only that side leads to, or by a line it leads straight to that no input covered."""
+    def _first_untaken(self, line: int, asked: Callable[[Place], bool]) -> WhyEntry | None:
+        """The first side of ``_untaken`` that ``asked`` holds for, named."""
         for place in self._untaken(line):
-            if (
-                self._forks_at(place.step)
-                or self._never_ran(place.node)
-                or self.flow.knowable(place)
-            ):
+            if asked(place):
                 return self._named(place.step)
         return None
+
+    def _shown_untaken(self, place: Place) -> bool:
+        """Whether the run shows no input took a side of ``_untaken``: its test recorded a
+        fork, or a line it leads straight to was not covered."""
+        return self._forks_at(place.step) or self._never_ran(place.node)
 
     def _other_never_ran(self, place: Place) -> bool:
         other = self.flow.other_side(place)
