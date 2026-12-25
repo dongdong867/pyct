@@ -3,12 +3,12 @@ constructor's under ``self``, in each object the seed names with ``"__class__"``
 JSON object a class hint builds."""
 
 import inspect
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 from pyct.binding.annotations import contradictions
 from pyct.binding.builds import form_class, object_forms
-from pyct.binding.call import by_position
+from pyct.binding.call import by_position, call_arguments, positional_only
 from pyct.binding.classes import ClassNameError, signature_of
 from pyct.binding.resolve import seed_annotations
 from pyct.binding.seed_keys import ARGS_KEY
@@ -28,7 +28,9 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
     ``float``, ``str`` or ``bool``, so the default is tracked like a value
     the seed gave and an input's line writes it. It goes after the keys the
     seed gave, in signature order. The target's own default is left to
-    Python when its hint contradicts it (``_own_defaults``). A parameter an
+    Python when its hint contradicts it, and when the signature of the
+    callable pyct calls, a wrapper's own where the target is one, does not
+    take the parameter or cannot be read (``_own_defaults``). A parameter an
     object's ``"__args__"`` items fill by position is not filled, and any
     other default is left to Python. A constructor Python could not read, or
     the class of an object that does not load, fills nothing at that level;
@@ -57,15 +59,54 @@ def with_defaults(target: Target, seed: Mapping[str, object]) -> Mapping[str, ob
 
 
 def _own_defaults(target: Target, seed: Mapping[str, object]) -> dict[str, object]:
-    """The simple defaults of the target's own parameters ``seed`` leaves out, but one its hint
-    contradicts, as in ``s: int = "auto"``: the seed check refuses that value, so a printed
-    line that held it could not run again."""
+    """The simple defaults of the target's own parameters ``seed`` leaves out, each only when
+    the callable pyct calls takes it (``_binds``).
+
+    The target's signature can be that of a function inside a wrapper, so
+    the wrapper's own is read here; one Python cannot read fills none. A
+    default its hint contradicts, as in ``s: int = "auto"``, is not filled:
+    the seed check refuses that value, so a printed line that held it could
+    not run again.
+    """
+    called = _called_signature(target)
+    if called is None:
+        return {}
+
     checks = seed_annotations(target.signature, target.fn)
-    return {
-        name: default
-        for name, default in _simple_defaults(target.signature, seed).items()
-        if not contradictions(checks, {name: default})
-    }
+    positional = positional_only(target.signature)
+    own: dict[str, object] = {}
+    for name, default in _simple_defaults(target.signature, seed).items():
+        added = {**own, name: default}
+        contradicted = contradictions(checks, {name: default})
+        if not contradicted and _binds(called, positional, {**seed, **added}):
+            own = added
+    return own
+
+
+def _called_signature(target: Target) -> inspect.Signature | None:
+    """The signature of the target's callable itself, never of a function it wraps, or None when
+    Python cannot read it. Reading it can run the target's own code, as ``load_target``'s read
+    can, so any Exception or a SystemExit means the same."""
+    try:
+        return inspect.signature(target.fn, follow_wrapped=False)
+    except (Exception, SystemExit):
+        return None
+
+
+def _binds(
+    called: inspect.Signature,
+    positional: Sequence[inspect.Parameter],
+    args: Mapping[str, object],
+) -> bool:
+    """Whether Python's binding takes ``args`` as a call passes them: the ``positional``
+    parameters by position and the rest by name (``call_arguments``). A missing argument is no
+    refusal here."""
+    values, keywords = call_arguments(positional, args)
+    try:
+        called.bind_partial(*values, **keywords)
+    except TypeError:
+        return False
+    return True
 
 
 def _simple_defaults(
