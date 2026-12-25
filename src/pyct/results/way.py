@@ -95,13 +95,27 @@ class Flow:
         meet = self._meet_of(self._holders(line))
         return [] if meet is None else list(reversed(self._up(meet)))
 
-    def reaching(self, line: int) -> tuple[Place, ...]:
-        """Each condition's side from which ``line`` can still be reached, in test order."""
-        toward = self._toward(line)
+    def deepest(self, line: int, passed: frozenset[int]) -> int | None:
+        """The deepest node on the way to ``line`` that is in ``passed``, which holds every
+        node that dominates one of its own, as ``marked`` returns them."""
+        node = self._meet_of(self._holders(line))
+        while node is not None and node not in passed:
+            self.pace.step()
+            node = None if node == self._graph.entry else self._idom[node]
+        return node
+
+    def reaching(self, line: int, past: int | None = None) -> tuple[Place, ...]:
+        """Each condition's side from which ``line`` can still be reached, in test order.
+
+        With ``past``, a node on the way to the line, only the sides the search back from the
+        line meets before it gets to ``past``.
+        """
+        toward = self._toward(line) if past is None else self._between(past, line)
+        steps = self._graph.steps
         sides = [
             node
-            for node, step in self._graph.steps.items()
-            if step.kind is StepKind.CONDITION and node in toward and node in self._order
+            for node in self.pace.each(toward)
+            if node in steps and steps[node].kind is StepKind.CONDITION and node in self._order
         ]
         return tuple(self._place(node) for node in sorted(sides, key=self._tested_before))
 
@@ -386,6 +400,20 @@ class Flow:
                 line: frozenset(postorder(self._predecessors, *self._holders(line), pace=self.pace))
             }
         return self._towards[line]
+
+    def _between(self, past: int, line: int) -> frozenset[int]:
+        """The nodes a search back from ``line`` meets, going no further back than ``past``."""
+        before = self._predecessors
+        found = set(self._holders(line))
+        pending = list(found)
+        while pending:
+            self.pace.step()
+            node = pending.pop()
+            if node != past:
+                new = [each for each in before[node] if each not in found]
+                found.update(new)
+                pending.extend(new)
+        return frozenset(found)
 
     def _tested_before(self, node: int) -> tuple[int, int]:
         """Test order: the node a side leaves, earliest first, then the side's own number."""

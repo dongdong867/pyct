@@ -4,7 +4,9 @@ A module-level or class-level line the import did not run is the
 import's; a line in a function no input entered names the function, even
 one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
-got past names the cause (``README.md › Rules › the summary line``).
+got past names the cause, when an input reached it. Failing that, the
+sides past the deepest place on the way an input reached are asked in
+test order (``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -254,6 +256,8 @@ class _Walk:
     forked: frozenset[tuple[int, int, bool]]
     causes: dict[tuple[int, ...], WhyEntry] = field(default_factory=dict)
     _lasts: dict[tuple[frozenset[int], tuple[int, ...]], list[int]] = field(default_factory=dict)
+    # each side `_never_ran` was asked about, since each line it reaches asks again
+    _unrun: dict[int, bool] = field(default_factory=dict)
 
     @classmethod
     def of(cls, seen: _Seen, code: types.CodeType) -> _Walk:
@@ -277,8 +281,8 @@ class _Walk:
 
     def cause(self, line: int) -> WhyEntry:
         """The first place on the line's way no input got past, else the first reaching side
-        no input took, else a handler no raise reached, else the inputs that ended before it."""
-        found = self._on_the_way(line) or self._reaching(line, shown=True)
+        shown not taken, else a handler no raise reached, else the inputs that ended before it."""
+        found = self._on_the_way(line) or self._reaching(line)
         if found is not None:
             return found
         if self._no_raise_reached(line):
@@ -289,7 +293,7 @@ class _Walk:
         if at_yield is not None:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
         # no input ended, so the line waits on a condition the run cannot show a side of, as a
-        # ternary's, which joins again at once: the first such on the way, else reaching it
+        # ternary's, which joins again at once
         return self._first_unshown(line)
 
     def _no_raise_reached(self, line: int) -> bool:
@@ -299,7 +303,8 @@ class _Walk:
         return self.flow.only_in_handlers(line) and any(p.node not in self.passed for p in into)
 
     def _first_unshown(self, line: int) -> WhyEntry:
-        """The first condition on the way no run shows it passed, else the first reaching side.
+        """The first side of ``_untaken``, else the first condition on the way no run shows it
+        passed, else the first reaching side, one whose other side never ran last.
 
         What is left when no side is shown untaken and no input ended: never
         ``ended before``, which needs an input that ended.
@@ -307,7 +312,8 @@ class _Walk:
         conditions = [p for p in self.flow.places(line) if p.step.kind is StepKind.CONDITION]
         unshown = [p for p in conditions if p.node not in self.passed]
         reaching = [p for p in self.flow.reaching(line) if p.node not in self.passed]
-        place = next(iter([*unshown, *reaching, *conditions]), None)
+        reaching.sort(key=self._other_never_ran)
+        place = next(itertools.chain(self._untaken(line), unshown, reaching, conditions), None)
         if place is None:
             # no condition leads to the line, and no input ended or was suspended on the way,
             # so every input ran the line: the run's facts contradict each other
@@ -362,11 +368,6 @@ class _Walk:
             self._lasts[key] = sorted(self.flow.last_among(ran))
         return self._lasts[key]
 
-    def _frontier(self, line: int) -> int | None:
-        """The deepest node on the line's way some input is shown to have passed."""
-        chain = [node for node in self.flow.chain(line) if node in self.passed]
-        return chain[-1] if chain else None
-
     def _reached(self, place: Place) -> bool:
         """Whether an input reached a condition: its block ran, or a fork was recorded there.
 
@@ -386,33 +387,40 @@ class _Walk:
             return self._named(place.step)
         return None
 
-    def _reaching(self, line: int, *, shown: bool) -> WhyEntry | None:
-        """The first reaching side no input took, of a condition an input reached.
+    def _untaken(self, line: int) -> Iterator[Place]:
+        """The sides past the deepest place on the line's way an input reached, in test order,
+        of a condition an input reached, that no input is shown to have taken.
 
-        ``shown`` asks only for a side a run would show it took: by a fork, by a
-        line or a fork only that side leads to, or by a line it leads straight to
-        that no input covered. A side whose other side never ran is passed over:
-        an input that got past the test took this one, and one that raised in the
-        test took neither.
+        A side whose other side never ran is passed over: an input that got past the test
+        took this one, and one that raised in the test took neither.
         """
-        for place in self.flow.reaching(line):
+        for place in self.flow.reaching(line, self.flow.deepest(line, self.passed)):
             if place.node in self.passed or not self._reached(place):
                 continue
-            other = self.flow.other_side(place)
-            if other is not None and self._never_ran(other):
-                continue
-            knowable = (
+            if not self._other_never_ran(place):
+                yield place
+
+    def _reaching(self, line: int) -> WhyEntry | None:
+        """The first side of ``_untaken`` a run would show it took: by a fork, by a line or a
+        fork only that side leads to, or by a line it leads straight to that no input covered."""
+        for place in self._untaken(line):
+            if (
                 self._forks_at(place.step)
                 or self._never_ran(place.node)
                 or self.flow.knowable(place)
-            )
-            if knowable == shown:
+            ):
                 return self._named(place.step)
         return None
 
+    def _other_never_ran(self, place: Place) -> bool:
+        other = self.flow.other_side(place)
+        return other is not None and self._never_ran(other)
+
     def _never_ran(self, side: int) -> bool:
         """Whether no input took the side, as a line it leads straight to shows."""
-        return not self.flow.led_to(side) <= self.seen.covered
+        if side not in self._unrun:
+            self._unrun[side] = not self.flow.led_to(side) <= self.seen.covered
+        return self._unrun[side]
 
     def _ended(self, line: int) -> bool:
         """Whether an input that went as far toward the line as any did ended there.
@@ -421,7 +429,7 @@ class _Walk:
         caught the raise and went on: a raise entered from a block the line can
         still be reached from, or a raise out of the frame its caller caught.
         """
-        frontier = self._frontier(line)
+        frontier = self.flow.deepest(line, self.passed)
         away = self.flow.raises_toward(line)
         for each, marked in zip(self.seen.inputs, self._marks, strict=True):
             if frontier is not None and frontier not in marked:
