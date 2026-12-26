@@ -40,6 +40,24 @@ _MATCHES = frozenset({"CHECK_EXC_MATCH", "CHECK_EG_MATCH"})
 # where a block's run ends with no way on
 _ENDS = frozenset({"RETURN_VALUE", "RETURN_CONST", "RAISE_VARARGS", "RERAISE"})
 _JUMPS = frozenset(dis.opname[op] for op in {*dis.hasjrel, *dis.hasjabs})
+# the instructions that always go on to the next: jumps with no test, pops, copies, swaps, plain
+# local stores, a cell's and 3.13's two at once among them, and no-ops
+RUNS_ON = frozenset(
+    {
+        "JUMP_FORWARD",
+        "JUMP_BACKWARD",
+        "JUMP_BACKWARD_NO_INTERRUPT",
+        "POP_TOP",
+        "COPY",
+        "SWAP",
+        "STORE_FAST",
+        "STORE_FAST_STORE_FAST",
+        "STORE_DEREF",
+        "NOP",
+        "NOT_TAKEN",
+        "EXTENDED_ARG",
+    }
+)
 
 
 class StepKind(StrEnum):
