@@ -82,6 +82,13 @@ class Graph:
     def lines(self) -> set[int]:
         return {line for lines in self.held.values() for line in lines}
 
+    def predecessors(self) -> list[list[int]]:
+        before: list[list[int]] = [[] for _ in self.successors]
+        for node, following in enumerate(self.successors):
+            for each in following:
+                before[each].append(node)
+        return before
+
 
 class _Builder:
     """Numbers the nodes as the graph is built."""

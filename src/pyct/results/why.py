@@ -332,15 +332,15 @@ class _Walk:
     def _suspended(self, line: int) -> int | None:
         """The line of the yield an input was left at on its way to the line, if one was.
 
-        The input did not end, it had not left the way to the line, and the last line it
-        ran toward the line holds a yield: its frame stopped there and never came back,
-        because its caller stopped asking for values.
+        The input did not end, and the last line it ran toward the line holds a
+        yield: its frame stopped there and never came back, because its caller
+        stopped asking for values.
         """
         yields = self.flow.yield_lines()
         found = [
             last
             for each in self.seen.inputs
-            if not each.failed and not self.flow.left_the_way(each.lines, line)
+            if not each.failed
             for last in self._last_lines(each, line)
             if last in yields
         ]
