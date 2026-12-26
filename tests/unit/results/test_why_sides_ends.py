@@ -47,16 +47,6 @@ ENDED_IN_A_BODY = {
         False,
         {5: Reason.ENDED_BEFORE},
     ),
-    "a generator left at its yield": (
-        """\
-        def f(s, a=False, b=True):
-            if a or b:
-                yield 1
-            yield 2
-        """,
-        False,
-        {4: Reason.SUSPENDED},
-    ),
 }
 
 
@@ -84,3 +74,72 @@ def test_a_test_that_raised_does_not_leave_the_side_an_input_took_as_the_last_re
     # `boom` raised in its test and a caller caught it, so the input did not fail: a False is
     # the side it took, and True is named
     assert causes(tmp_path, source, {3, 5, 6})[6] == (2, 7, True)
+
+
+# `async with` puts an await on its own line, which its exit runs again as the input returns
+RETURNED_IN_A_WITH = {
+    "a value": """\
+        async def f(key, cache=None, force=False):
+            async with LOCK:
+                if cache or force:
+                    return cache
+            return await get(key)
+        """,
+    "an await": """\
+        async def f(key, cache=None, force=False):
+            async with LOCK:
+                if cache or force:
+                    return await get(cache)
+            return await get(key)
+        """,
+}
+
+
+@pytest.mark.parametrize("source", list(RETURNED_IN_A_WITH.values()), ids=list(RETURNED_IN_A_WITH))
+def test_an_input_that_returned_is_not_suspended_at_an_await_it_passed(
+    tmp_path: Path, source: str
+) -> None:
+    assert causes(tmp_path, source, {5}) == {5: (3, 11, False)}
+
+
+# sources where an input was left at a yield or an await, and the cause of each line it had yet
+# to reach
+LEFT_AT_A_YIELD = {
+    # the loop ended at once: its await is the last one on the way to its body
+    "an empty async for": (
+        """\
+        async def f(s):
+            async for r in none():
+                s = r
+            return s
+        """,
+        {3: Reason.SUSPENDED},
+    ),
+    # one input, many frames: the leaf stopped at line 3, the frames above it at line 6
+    "a recursive generator left in its leaf": (
+        """\
+        def f(t):
+            if not isinstance(t, list):
+                yield t
+                return
+            for c in t:
+                yield from f(c)
+            yield "end"
+        """,
+        {4: Reason.SUSPENDED, 7: (5, 13, False)},
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"), list(LEFT_AT_A_YIELD.values()), ids=list(LEFT_AT_A_YIELD)
+)
+def test_an_input_left_on_the_way_to_a_line_is_suspended(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    source: str,
+    expected: dict[int, At | Reason],
+) -> None:
+    assert causes(tmp_path, source, set(expected)) == expected
+    # no line was left with no cause, which the analysis logs
+    assert caplog.messages == []

@@ -5,9 +5,9 @@ import's; a line in a function no input entered names the function, even
 one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
 got past names the cause, when an input reached it. Failing that, a side
-past the deepest place on the way an input reached is named, one shown not
-taken ahead of an ending, and one only knowable after it
-(``README.md › Rules › the summary line``).
+past the deepest place on the way an input reached is named: one shown not
+taken ahead of an ending, and one only knowable after it, ahead of a yield
+an input was left at (``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -282,8 +282,9 @@ class _Walk:
 
     def cause(self, line: int) -> WhyEntry:
         """The first place on the line's way no input got past, else a side shown not taken,
-        else a handler no raise reached, the inputs that ended before the line or the yield one
-        was left at, else a side only knowable, else what ``_first_unshown`` picks."""
+        else a handler no raise reached, else the inputs that ended before the line, else a
+        side only knowable, else the yield an input was left at, else what ``_first_unshown``
+        picks."""
         found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
         if found is not None:
             return found
@@ -291,14 +292,14 @@ class _Walk:
             return self._entry(Reason.HANDLER)
         if self._ended(line):
             return self._entry(Reason.ENDED_BEFORE)
-        at_yield = self._suspended(line)
-        if at_yield is not None:
-            return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
         # an input may have taken a side only knowable and ended before the line that would
         # show it, so an ending is named ahead of it
         found = self._first_untaken(line, self.flow.knowable)
         if found is not None:
             return found
+        at_yield = self._suspended(line)
+        if at_yield is not None:
+            return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
         # no input ended, so the line waits on a condition the run cannot show a side of, as a
         # ternary's, which joins again at once
         return self._first_unshown(line)
