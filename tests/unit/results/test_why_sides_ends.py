@@ -84,3 +84,52 @@ def test_a_test_that_raised_does_not_leave_the_side_an_input_took_as_the_last_re
     # `boom` raised in its test and a caller caught it, so the input did not fail: a False is
     # the side it took, and True is named
     assert causes(tmp_path, source, {3, 5, 6})[6] == (2, 7, True)
+
+
+# `async with` puts an await on its own line, which its exit runs again as the input returns
+RETURNED_IN_A_WITH = {
+    "an or": """\
+        async def f(key, cache=None, force=False):
+            async with LOCK:
+                if cache or force:
+                    return cache
+            return await get(key)
+        """,
+    "one if": """\
+        async def f(key, cache=None):
+            async with LOCK:
+                if cache:
+                    return cache
+            return await get(key)
+        """,
+}
+
+
+@pytest.mark.parametrize("source", list(RETURNED_IN_A_WITH.values()), ids=list(RETURNED_IN_A_WITH))
+def test_an_input_that_returned_is_not_suspended_at_an_await_it_passed(
+    tmp_path: Path, source: str
+) -> None:
+    assert causes(tmp_path, source, {5}) == {5: (3, 11, False)}
+
+
+# sources where an input was left at a yield or an await, and the lines it had yet to reach
+LEFT_AT_A_YIELD = {
+    "an await inside an async with": (
+        """\
+        async def f(key):
+            async with LOCK:
+                x = await get(key)
+            return x
+        """,
+        {4},
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("source", "missed"), list(LEFT_AT_A_YIELD.values()), ids=list(LEFT_AT_A_YIELD)
+)
+def test_an_input_left_on_the_way_to_a_line_is_suspended(
+    tmp_path: Path, source: str, missed: set[int]
+) -> None:
+    assert causes(tmp_path, source, missed) == dict.fromkeys(missed, Reason.SUSPENDED)

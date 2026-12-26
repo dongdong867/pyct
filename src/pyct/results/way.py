@@ -15,6 +15,7 @@ next, so "every run passes this side" is "this node dominates the line".
 from __future__ import annotations
 
 import functools
+import itertools
 import types
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -27,6 +28,7 @@ from pyct.results.graphs import (
     intersect,
     never,
     postorder,
+    predecessors,
     strictly_after,
 )
 
@@ -71,6 +73,7 @@ class Flow:
         # would grow as lines times nodes
         self._reaching_lines: dict[int, frozenset[int]] = {}
         self._towards: dict[int, frozenset[int]] = {}
+        self._lines_on: dict[int, frozenset[int]] = {}
 
     def sides(self) -> dict[int, Step]:
         """Each side's node and its step, a raise's too."""
@@ -227,6 +230,40 @@ class Flow:
             }
         return self._reaching_lines[line]
 
+    def left_the_way(self, ran: frozenset[int], line: int) -> bool:
+        """Whether a run that covered ``ran`` had left the way to ``line``: it covered a line
+        from which ``line`` cannot be reached without a raise.
+
+        A line that a block only a raise reaches holds is no such proof, since closing a
+        generator runs its ``finally`` that way.
+        """
+        self.pace.step()
+        return not ran & self._all_lines <= self._lines_on_the_way(line)
+
+    def _lines_on_the_way(self, line: int) -> frozenset[int]:
+        """The lines a run goes on from to ``line`` with no raise, and those of the blocks
+        only a raise reaches."""
+        if line not in self._lines_on:
+            back = postorder(self._normal_predecessors, *self._holders(line), pace=self.pace)
+            held = self._graph.held
+            nodes = self.pace.each(itertools.chain(back, self._raise_only))
+            self._lines_on = {line: frozenset(at for node in nodes for at in held.get(node, ()))}
+        return self._lines_on[line]
+
+    @functools.cached_property
+    def _all_lines(self) -> frozenset[int]:
+        return frozenset(self._graph.lines())
+
+    @functools.cached_property
+    def _raise_only(self) -> frozenset[int]:
+        """The reachable nodes only a raise leads to."""
+        return frozenset(self._idom.keys() - self._normal)
+
+    @functools.cached_property
+    def _normal_predecessors(self) -> list[list[int]]:
+        """Each node's predecessors in the flow with the raises left out."""
+        return predecessors(self._graph.normal, self.pace)
+
     def last_among(self, ran: frozenset[int]) -> frozenset[int]:
         """The lines of ``ran`` that no other line of ``ran`` comes strictly after.
 
@@ -360,7 +397,7 @@ class Flow:
 
     @functools.cached_property
     def _predecessors(self) -> list[list[int]]:
-        return self._graph.predecessors()
+        return predecessors(self._graph.successors, self.pace)
 
     def raises_toward(self, line: int) -> frozenset[int]:
         """The raise nodes entered from a block ``line`` can still be reached from."""

@@ -31,6 +31,15 @@ def strictly_after(parts: set[int], bits: tuple[list[int], list[int], list[int]]
     return after & ~back & ~same
 
 
+def predecessors(successors: list[list[int]], pace: Pace) -> list[list[int]]:
+    """Each node's predecessors, the flow's successors read the other way."""
+    before: list[list[int]] = [[] for _ in successors]
+    for node, following in enumerate(pace.each(successors)):
+        for each in following:
+            before[each].append(node)
+    return before
+
+
 def postorder(successors: list[list[int]], *roots: int, pace: Pace | None = None) -> list[int]:
     """The nodes reachable from ``roots``, each after every node it leads to first."""
     order: list[int] = []
