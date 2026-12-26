@@ -1,4 +1,5 @@
-"""A constructor parameter the seed leaves out under ``self``, filled with its simple default."""
+"""A parameter the seed leaves out, the target's own or a constructor's, filled with its simple
+default."""
 
 import enum
 import inspect
@@ -76,6 +77,7 @@ def target_of(cls: type, method: object, constructor: inspect.Signature | None) 
 
 
 MEMBER = target_of(Member, Member.price, inspect.signature(Member))
+MEMBER_DEFAULTS = {"vip": False, "rank": 2, "rate": 0.5, "note": ""}
 
 
 def test_a_left_out_int_float_str_or_bool_default_is_filled_after_the_given_keys() -> None:
@@ -105,12 +107,114 @@ def test_a_seed_whose_self_is_not_a_dict_is_left_as_it_came() -> None:
     assert with_defaults(MEMBER, {"self": 5}) == {"self": 5}
 
 
-def test_a_target_that_builds_no_self_fills_nothing() -> None:
+def test_a_target_that_builds_no_self_takes_its_own_defaults() -> None:
     plain = Target(
         spec=f"{__name__}::Member", fn=Member, file=__file__, signature=inspect.signature(Member)
     )
 
-    assert with_defaults(plain, {"name": "ann"}) == {"name": "ann"}
+    assert with_defaults(plain, {"name": "ann"}) == {"name": "ann", **MEMBER_DEFAULTS}
+
+
+def books(
+    title: str, sold: bool = False, copies: int = 2, price: float = 0.5, *, shelf: str = "a"
+) -> None:
+    """A target with a default of each simple type, one of them keyword-only."""
+
+
+BOOKS = Target(
+    spec=f"{__name__}::books", fn=books, file=__file__, signature=inspect.signature(books)
+)
+
+
+def test_a_target_s_own_simple_defaults_go_after_the_given_keys_with_their_types() -> None:
+    seed: dict[str, object] = {"copies": 9, "title": "t"}
+
+    filled = with_defaults(BOOKS, seed)
+
+    assert [(name, type(value), value) for name, value in filled.items()] == [
+        ("copies", int, 9),
+        ("title", str, "t"),
+        ("sold", bool, False),
+        ("price", float, 0.5),
+        ("shelf", str, "a"),
+    ]
+    assert list(seed.items()) == [("copies", 9), ("title", "t")]
+
+
+def test_a_value_the_seed_gives_wins_over_the_default_null_too() -> None:
+    seed: dict[str, object] = {
+        "title": "t",
+        "sold": True,
+        "copies": None,
+        "price": 1.5,
+        "shelf": "",
+    }
+
+    assert with_defaults(BOOKS, seed) == seed
+
+
+def gathers(
+    name: str,
+    tags: list[str] | None = None,
+    pair: tuple[int, ...] = (),
+    size: Size = Size.SMALL,
+    *extra: object,
+    level: int = 3,
+    **more: object,
+) -> None:
+    """A target whose defaults, but for ``level``'s, and gathering parameters Python fills."""
+
+
+def test_a_target_s_other_defaults_and_gathering_parameters_stay_with_python() -> None:
+    target = Target(
+        spec=f"{__name__}::gathers",
+        fn=gathers,
+        file=__file__,
+        signature=inspect.signature(gathers),
+    )
+
+    assert with_defaults(target, {"name": "ann"}) == {"name": "ann", "level": 3}
+
+
+def long_default(
+    n: int,
+    big: int = 10**5000,
+    label: str = 10**5000,  # type: ignore[assignment]
+    small: int = 3,
+) -> None:
+    """A target with int defaults too long for Python to write as text, one under a hint that
+    refuses an int."""
+
+
+def test_a_target_s_int_default_too_long_to_write_is_left_to_python() -> None:
+    target = Target(
+        spec=f"{__name__}::long_default",
+        fn=long_default,
+        file=__file__,
+        signature=inspect.signature(long_default),
+    )
+
+    assert with_defaults(target, {"n": 1}) == {"n": 1, "small": 3}
+
+
+class Ticket:
+    """A method with a flag of its own beside ``self``."""
+
+    def __init__(self, owner: str, seats: int = 1) -> None:
+        self.owner = owner
+
+    def show(self, loud: bool = False) -> str:
+        return self.owner
+
+
+def test_a_method_s_own_default_goes_beside_self_and_the_constructor_s_under_it() -> None:
+    ticket = target_of(Ticket, Ticket.show, inspect.signature(Ticket))
+    seed: dict[str, object] = {"self": {"owner": "ann"}}
+
+    filled = with_defaults(ticket, seed)
+
+    assert filled == {"self": {"owner": "ann", "seats": 1}, "loud": False}
+    assert seed == {"self": {"owner": "ann"}}
 
 
 def test_a_class_whose_signature_python_cannot_read_has_no_constructor() -> None:
@@ -244,7 +348,6 @@ def hinted(a: Member, b: object = None) -> None:
 HINTED = Target(
     spec=f"{__name__}::hinted", fn=hinted, file=__file__, signature=inspect.signature(hinted)
 )
-MEMBER_DEFAULTS = {"vip": False, "rank": 2, "rate": 0.5, "note": ""}
 
 
 def test_an_object_a_hint_builds_takes_its_defaults() -> None:

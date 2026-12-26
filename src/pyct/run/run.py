@@ -81,10 +81,11 @@ def run(
     The run's coverage adds the lines the target's import ran
     (``Target.import_lines``) to the inputs'; the plateau reads the inputs'
     alone. With ``setup.helpers.summaries`` each input records the runs of its loss sites,
-    which summaries ask about. Each seed's constructor arguments, under the ``self`` of a method
-    whose instance each input builds, in each object it names with
-    ``"__class__"``, and in each JSON object a class hint builds, first take
-    the simple defaults it leaves out (``with_defaults``).
+    which summaries ask about. Each seed first takes the simple defaults it leaves out
+    (``with_defaults``): those of the target's own parameters, and those of
+    a constructor's, under the ``self`` of a method whose instance each
+    input builds, in each object it names with ``"__class__"``, and in each
+    JSON object a class hint builds.
     """
     seeds = (seed,) if isinstance(seed, Mapping) else tuple(seed)
     if not seeds and setup.helpers.seeds is None:
