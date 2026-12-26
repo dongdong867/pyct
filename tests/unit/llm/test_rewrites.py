@@ -2,7 +2,10 @@
 the reply back as it came, asking about the condition's site."""
 
 import dataclasses
+import re
 from dataclasses import dataclass, field
+
+import pytest
 
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm import rewrites as llm_rewrites
@@ -74,6 +77,35 @@ def test_a_request_leaves_a_value_free_only_where_every_value_meets_the_conditio
     assert "widest" not in text
 
 
+# what a request says of how many inputs its answer allows
+MANY_INPUTS = "the answer should allow many inputs, not one"
+# the words a line that offers a fixed value as an answer would use, however it is put
+FIXED = re.compile(
+    r"\b(fix(es|ed)?|concrete|constant|exact|specific|single|only one|one (value|input))\b"
+    r"|\bno (new )?number\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("answer", ["timeout", "unknown", "unsat", "no fork"])
+def test_a_first_request_asks_for_many_inputs_and_never_for_a_fixed_value(answer: str) -> None:
+    text = request_text(dataclasses.replace(REQUEST, answer=answer))
+
+    # the bound on the condition comes first, and the many inputs stay within it
+    bound, _, after = text.partition("never wider than the condition")
+    assert MANY_INPUTS in after and MANY_INPUTS not in bound
+    assert "Each different number must build a different input" in text
+    assert '`value = str(n) + "@x"`' in text
+
+    # no line offers a fixed value, in words or as an example that sets a name equal to one
+    examples = re.findall(r"`[^`]+`", text.replace(REQUEST.code, ""))
+    assert FIXED.findall(text) == []
+    assert [example for example in examples if "==" in example] == []
+
+    # no line is against a string multiplied by the number
+    assert re.findall(r"multipl\w*|repeat\w*|\* n\b", text) == []
+
+
 def test_the_request_names_the_parameters_a_rewrite_may_not_read() -> None:
     request = dataclasses.replace(REQUEST, holders=("o", "l"))
 
@@ -114,7 +146,10 @@ def test_a_retry_after_the_solver_gave_up_on_an_earlier_try_asks_for_concrete_va
         EarlierTry('s == "-1e-29"', OTHER_SIDE),
     )
 
-    assert CONCRETE in request_text(dataclasses.replace(REQUEST, tries=tried))
+    text = request_text(dataclasses.replace(REQUEST, tries=tried))
+
+    assert CONCRETE in text
+    assert MANY_INPUTS not in text
 
 
 # llm-rewrite-when-the-solver-gives-up
