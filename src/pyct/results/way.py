@@ -368,6 +368,21 @@ class Flow:
         before = self._predecessors
         return frozenset(r for r in self._graph.raises if toward.intersection(before[r]))
 
+    def passed_before(self, raises: Iterable[int]) -> frozenset[int]:
+        """The nodes that dominate a block one of ``raises`` is entered from. A run may have
+        raised after it passed a test whose block is one of them.
+
+        A raise node is entered from every block its handler's range covers, so the nodes that
+        dominate the raise node itself leave out each test inside the range.
+        """
+        found: set[int] = set()
+        for node in raises:
+            for block in self._predecessors[node]:
+                self.pace.step()
+                if block in self._idom:
+                    self._mark_up(block, found)
+        return frozenset(found)
+
     def toward(self, line: int) -> frozenset[int]:
         """The nodes from which ``line`` can still be reached."""
         return self._toward(line)

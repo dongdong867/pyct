@@ -6,8 +6,9 @@ one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
 got past names the cause, when an input reached it. Failing that, a side
 past the deepest place on the way an input reached is named: one shown not
-taken ahead of an ending, and one only knowable after it, ahead of a yield
-an input was left at (``README.md › Rules › the summary line``).
+taken ahead of an ending, and one only knowable ahead of an error no input
+can have raised past its test, and of a yield an input was left at
+(``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -282,21 +283,26 @@ class _Walk:
 
     def cause(self, line: int) -> WhyEntry:
         """The first place on the line's way no input got past, else a side shown not taken,
-        else a handler no raise reached, else the inputs that ended before the line, else a
-        side only knowable, else the yield an input was left at, else what ``_first_unshown``
-        picks."""
+        else a handler no raise reached, else a side only knowable that no input ended past
+        the test of, else the inputs that ended before the line, else the yield an input was
+        left at, else what ``_first_unshown`` picks."""
         found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
         if found is not None:
             return found
         if self._no_raise_reached(line):
             return self._entry(Reason.HANDLER)
-        if self._ended(line):
+        ended, caught = self._ended(line)
+        # an input that ended past a test may have taken its side only knowable and not got to
+        # the line that would show it; an error caught before the test says nothing of the side
+        if not ended:
+            past = self.flow.passed_before(caught)
+            found = self._first_untaken(
+                line, lambda side: self.flow.knowable(side) and side.source not in past
+            )
+            if found is not None:
+                return found
+        if ended or caught:
             return self._entry(Reason.ENDED_BEFORE)
-        # an input may have taken a side only knowable and ended before the line that would
-        # show it, so an ending is named ahead of it
-        found = self._first_untaken(line, self.flow.knowable)
-        if found is not None:
-            return found
         at_yield = self._suspended(line)
         if at_yield is not None:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
@@ -431,21 +437,22 @@ class _Walk:
             self._unrun[side] = not self.flow.led_to(side) <= self.seen.covered
         return self._unrun[side]
 
-    def _ended(self, line: int) -> bool:
-        """Whether an input that went as far toward the line as any did ended there.
+    def _ended(self, line: int) -> tuple[bool, frozenset[int]]:
+        """How the inputs that went as far toward the line as any did ended before it.
 
-        It failed, or it raised on the way to the line, even when the function
-        caught the raise and went on: a raise entered from a block the line can
-        still be reached from, or a raise out of the frame its caller caught.
+        First, whether one failed, or left the frame by a raise its caller caught. Then the
+        raise nodes any of them entered from a block the line can still be reached from,
+        such as a raise the function caught and went on from.
         """
         frontier = self.flow.deepest(line, self.passed)
         away = self.flow.raises_toward(line)
-        for each, marked in zip(self.seen.inputs, self._marks, strict=True):
-            if frontier is not None and frontier not in marked:
-                continue
-            if each.failed or marked & away:
-                return True
-        return self._raised_out(line)
+        failed = False
+        caught: set[int] = set()
+        for each, marked in zip(self.flow.pace.each(self.seen.inputs), self._marks, strict=True):
+            if frontier is None or frontier in marked:
+                failed = failed or each.failed
+                caught |= marked & away
+        return failed or self._raised_out(line), frozenset(caught)
 
     @functools.cached_property
     def _marks(self) -> list[frozenset[int]]:

@@ -143,3 +143,72 @@ def test_an_input_left_on_the_way_to_a_line_is_suspended(
     assert causes(tmp_path, source, set(expected)) == expected
     # no line was left with no cause, which the analysis logs
     assert caplog.messages == []
+
+
+# sources where an error was raised and caught before the test of a guard the inputs then left
+# by, and the line past the guard with the guard's side no input took
+CAUGHT_BEFORE_A_GUARD = {
+    "in the same loop": (
+        """\
+        def f(rows, dry=True, force=False):
+            sent = 0
+            for x in rows:
+                try:
+                    n = int(x)
+                except ValueError:
+                    continue
+                with contextlib.nullcontext():
+                    if dry or force:
+                        continue
+                sent += 1
+            return sent
+        """,
+        11,
+        (9, 15, False),
+    ),
+    "earlier in the function": (
+        """\
+        def f(s, cached=True, force=False):
+            try:
+                n = int(s)
+            except ValueError:
+                n = 0
+            with contextlib.nullcontext():
+                if cached or force:
+                    return n
+            return None
+        """,
+        9,
+        (7, 11, False),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("source", "missed", "side"),
+    list(CAUGHT_BEFORE_A_GUARD.values()),
+    ids=list(CAUGHT_BEFORE_A_GUARD),
+)
+def test_an_error_raised_before_a_test_does_not_hide_its_side(
+    tmp_path: Path, source: str, missed: int, side: At
+) -> None:
+    assert causes(tmp_path, source, {missed}) == {missed: side}
+
+
+def test_an_error_raised_past_a_test_ends_the_lines_after_it(tmp_path: Path) -> None:
+    # the `try` starts before the test, so its handler is entered from either side of it
+    source = """\
+    def f(rows, a=False, b=True):
+        for x in rows:
+            try:
+                x = x.strip()
+                if a or b:
+                    int(x)
+                if x:
+                    return 1
+            except ValueError:
+                continue
+        return 0
+    """
+
+    assert causes(tmp_path, source, {7, 8}) == dict.fromkeys((7, 8), Reason.ENDED_BEFORE)
