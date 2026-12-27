@@ -350,8 +350,9 @@ def test_an_alarm_held_back_by_a_ctrl_c_that_never_leaves_comes_after_a_bound() 
             spin_until(at + 30)
 
     late = time.monotonic() - at
-    # the hold starts as the alarm first lands, a moment before or after its instant
-    assert HOLD_AT_MOST - 0.05 <= late < HOLD_AT_MOST + 6, late
+    # the hold is half a second from when the alarm first lands, a moment before or after its
+    # instant; written out, so a much longer hold fails
+    assert 0.45 <= late < 6.5, late
 
 
 @DEADLINE_FIRES

@@ -10,7 +10,7 @@ import pytest
 
 from pyct.run import process
 from pyct.run.journal import COMMITTED, HEAD, LINE, NUMBER, RECORDS, WORD
-from pyct.run.journal_reader import LOOK_BYTES, JournalReader
+from pyct.run.journal_reader import JournalReader
 from pyct.run.process import KILL_GRACE, LOOK_EVERY, Waited, watched
 from tests.unit.run.test_process import sleeper
 
@@ -103,7 +103,8 @@ def test_the_kill_lands_between_two_looks_while_they_fall_behind() -> None:
 
     assert waited.killed
     # the kill waits for one look at most, a look reads a bounded stretch, and the kill left
-    # records no look had read: a count of bytes, which a slow machine only makes smaller
+    # records no look had read: a count of bytes, which a slow machine only makes smaller. A look
+    # stops just past 256 KiB; written out, so a much longer look fails
     read = [later - earlier for earlier, later in itertools.pairwise(ends)]
-    assert 0 < max(read) <= LOOK_BYTES + HEAD.size + NUMBER.size, max(read)
+    assert 0 < max(read) <= 300_000, max(read)
     assert ends[-1] < len(written)

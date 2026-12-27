@@ -436,14 +436,16 @@ def test_a_ctrl_c_during_the_grace_leaves_the_guard_to_end_the_run(
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
         time.sleep(0.3)
-        # a machine that slept past the grace has no group left to signal
-        with suppress(PermissionError, ProcessLookupError):
+        try:
             os.killpg(process.pid, signal.SIGINT)
+        except (PermissionError, ProcessLookupError):
+            # a machine that slept past the grace. Linux refuses no such signal, so `took` tells
+            assert time.monotonic() - sent >= STOP_GRACE
         process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
-        assert took < SWALLOWED_ENDED_WITHIN, took
+        assert STOP_GRACE <= took < SWALLOWED_ENDED_WITHIN, took
         assert group_ended(process.pid)
 
 
