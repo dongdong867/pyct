@@ -102,9 +102,9 @@ def request_text(request: RewriteRequest) -> str:
     no_fork = request.answer == Reason.NO_FORK
     opening = _opening(request.answer, no_fork)
     parts = [
-        "pyct tests one Python function by running it on inputs a solver finds by flipping the"
-        f" branches each input took. {opening} {_expression_asked(request.tries)} pyct"
-        " solves your expression, or the condition on your number, alone, with none of the"
+        f"pyct tests the Python function `{request.tested}` by running it on inputs a solver finds"
+        f" by flipping the branches each input took. {opening} {_expression_asked(request.tries)}"
+        " pyct solves your expression, or the condition on your number, alone, with none of the"
         " path's earlier conditions, then runs its input on the real code, and keeps it only when"
         " the input takes the wanted side.",
         *_operations_named(request.tries),

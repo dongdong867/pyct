@@ -35,8 +35,10 @@ class EarlierTry:
 class RewriteRequest:
     """What a rewrites ask is about.
 
-    ``place`` is the condition's site as the request and the recording name it,
-    ``module:line:col`` with the module as the run names it. ``condition`` is the condition and
+    ``tested`` is the tested function's name, as the user wrote it after ``::``, such as
+    ``Cart.total``; ``code`` may be of another function, one it calls. ``place`` is the
+    condition's site as the request and the recording name it, ``module:line:col`` with the
+    module as the run names it. ``condition`` is the condition and
     the side the missed line needs; ``earlier`` the distinct conditions the path took before it,
     each at its last place, nearest last; ``code`` the source of the function that holds it;
     ``args`` each parameter with the input's value as JSON, or as Python writes it when JSON
@@ -47,6 +49,7 @@ class RewriteRequest:
     a rewrite may not read, since each holds an object inside a list, tuple or dict.
     """
 
+    tested: str
     place: str
     condition: Side
     earlier: tuple[Side, ...]

@@ -90,6 +90,11 @@ class Target:
         written = getattr(self.fn, "__module__", None)
         return written if isinstance(written, str) else self.spec.partition("::")[0]
 
+    @property
+    def name(self) -> str:
+        """The function as the spec names it in its module, such as ``Cart.total``."""
+        return self.spec.partition("::")[2]
+
     def module_of(self, file: str) -> str:
         """The dotted name of the module ``file`` holds, as an LLM ask's place names it: the
         target's own, or the name of an entry of ``sys.modules`` whose file it is, each entry's

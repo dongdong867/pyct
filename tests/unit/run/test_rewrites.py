@@ -416,8 +416,9 @@ def test_an_expression_reaches_a_helper_s_side_that_needs_none(
 
     ran = run_rewrites(f"{module}::via", {"s": "abc"}, provider)
 
-    # the request shows the helper's code and the target's input, which stays a str
+    # the request names the target, and shows the helper's code and the target's input, a str
     [request] = provider.requests
+    assert "pyct tests the Python function `via` by running it" in request_text(request)
     assert request.code.startswith(f"def label({name}):") and "def via" not in request.code
     assert request.args == (("s", '"abc"'),)
     [found] = [record for record in ran.records if 11 in record.covered_lines]

@@ -26,6 +26,7 @@ from pyct.rewrite.request import HOLDS_OBJECT
 from tests.acceptance.llm_stub import NO_RECORDING
 
 REQUEST = RewriteRequest(
+    tested="negative",
     place="m:3:11",
     condition=Side("float(s) == -1e-30", True),
     earlier=(Side('s.startswith("-")', True),),
@@ -50,6 +51,7 @@ class Answering:
 def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_form() -> None:
     text = request_text(REQUEST)
 
+    assert text.startswith("pyct tests the Python function `negative` by running it on inputs ")
     assert "could not answer for the condition below." in text
     assert "Condition at m:3:11: float(s) == -1e-30\nWanted side: true" in text
     assert 'nearest last:\ns.startswith("-"): true' in text
@@ -296,6 +298,7 @@ def test_a_no_fork_request_says_pyct_does_not_follow_the_value_and_asks_for_anot
 # llm-rewrite-when-the-solver-gives-up
 def test_an_unsat_request_opens_with_what_the_solver_found() -> None:
     never = RewriteRequest(
+        tested="never",
         place="targets.rewrites.never:3:11",
         condition=Side("x > 0", True),
         earlier=(Side("x < 0", True),),

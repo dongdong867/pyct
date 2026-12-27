@@ -64,6 +64,13 @@ def test_a_method_s_self_is_shown_as_its_class_with_what_it_is_built_from() -> N
     assert '\nself = <Till object, built from {"code": "0"}>\n' in text
 
 
+def test_a_method_is_named_as_the_user_wrote_it() -> None:
+    text = first_request(f"{OBJECTS}::Till.pay", {"self": {"code": "0"}})
+
+    assert text.startswith("pyct tests the Python function `Till.pay` by running it on inputs ")
+    assert "\ndef pay(self):\n" in text
+
+
 # llm-rewrite-object-fields-request-shows-an-instance-without-running-it
 def test_an_instance_a_run_caller_hands_in_is_its_class_alone(hooks: Path) -> None:
     def seed() -> dict[str, object]:
