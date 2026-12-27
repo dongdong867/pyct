@@ -54,3 +54,18 @@ def call_arguments(
     by_position = {parameter.name for parameter in open_positions[:given]}
     keywords = {name: value for name, value in args.items() if name not in by_position}
     return tuple(values[:given]), keywords
+
+
+def target_arguments(
+    positional: Sequence[inspect.Parameter], args: Mapping[str, object], self_name: str | None
+) -> tuple[list[object], dict[str, object]]:
+    """The target's own arguments by position and by name (``call_arguments``). For a method
+    whose instance each input builds, ``self_name`` is the parameter the instance goes to: it
+    takes the first position, None until it is built, and not the seed's value."""
+    if self_name is None:
+        values, keywords = call_arguments(positional, args)
+        return list(values), keywords
+    rest = {key: value for key, value in args.items() if key != self_name}
+    after = [parameter for parameter in positional if parameter.name != self_name]
+    values, keywords = call_arguments(after, rest)
+    return [None, *values], keywords
