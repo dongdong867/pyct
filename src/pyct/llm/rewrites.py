@@ -30,19 +30,25 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
-# what a request says above the code it shows, which may be a helper's and not the target's own
-CODE_SHOWN = (
-    "The code of the function that holds the condition. If that is a function the tested one calls,"
-    " its parameters are its own, here and in the condition, and not the input's, even under the"
-    " same name:"
+# what a request says of the parameters of the function whose code it shows, which pyct's own call
+# may run, as a class's constructor, inherited or not, or a function of the target's may call
+WHOSE_PARAMETERS = (
+    "Its parameters hold the input's values only when pyct's own call with the input runs it"
+    " directly. When another function calls it, or it calls itself, they hold what that call"
+    " passes, which can be None or of another type, even under the same name:"
 )
-# what a request says, below its input, an answer can change of a value's type. It says nothing of
-# the own parameters of a function the target calls
+# what a request says an answer reads and sets. It says nothing of those it may not read, which
+# hold an object inside a list, tuple or dict
+ONLY_THE_INPUT = (
+    "An answer can read and set only parameters in the input above. Any other parameter of the"
+    " tested function is left out of the call, and keeps any default it has."
+)
+# what a request says, below its input, an answer can change of a value's type
 TYPE_CHANGES = (
     "Each parameter in the input above keeps its value's type, unless you build it from a new"
     " number, which gives an int, float, str or bool. No answer turns one of these parameters into"
-    " None. A value the code computes, such as one the tested function passes to another function,"
-    " can still be None or of another type."
+    " None. A value the code computes, such as one a function passes to another or to itself, can"
+    " still be None or of another type."
 )
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
@@ -112,20 +118,29 @@ def request_text(request: RewriteRequest) -> str:
         f"Wanted side: {_side(request.condition)}",
     ]
     parts.extend(_earlier(request, no_fork))
-    parts.append(f"{CODE_SHOWN}\n```python\n{request.code}\n```")
+    parts.append(f"{_heading(request.function)}\n```python\n{request.code}\n```")
     parts.append(_input(request, no_fork))
     if request.holders:
         parts.append(
             "Parameters your condition may not read, since each holds an object inside a list,"
             " tuple or dict: " + ", ".join(request.holders)
         )
-    parts.append(TYPE_CHANGES)
+    parts.append(f"{ONLY_THE_INPUT} {TYPE_CHANGES}")
     parts.extend(_answer(request.answer, no_fork))
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)
         parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
     parts.extend(_forms(request))
     return "\n\n".join(parts)
+
+
+def _heading(function: str | None) -> str:
+    """What a request says above the code it shows: the name of the function that holds the
+    condition and what its parameters hold, or, with no function to name, that it is the code
+    around the condition."""
+    if function is None:
+        return "The code around the condition:"
+    return f"The code of `{function}`, which holds the condition. {WHOSE_PARAMETERS}"
 
 
 def _opening(answer: str, no_fork: bool) -> str:

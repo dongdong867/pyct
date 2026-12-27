@@ -30,6 +30,7 @@ REQUEST = RewriteRequest(
     place="m:3:11",
     condition=Side("float(s) == -1e-30", True),
     earlier=(Side('s.startswith("-")', True),),
+    function="negative",
     code='def negative(s):\n    if s.startswith("-"):\n        if float(s) == -1e-30:',
     args=(("s", '"-1"'),),
     answer="timeout",
@@ -98,9 +99,10 @@ def test_a_request_tells_the_tested_function_s_parameters_from_those_of_the_code
     text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=tries))
 
     assert (
-        "The code of the function that holds the condition. If that is a function the tested one"
-        " calls, its parameters are its own, here and in the condition, and not the input's, even"
-        f" under the same name:\n```python\n{REQUEST.code}\n```"
+        "The code of `negative`, which holds the condition. Its parameters hold the input's values"
+        " only when pyct's own call with the input runs it directly. When another function calls"
+        " it, or it calls itself, they hold what that call passes, which can be None or of another"
+        f" type, even under the same name:\n```python\n{REQUEST.code}\n```"
     ) in text
     assert "Write an expression on the tested function's parameters" in text
     assert "is one Python expression: a condition on the tested function's parameters" in text
@@ -124,11 +126,26 @@ def test_a_request_says_below_its_input_how_the_input_s_types_can_change(
     said = (
         "Each parameter in the input above keeps its value's type, unless you build it from a new"
         " number, which gives an int, float, str or bool. No answer turns one of these parameters"
-        " into None. A value the code computes, such as one the tested function passes to"
-        " another function, can still be None or of another type."
+        " into None. A value the code computes, such as one a function passes to another or to"
+        " itself, can still be None or of another type."
     )
     name, value = request_made.args[-1]
     assert 0 < text.index(f"\n{name} = {value}") < text.index(said)
+
+
+def test_a_request_lets_an_answer_set_only_its_input_s_parameters_and_not_a_holder() -> None:
+    args = (("s", '"-1"'), ("o", HOLDS_OBJECT))
+    text = request_text(dataclasses.replace(REQUEST, args=args, holders=("o",)))
+
+    only = "An answer can read and set only parameters in the input above."
+    assert 0 < text.index(f"\no = {HOLDS_OBJECT}") < text.index("may not read") < text.index(only)
+
+
+def test_a_request_with_no_function_to_name_shows_the_code_around_the_condition() -> None:
+    text = request_text(dataclasses.replace(REQUEST, function=None))
+
+    assert f"\n\nThe code around the condition:\n```python\n{REQUEST.code}\n```" in text
+    assert "which holds the condition" not in text
 
 
 # llm-rewrite-when-the-solver-gives-up
@@ -302,6 +319,7 @@ def test_an_unsat_request_opens_with_what_the_solver_found() -> None:
         place="targets.rewrites.never:3:11",
         condition=Side("x > 0", True),
         earlier=(Side("x < 0", True),),
+        function="never",
         code="def never(x):\n    if x < 0:\n        if x > 0:\n            return 1\n    return 0",
         args=(("x", "-1"),),
         answer="unsat",

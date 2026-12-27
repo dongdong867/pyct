@@ -37,7 +37,7 @@ assert PLAN is not None
 GIVEN = GivenUp(Condition(SITE, True), PLAN, Seed.of({"s": "5", "t": "keep"}), MissWhy.TIMEOUT)
 # the same condition when it recorded no fork, its side guarding line 3, which each input runs
 NO_FORK = GivenUp(GIVEN.condition, None, GIVEN.origin, None, lines=(3,))
-ABOUT = About("f", "m:2:7", "def f(s, t):\n    ...", {"m.py": "m"})
+ABOUT = About("f", "m:2:7", "f", "def f(s, t):\n    ...", {"m.py": "m"})
 FILE = "<rewrite m:2:7>"
 TEXT = "n: int\nn > 10\ns = str(n)"
 # a build whose value pyct follows nothing of the number into

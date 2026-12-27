@@ -67,7 +67,7 @@ from pyct.rewrite.number_try import BuildRun
 from pyct.rewrite.provider import RewriteProvider
 from pyct.rewrite.request import About
 from pyct.rewrite.tries import Asking, Tried
-from pyct.run.code_context import code_around
+from pyct.run.code_context import code_around, function_around
 from pyct.run.loop import Asker, Solved, solver_answer
 from pyct.run.model_runs import (
     CANNOT_FORK,
@@ -238,8 +238,9 @@ class Rewrites(Asker):
         files = {site.file, *(fork.site.file for fork in given.earlier)}
         modules = {file: self.target.module_of(file) for file in files}
         about = About(
-            tested=self.target.tested,
+            tested=self.target.name,
             place=f"{modules[site.file]}:{site.line}:{site.col}",
+            function=function_around(site.file, site.line, site.col),
             code=code_around(site.file, site.line),
             modules=modules,
         )
