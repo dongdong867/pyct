@@ -46,9 +46,14 @@ SITE = Site("/t/m.py", 7, 7)
             "llm: summary for /t/m.py:7:7 given up: no argument a rewrite may read",
         ),
         (
-            RewriteImpossible(SITE),
-            "llm: summary for /t/m.py:7:7: the model says it cannot reach the wanted side, so it"
-            " is not asked about this again",
+            RewriteImpossible(SITE, True),
+            "llm: summary for /t/m.py:7:7: the model says it cannot make this condition true, so it"
+            " is not asked about that again",
+        ),
+        (
+            RewriteImpossible(SITE, False),
+            "llm: summary for /t/m.py:7:7: the model says it cannot make this condition false, so"
+            " it is not asked about that again",
         ),
         (
             RewriteDropped(SITE, 5),

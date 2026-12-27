@@ -248,9 +248,9 @@ def _rewrite_text(note: RewriteNote) -> str:
             return f"{at}: {_took(checked)}"
         case RewriteFailed(_, attempt, reason):
             return f"{at}, try {attempt}: {reason}"
-        case RewriteImpossible():
-            said = "the model says it cannot reach the wanted side"
-            return f"{at}: {said}, so it is not asked about this again"
+        case RewriteImpossible(_, side):
+            said = f"the model says it cannot make this condition {'true' if side else 'false'}"
+            return f"{at}: {said}, so it is not asked about that again"
         case RewriteSkipped(_, reason):
             return f"{at} skipped: {reason}"
         case RewriteGivenUp(_, reason):

@@ -190,7 +190,7 @@ def test_a_reply_of_impossible_after_a_failed_try_ends_the_tries_and_runs_nothin
     assert fake.asked == 2
     assert fake.notes == [
         RewriteFailed(SITE, 1, "the reply holds no expression"),
-        RewriteImpossible(SITE),
+        RewriteImpossible(SITE, True),
     ]
     assert fake.handed == []
     assert fake.asks == []

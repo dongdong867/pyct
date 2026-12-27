@@ -200,7 +200,7 @@ class Asking:
                 return Tried(False, asked, unanswered=answer)
             spent = answer.cost.tokens_left == 0
             if says_impossible(answer.text, self.parameters):
-                around.note(RewriteImpossible(site))
+                around.note(RewriteImpossible(site, self.given.condition.side))
                 return Tried(False, asked, impossible=True, spent=spent)
             outcome = self._try(answer, around)
             if outcome is None:

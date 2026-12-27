@@ -80,7 +80,7 @@ def test_a_condition_called_impossible_is_not_asked_about_again_and_its_other_si
     assert alone == Handled((Outcome.IMPOSSIBLE,) * 2, asked=False)
     assert beside == Handled((Outcome.IMPOSSIBLE,) * 2, asked=True)
     assert [request.condition.side for request in impossible.provider.requests] == [True, False]
-    assert impossible.notes == [RewriteImpossible(impossible.site)] * 2
+    assert impossible.notes == [RewriteImpossible(impossible.site, side) for side in (True, False)]
 
 
 def test_a_reply_of_impossible_that_reaches_the_token_limit_records_both(

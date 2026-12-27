@@ -37,10 +37,11 @@ class RewriteFailed:
 
 @dataclass(frozen=True)
 class RewriteImpossible:
-    """The model's reply says none of its answers can take the side the missed line needs at
-    ``site``, which ends the condition's tries."""
+    """The model's reply says none of its answers can make the condition at ``site`` take
+    ``side``, the one the missed line needs, which ends the tries for that side."""
 
     site: Site
+    side: bool
 
 
 @dataclass(frozen=True)
