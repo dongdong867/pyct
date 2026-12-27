@@ -306,3 +306,20 @@ def test_a_call_around_one_that_answered_none_keeps_its_version_run_and_change()
     ]
     assert [item for item in sink if type(item) is VersionDrop] == []
     assert list(items) == [3, 0]
+
+
+def test_a_call_in_a_version_s_own_code_leaves_no_run_to_skip() -> None:
+    def version(s: str) -> str:
+        answer(called([].append)(given(s)), "[].append")
+        return s.strip()
+
+    with using(f"{found.__module__}.found", version) as sink:
+        padded = ConcolicStr.made(" a", "s", sink)
+        answer(called(found)(given(padded)), "found")
+        unfit = [item for item in sink if type(item) is LossRun and item.unfit is not None]
+
+        # the same call from the target still records that its answer is not plain data
+        answer(called([].append)(given(padded)), "[].append")
+
+    assert unfit == []
+    assert [item.name for item in sink if type(item) is LossRun and item.unfit] == ["[].append"]

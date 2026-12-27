@@ -291,9 +291,10 @@ def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
 def unfit_call(lost: Downgrade, callee: object, answer: object) -> None:
     """Record that a watched call of ``callee`` answered something other than plain data, which
     no rewrite stands for: a run with what the answer was and no values, once a site and callee
-    in the live input, and outside the count of the site's runs."""
+    in the live input, and outside the count of the site's runs. None while a version runs, whose
+    calls the target does not make."""
     sink = _LOSSES.sink
-    if sink is None:
+    if sink is None or in_use.USING.forming:
         return
     with contextlib.suppress(Exception):
         found = callee_of(callee)

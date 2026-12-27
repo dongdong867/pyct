@@ -4,14 +4,16 @@ call's loss is judged by (`pyct.core.entry.watch`).
 The check reads the answer and what it holds, at any depth, up to `MOST_PARTS` parts in all,
 each object once: the items of a list, tuple, set, frozenset, dict or deque, a dict's keys and
 values both, the values of its instance ``__dict__`` and of the slots a class's ``__slots__``
-made, and an exception's ``args``. Each is read through the reader Python's own base type has,
+made, and an exception's ``args`` and members, as ``OSError.filename``. Its cause, context and
+traceback are not followed. Each is read through the reader Python's own base type has,
 so no code of the target's runs: no property, ``__getattr__``, ``__iter__``, ``==`` or ``repr``.
 
 A tracked value found means the answer carries it. It cannot tell, and answers that the answer
 may carry the value, past `MOST_PARTS` parts, and at a part that keeps what it gives out of this
 reach: an iterator, an awaitable, a callable, a class included, a slice, an iterable whose
 ``__iter__`` is written in C and is no container named above, and anything whose reading raises.
-The members a class written in C defines, as ``re.Match.string``, are not read.
+The members a class written in C defines are read for an exception alone, so
+``re.Match.string`` is not.
 """
 
 from __future__ import annotations
@@ -117,8 +119,8 @@ def _items(value: object) -> list[object] | None:
 
 
 def _attributes(value: object) -> list[object] | None:
-    """An instance's attribute and slot values, and an exception's ``args``; None past
-    `MOST_PARTS`, or when its ``__dict__`` is not one Python made."""
+    """An instance's attribute and slot values, and an exception's ``args`` and members; None
+    past `MOST_PARTS`, or when its ``__dict__`` is not one Python made."""
     found: list[object] = []
     order = MRO_OF(_type(value))
     holding = _next((each for each in order if "__dict__" in NAMESPACE_OF(each)), None)
@@ -128,18 +130,20 @@ def _attributes(value: object) -> list[object] | None:
         if held is None or _type(held) is not _dict or _len(held) > MOST_PARTS:
             return None
         found += _dict.values(held)
+    raised = _issubclass(_type(value), _BaseException)
     for owner in order:
-        found += _slots(value, owner)
-    if _issubclass(_type(value), _BaseException):
+        found += _members(value, owner, every=raised)
+    if raised:
         found += _ARGS_OF(value)
     return found if _len(found) <= MOST_PARTS else None
 
 
-def _slots(value: object, owner: type) -> list[object]:
-    """The values of the slots ``owner``'s ``__slots__`` made that ``value`` has set."""
+def _members(value: object, owner: type, *, every: bool) -> list[object]:
+    """The values ``value`` has set of the slots ``owner``'s ``__slots__`` made, or with
+    ``every`` of each member ``owner`` defines, those of a class written in C among them."""
     namespace = NAMESPACE_OF(owner)
     found: list[object] = []
-    if "__slots__" not in namespace:
+    if not every and "__slots__" not in namespace:
         return found
     for slot in namespace.values():
         if _type(slot) is types.MemberDescriptorType and slot.__objclass__ is owner:

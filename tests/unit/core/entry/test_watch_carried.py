@@ -9,6 +9,7 @@ import copy
 import dataclasses
 import datetime
 import decimal
+import errno
 import functools
 import io
 import pathlib
@@ -383,3 +384,28 @@ def test_the_type_of_an_answer_is_named_past_its_metaclass() -> None:
 
     assert answer_kind(Named()) == "a Named"
     assert read == []
+
+
+@pytest.mark.parametrize(
+    "raised",
+    [
+        pytest.param(lambda s: FileNotFoundError(errno.ENOENT, "x", s), id="filename"),
+        pytest.param(lambda s: OSError(errno.EXDEV, "x", "a", None, s), id="filename2"),
+        pytest.param(lambda s: ImportError("x", name=s), id="an import's name"),
+        pytest.param(lambda s: ImportError("x", path=s), id="an import's path"),
+        pytest.param(lambda s: NameError("x", name=s), id="a name error's name"),
+        pytest.param(lambda s: AttributeError("x", obj=s), id="an attribute error's object"),
+        pytest.param(lambda s: SystemExit(s), id="an exit's code"),
+        pytest.param(lambda s: StopIteration(s), id="a stop's value"),
+        pytest.param(lambda s: UnicodeEncodeError("ascii", s, 0, 1, "x"), id="a unicode object"),
+        pytest.param(lambda s: SyntaxError("x", ("f", 1, 1, s)), id="a syntax error's text"),
+    ],
+)
+def test_an_exception_that_holds_the_value_records_nothing(
+    raised: Callable[[str], BaseException],
+) -> None:
+    assert not counted(raised)
+
+
+def test_an_exception_that_holds_other_data_is_counted() -> None:
+    assert counted(lambda _s: FileNotFoundError(errno.ENOENT, "x", "other"))
