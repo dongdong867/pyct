@@ -40,7 +40,7 @@ _ITERATING = ("__iter__", "__aiter__")
 # a class's order and its own namespace, read as `type` keeps them, past any metaclass's lookup
 MRO_OF = type.__dict__["__mro__"].__get__
 NAMESPACE_OF = type.__dict__["__dict__"].__get__
-_ARGS_OF = BaseException.__dict__["args"].__get__
+_ARGS_OF = vars(BaseException)["args"].__get__
 # each tracked class by identity, so that asking runs no metaclass's `__hash__`
 _TRACKED = frozenset(map(id, TRACKED_CLASSES))
 # the descriptors Python makes for an instance's ``__dict__``

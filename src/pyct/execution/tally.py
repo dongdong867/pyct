@@ -71,7 +71,9 @@ class Watch(Protocol):
 
     def went(self, line: int, to: int) -> None: ...
 
-    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None: ...
+    def downgrade(
+        self, name: str, site: Site, count: int, changed: tuple[int, ...], not_plain: bool
+    ) -> None: ...
 
     def bound(self, note: str) -> None: ...
 
@@ -249,9 +251,7 @@ class Tally:
     def counted(self) -> tuple[DowngradeCount, ...]:
         """The downgrades as the line lists them, one entry per run of one name at one site."""
         return tuple(
-            DowngradeCount(
-                name=entry.name, count=entry.count, site=entry.site, changed=entry.changed
-            )
+            DowngradeCount(entry.name, entry.count, entry.site, entry.changed, entry.not_plain)
             for entry in self._entries
         )
 
@@ -262,20 +262,24 @@ class Tally:
         repeats = last is not None and last.name == name and last.changed == lost.changed
         if last is not None and repeats and (last.site is site or last.site == site):
             last.count += 1
+            # an entry counts both kinds as one: it is not plain while every call of it was not
+            last.not_plain = last.not_plain and lost.not_plain
         else:
-            self._entries.append(_Entry(name, site, lost.changed))
+            last = _Entry(name, site, lost.changed, lost.not_plain)
+            self._entries.append(last)
         if self.watch is not None:
-            self.watch.downgrade(name, site, self._entries[-1].count, lost.changed)
+            self.watch.downgrade(name, site, last.count, lost.changed, last.not_plain)
 
 
 class _Entry:
     """One run of calls of one name at one site that changed the same places, counted as they
     come."""
 
-    __slots__ = ("changed", "count", "name", "site")
+    __slots__ = ("changed", "count", "name", "not_plain", "site")
 
-    def __init__(self, name: str, site: Site, changed: tuple[int, ...]) -> None:
+    def __init__(self, name: str, site: Site, changed: tuple[int, ...], not_plain: bool) -> None:
         self.name = name
         self.site = site
         self.changed = changed
+        self.not_plain = not_plain
         self.count = 1

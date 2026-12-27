@@ -62,13 +62,14 @@ class Origins:
     """The sources of one file's conditions, its source read once when first asked.
 
     ``lost`` holds the names of the downgrades the run's inputs recorded in
-    the file, by site, and ``changed`` the calls they recorded changing a
-    tracked list or dict. ``step`` takes one step of the analysis's pace, and
-    raises when its stop has come.
+    the file, by site, each with whether every one of that name there was not
+    plain (``Downgrade.not_plain``), and ``changed`` the calls they recorded
+    changing a tracked list or dict. ``step`` takes one step of the analysis's
+    pace, and raises when its stop has come.
     """
 
     file: str
-    lost: Mapping[At, tuple[str, ...]]
+    lost: Mapping[At, Mapping[str, bool]]
     step: Callable[[], None]
     changed: ChangedCalls = field(default_factory=dict)
     _read: bool = False
@@ -372,17 +373,28 @@ class _Reading:
         the last name after its dot, and a call's, an operator's or a subscript's by a dunder."""
         if not isinstance(node, _LOSES):
             return False
-        names = self.origins.lost.get((node.lineno, node.col_offset), ())
+        names = self.origins.lost.get((node.lineno, node.col_offset), {})
         written = _written(node)
-        called = next((name for name in names if name in written or _dunder(name)), None)
-        if called is None:
+        matched = [name for name in names if name in written or _dunder(name)]
+        if not matched:
             return False
-        self._add(SourceKind.LOST, _first_name(node, carried), node, called)
+        name = _first_name(node, carried)
+        not_plain = all(names[each] for each in matched)
+        self._add(SourceKind.LOST, name, node, matched[0], not_plain=not_plain)
         return True
 
-    def _add(self, kind: SourceKind, name: str, node: ast.AST, call: str | None = None) -> None:
+    def _add(
+        self,
+        kind: SourceKind,
+        name: str,
+        node: ast.AST,
+        call: str | None = None,
+        *,
+        not_plain: bool = False,
+    ) -> None:
         site = Site(file=self.origins.file, line=node.lineno, col=node.col_offset)  # pyrefly: ignore[missing-attribute]
-        self.found.setdefault((kind, name, (site.line, site.col)), Source(kind, name, site, call))
+        source = Source(kind, name, site, call, not_plain)
+        self.found.setdefault((kind, name, (site.line, site.col)), source)
 
 
 def _written(node: ast.AST) -> frozenset[str]:

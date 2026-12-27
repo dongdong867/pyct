@@ -136,6 +136,10 @@ def marks(source: str) -> list[tuple[str, bool]]:
         pytest.param("f(s) or g()", [("f", False)], id="an operand of or"),
         pytest.param("f(s), g(t)", [("f", False), ("g", False)], id="in a tuple"),
         pytest.param("async def h():\n    await f(s)", [("f", False)], id="awaited"),
+        pytest.param("x = getattr(a, 'n', d)", [("getattr", True)], id="getattr of a name"),
+        pytest.param("x = builtins.getattr(a, 'n')", [("builtins.getattr", True)], id="dotted"),
+        pytest.param("getattr(a, 'n', d)", [("getattr", True)], id="getattr as a statement"),
+        pytest.param("x = getattr(a, n, d)", [("getattr", False)], id="getattr of a variable"),
     ],
 )
 def test_only_a_call_that_is_a_statement_by_itself_is_marked(

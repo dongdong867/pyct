@@ -59,6 +59,12 @@ def counted(items: list[object]) -> int:
     return len(items)
 
 
+def boxed_first(value: int, turn: int) -> int | None:
+    """None for each turn before the last a site writes its arguments for, then plain data,
+    without reading ``value``."""
+    return None if turn < MOST_RUNS - 1 else turn
+
+
 def test_a_watched_call_s_loss_records_its_arguments_its_answer_and_its_callee() -> None:
     with live() as sink:
         x = ConcolicInt.made(3, expression="x", sink=sink)
@@ -149,6 +155,18 @@ def test_with_the_recording_off_a_watched_loss_records_no_run() -> None:
 
     assert runs(sink) == []
     assert len(sink) == 1
+
+
+def test_an_answer_no_version_stands_for_is_recorded_once_for_its_site_and_callee() -> None:
+    with live() as sink:
+        x = ConcolicInt.made(3, expression="x", sink=sink)
+        for turn in range(MOST_RUNS):
+            # None for the first calls, then plain data, all of one site and callee
+            _ = answer(called(boxed_first)(given(x), given(turn)), "boxed_first")
+
+    recorded = [(run.unfit, len(run.going_in)) for run in runs(sink)]
+    # one run for the Nones, then the plain answer's own
+    assert recorded == [("None", 0), (None, 2)]
 
 
 def test_a_bound_method_of_a_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:

@@ -1,6 +1,7 @@
 """Which answers that are not plain data a watched call counts as a loss: None, and an object
 that gives the tracked value back in no way pyct can read."""
 
+import ast
 import asyncio
 import collections
 import copy
@@ -23,6 +24,7 @@ from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Downgrade, SinkItem
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.strs.strs import ConcolicStr
+from pyct.intercept.substitute import substitute
 
 
 @pytest.fixture(autouse=True)
@@ -245,3 +247,23 @@ def test_an_ordered_dict_of_tracked_values_records_nothing() -> None:
 
     assert list(got) == ["k"]
     assert names(sink) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param("y = getattr(x, 'none', None)", [], id="a written name's None"),
+        pytest.param("y = getattr(x, 'count')", [], id="a written name's object"),
+        pytest.param("y = getattr(x, '__doc__')", ["getattr"], id="a written name's str"),
+        pytest.param("y = getattr(x, name, None)", ["getattr"], id="a variable name's None"),
+    ],
+)
+def test_a_getattr_of_a_written_name_counts_only_a_plain_answer(
+    source: str, expected: list[str]
+) -> None:
+    sink: list[SinkItem] = []
+    code = compile(substitute(ast.parse(source)), "m.py", "exec")
+    values = {"x": (made(sink),), "name": "none"}
+    exec(code, values)
+
+    assert names(sink) == expected

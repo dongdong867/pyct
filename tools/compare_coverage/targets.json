@@ -1129,6 +1129,8 @@
     {"set": "v2", "target": "targets.why.named::mixed_loop", "seed": {"x": 0}},
     {"set": "v2", "target": "targets.why.named::parenthesized_false", "seed": {"x": 0}},
     {"set": "v2", "target": "targets.why.named::two_is_links", "seed": {"x": 0}},
+    {"set": "v2", "target": "targets.why.named_or_not::none_first", "seed": {"s": "\u0000"}},
+    {"set": "v2", "target": "targets.why.named_or_not::str_first", "seed": {"s": "a"}},
     {"set": "v2", "target": "targets.why.negated::false_is_compare", "seed": {"x": 0}},
     {"set": "v2", "target": "targets.why.negated::false_is_ifexp", "seed": {"x": 0}},
     {"set": "v2", "target": "targets.why.negated::ifexp_is_false", "seed": {"x": 0}},

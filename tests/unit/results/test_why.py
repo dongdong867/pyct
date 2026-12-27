@@ -123,7 +123,7 @@ def test_a_no_fork_entry_names_where_its_value_was_lost(tmp_path: Path) -> None:
         return "small"
     """
     file = module(tmp_path, source)
-    lost = {Site(file=file, line=2, col=8): ("__xor__",)}
+    lost = {Site(file=file, line=2, col=8): {"__xor__": False}}
 
     (entry,) = explain(file, frozenset({4}), frozenset({2, 3, 5}), Run((), {}, lost=lost))
 

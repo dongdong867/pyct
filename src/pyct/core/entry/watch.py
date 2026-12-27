@@ -6,11 +6,12 @@ and gives back an answer without it.
 ``called`` notes that a call starts and whether pyct can see inside its
 callee, and takes the call's constant arguments, each by its place, and its
 keyword names, each argument that is not a constant passes through ``given``,
-and ``answer`` reads the call's answer, told when the call is a statement by
-itself, whose answer the target leaves unused. The callee runs from the target's own
-frame, with no frame of pyct's above it, and every function here hands back
-what it was given, but for a plain dict's own `get`, which ``called`` hands
-back as the router that reads it as a lookup (`pyct.core.entry.lookups`), and
+and ``answer`` reads the call's answer, told where only a plain one shows a
+loss, as for a call that is a statement by itself, whose answer the target
+leaves unused. The callee runs from the target's own frame, with no frame of
+pyct's above it, and every function here hands back what it was given, but for
+a plain dict's own `get`, which ``called`` hands back as the router that reads
+it as a lookup (`pyct.core.entry.lookups`), and
 that records the loss of a lookup it does not follow itself.
 
 pyct sees inside a function of the target's package, whose module runs with
@@ -27,11 +28,12 @@ items, or a dict among its first `MOST_ITEMS` entries, key or value, no fork
 or downgrade was recorded once the last argument was in hand, which is one
 the call made inside itself, and the answer is plain data, a plain int,
 float, bool, str or bytes, or a list, tuple, set, frozenset or dict holding
-only those (`losses.is_plain_data`). Unless the call is a statement by itself,
-a tracked list's or dict's own method, or a call that changed a tracked list or
-dict, a None answer is a loss too, and so is
+only those (`losses.is_plain_data`). Unless the call is a statement by itself, a
+`getattr` of a name written out, a tracked list's or dict's own method, or a call
+that changed a tracked list or dict, a None answer is a loss too, and so is
 any other that is none of the call's arguments nor its receiver and gives no
-tracked value back, as far as `pyct.core.entry.carried` can tell. The loss is a
+tracked value back, as far as `pyct.core.entry.carried` can tell. No rewrite stands for
+an answer that is not plain: its run says only what it was (`losses.unfit_call`). The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
 runs, a judged call keeps its callee and writes each argument as JSON text
@@ -257,15 +259,16 @@ def _keep(call: _Open, value: object) -> None:
 def answer[Result](
     result: Result,
     name: str,
-    unused: bool = False,
+    plain_only: bool = False,
     /,
     *,
     _ending: Callable[[], bool] = sys.is_finalizing,
 ) -> Result:
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
     given is recorded, unless a version in use stood for the call, and a loss it shows, under
-    ``name``. ``unused`` says the call is a statement by itself, so no code of the target's
-    reads the answer, and only a plain one shows a loss."""
+    ``name``. ``plain_only`` says only a plain answer shows a loss: the call is a statement by
+    itself, so no code of the target's reads the answer, or a `getattr` of a name written out,
+    whose answer depends on the value's type."""
     if _ending():
         return result
     calls = _calls()
@@ -276,10 +279,13 @@ def answer[Result](
     tracked = top.tracked
     # read before the answer is judged: a list or dict the check reads may be one the call changed
     changed = [] if top.noted is None else changed_arguments.changed(top.noted)
-    shows = _shows(top, result, unused, bool(changed))
+    plain = losses.is_plain_data(result)
+    shows = _shows(top, result, plain, plain_only or bool(changed))
     if not shows and not changed:
         return result
-    _pass_constants(top)
+    if shows and not plain:
+        _lose_not_plain(top, name, result)
+        return result
     lost = Downgrade(name=name, site=caller_site())
     got = _heard(top, lost, result, changed)
     if not shows:
@@ -293,17 +299,17 @@ def answer[Result](
     return result
 
 
-def _shows(top: _Open, result: object, unused: bool, changed: bool) -> bool:
+def _shows(top: _Open, result: object, plain: bool, plain_only: bool) -> bool:
     """Whether the answer of a judged call shows a loss: the call took a tracked value and
     recorded nothing, and the answer is plain data, or one the target reads that lost the value
-    (`_lost_by`). Only a plain answer shows one from a tracked list's or dict's own method,
-    which pyct follows, or from a call that changed a list or dict, which its change names."""
+    (`_lost_by`). Only a plain answer shows one where ``plain_only`` says so, as for a call that
+    changed a list or dict, which its change names, and from a tracked list's or dict's own
+    method, which pyct follows."""
     if top.tracked is None or escapes.RECORDED[0] != top.count:
         return False
-    if losses.is_plain_data(result):
+    if plain:
         return True
-    followed = not top.checks or changed
-    return not unused and not followed and (result is None or _lost_by(top, result))
+    return not plain_only and top.checks and (result is None or _lost_by(top, result))
 
 
 def _lost_by(top: _Open, result: object) -> bool:
@@ -317,9 +323,19 @@ def _lost_by(top: _Open, result: object) -> bool:
     return not may_carry(result)
 
 
+def _lose_not_plain(top: _Open, name: str, result: object) -> None:
+    """Record the loss of a judged call whose answer is not plain data, which no version stands
+    for (`pyct.core.entry.losses.unfit_call`)."""
+    lost = Downgrade(name=name, site=caller_site(), not_plain=True)
+    losses.unfit_call(lost, top.callee, result)
+    tracked = top.tracked
+    escapes.lost(tracked.sink, lost, (tracked,))  # pyrefly: ignore[missing-attribute]
+
+
 def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
     """What the target gets from the call's loss (`pyct.core.entry.losses.call_lost`); the change
     is recorded unless a version in use stood for it."""
+    _pass_constants(top)
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
     arguments = Arguments(top.given, at, top.keywords)
     got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)

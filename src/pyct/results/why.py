@@ -71,7 +71,7 @@ class Run:
     walked: Sequence[Walked]
     tries: Mapping[ForkSite, Tries]
     stop_at: float | None = None
-    lost: Mapping[Site, tuple[str, ...]] = field(default_factory=dict)
+    lost: Mapping[Site, Mapping[str, bool]] = field(default_factory=dict)
     changed: Mapping[Site, Mapping[str, frozenset[int]]] = field(default_factory=dict)
 
     def late(self, ahead: float = 0.0) -> bool:

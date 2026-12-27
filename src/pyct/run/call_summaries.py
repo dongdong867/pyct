@@ -10,6 +10,10 @@ holds, with each site that called it, in the order recorded (``CalledFunctions``
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
+A run whose answer is not plain data, as None or an object (``LossRun.unfit``), is no run to
+ask about or to check a version on, and takes no turn: a function with only such runs waits for
+none, and is said skipped once, as the run ends.
+
 A function is skipped with no ask when no run of it kept its values going in, a receiver, a
 lookup's container or an argument pyct cannot write as JSON, when Python converts its answer to a
 plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
@@ -61,11 +65,21 @@ class CalledFunctions:
 
     sites: dict[str, list[Site]] = field(default_factory=dict)
     turned: set[str] = field(default_factory=set)
+    # what the first answer that was not plain data was, of each function that gave one
+    unfit: dict[str, str] = field(default_factory=dict)
+
+    def unfit_only(self) -> list[tuple[str, str]]:
+        """Each function whose every recorded call answered something other than plain data,
+        with what its first one was: it waits for no turn and gets no ask."""
+        return [(name, what) for name, what in self.unfit.items() if name not in self.sites]
 
     def heard(self, record: InputRecord) -> None:
         """Note each function, and each site that called it, whose first recorded run the input
         holds."""
         for run in record.losses:
+            if run.unfit is not None:
+                self.unfit.setdefault(function_name(run), run.unfit)
+                continue
             sites = self.sites.setdefault(function_name(run), [])
             if run.site not in sites:
                 sites.append(run.site)

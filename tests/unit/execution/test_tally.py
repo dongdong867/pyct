@@ -2,6 +2,8 @@ import functools
 import sys
 from collections.abc import Mapping
 
+import pytest
+
 from pyct.core.dicts.dicts import ConcolicDict
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import (
@@ -45,7 +47,9 @@ class Heard:
     def line(self, number: int) -> None:
         self.told.append(("line", number))
 
-    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None:
+    def downgrade(
+        self, name: str, site: Site, count: int, changed: tuple[int, ...], not_plain: bool
+    ) -> None:
         self.told.append(("downgrade", name, count))
 
     def bound(self, note: str) -> None:
@@ -423,3 +427,23 @@ def test_a_sealed_tally_keeps_no_drop_and_names_no_loss_for_one() -> None:
 
     assert (over.drops, live.drops, live.counted()) == ([], [], ())
     live.seal()
+
+
+@pytest.mark.parametrize(
+    ("calls", "expected"),
+    [
+        pytest.param((True, True), True, id="every call not plain"),
+        pytest.param((True, False), False, id="plain after"),
+        pytest.param((False, True), False, id="plain before"),
+    ],
+)
+def test_an_entry_is_not_plain_only_while_every_call_it_counts_is(
+    calls: tuple[bool, ...], expected: bool
+) -> None:
+    tally = Tally()
+
+    for not_plain in calls:
+        tally.append(Downgrade("f", SITE, not_plain=not_plain))
+
+    [entry] = tally.counted()
+    assert (entry.count, entry.not_plain) == (len(calls), expected)

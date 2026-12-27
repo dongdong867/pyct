@@ -7,7 +7,8 @@ rewrite alone (``pyct.rewrite.tries``).
 
 At a moment, rewrites take each ``not taken`` entry whose tries hold a
 ``timeout``, an ``unknown`` or an ``unsat``, and each ``no fork`` entry
-whose value was not lost at a call, in line order, one condition at a time,
+whose value was not lost at a call a rewrite of its function can answer for
+(``WhyEntry.rewritable_losses``), in line order, one condition at a time,
 and ask about each up to 4 times (``pyct.rewrite.tries``). A ``no fork``
 entry is asked about from the first input in run order that ran its
 condition's line, its path that input's forks; with no such input it is
