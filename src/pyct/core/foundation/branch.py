@@ -242,8 +242,8 @@ class Callee:
 class LossRun:
     """One recorded run of a loss site (`pyct.core.entry.losses`): the site, the downgrade's name,
     its kind, each value going in, by its position, ``arg1`` first, its JSON text, whether it
-    was tracked and the keyword it was passed by, if any, and the one changed name, ``answer``, with the answer's JSON text. A watched
-    call's run names its callee."""
+    was tracked and the keyword it was passed by, if any, and the one changed name, ``answer``,
+    with the answer's JSON text. A watched call's run names its callee."""
 
     site: Site
     name: str

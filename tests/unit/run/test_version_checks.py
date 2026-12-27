@@ -1,5 +1,6 @@
 """A version's two checks in forked children: on the recorded calls in plain Python, each argument
-by position or by keyword, and by the answer's JSON text, then on the latest call with its tracked values as leaves."""
+by position or by keyword, and by the answer's JSON text, then on the latest call with its
+tracked values as leaves."""
 
 import json
 import time
