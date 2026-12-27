@@ -238,7 +238,7 @@ class Rewrites(Asker):
         files = {site.file, *(fork.site.file for fork in given.earlier)}
         modules = {file: self.target.module_of(file) for file in files}
         about = About(
-            tested=self.target.name,
+            tested=self.target.tested,
             place=f"{modules[site.file]}:{site.line}:{site.col}",
             code=code_around(site.file, site.line),
             modules=modules,

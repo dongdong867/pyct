@@ -91,9 +91,13 @@ class Target:
         return written if isinstance(written, str) else self.spec.partition("::")[0]
 
     @property
-    def name(self) -> str:
-        """The function as the spec names it in its module, such as ``Cart.total``."""
-        return self.spec.partition("::")[2]
+    def tested(self) -> str:
+        """The function pyct runs, as its module names it, such as ``Cart.total``: the spec's
+        name, with ``.__init__`` after a class whose own ``__init__`` builds its instance
+        (``classes.builds_by_its_init``). Any other class goes by its own name."""
+        name = self.spec.partition("::")[2]
+        by_init = classes.is_a_class(self.fn) and classes.builds_by_its_init(self.fn)
+        return f"{name}.__init__" if by_init else name
 
     def module_of(self, file: str) -> str:
         """The dotted name of the module ``file`` holds, as an LLM ask's place names it: the

@@ -33,7 +33,7 @@ HOLDS_OBJECT = "<holds an object>"
 
 @dataclass(frozen=True)
 class About:
-    """The tested function's name, as the user wrote it after ``::``, and where the condition
+    """The tested function's name, as ``RewriteRequest`` gives it, and where the condition
     sits: its place, ``module:line:col``, the source of the function that holds it, and each file
     of the path with its module as the run names it."""
 

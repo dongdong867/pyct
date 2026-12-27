@@ -144,6 +144,18 @@ def _defining(cls: type, name: str) -> type | None:
     return next((each for each in mro_of(cls) if name in namespace_of(each)), None)
 
 
+def builds_by_its_init(cls: type) -> bool:
+    """Whether calling ``cls`` runs an ``__init__`` its own body writes as a Python function, and
+    no ``__new__`` or metaclass ``__call__`` written in Python before it. A generated
+    ``__init__``, as a dataclass's, has no file, so its code names one in angle brackets."""
+    init = namespace_of(cls).get("__init__")
+    if type(init) is not types.FunctionType or init.__code__.co_filename.startswith("<"):
+        return False
+    maker = _defining(cls, "__new__")
+    new = None if maker is None else namespace_of(maker)["__new__"]
+    return type(new) is types.BuiltinFunctionType and _defining(type(cls), "__call__") is type
+
+
 def mro_of(cls: type) -> tuple[type, ...]:
     """The ``__mro__`` of ``cls``, read through ``type``'s own descriptor, so no code of the
     class's own type runs."""

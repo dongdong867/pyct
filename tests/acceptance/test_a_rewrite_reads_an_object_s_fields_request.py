@@ -8,6 +8,8 @@ writes a file of its own name, so a test that finds no file saw none run.
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import pytest
+
 from pyct.llm.rewrites import request_text
 from tests.acceptance.llm_rewrites import (
     FakeRewrites,
@@ -69,6 +71,24 @@ def test_a_method_is_named_as_the_user_wrote_it() -> None:
 
     assert text.startswith("pyct tests the Python function `Till.pay` by running it on inputs ")
     assert "\ndef pay(self):\n" in text
+
+
+def test_a_class_is_named_by_the_init_that_holds_the_condition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "till_built.py").write_text(
+        "class Till:\n"
+        "    def __init__(self, code):\n"
+        "        self.small = False\n"
+        "        if float(code) == 1e-30:\n"
+        "            self.small = True\n"
+    )
+    monkeypatch.syspath_prepend(tmp_path)
+
+    text = first_request("till_built::Till", {"code": "0"})
+
+    assert text.startswith("pyct tests the Python function `Till.__init__` by running it on ")
+    assert "\ndef __init__(self, code):\n" in text
 
 
 # llm-rewrite-object-fields-request-shows-an-instance-without-running-it
