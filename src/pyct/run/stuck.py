@@ -23,8 +23,9 @@ llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it.
 Guesses also take the entries of a tool that is switched off, and each
 entry an earlier tool gave up on, at this moment or an earlier one, unless
 that tool took it at this moment. An entry a tool called impossible, the
-model's own word that no input takes its side, goes to no other tool from
-then on, whatever an earlier moment did with it or its cause names later.
+model's own word that none of its answers can take its side, goes to no
+other tool from then on, whatever an earlier moment did with it or its cause
+names later.
 Every other entry goes to no tool. Decision
 llm-guesses-take-a-switched-off-tool-s-lines-and-no-not-taken-line-the-solver-can-reach.
 """

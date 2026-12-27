@@ -37,8 +37,8 @@ class RewriteFailed:
 
 @dataclass(frozen=True)
 class RewriteImpossible:
-    """The model's reply says no input takes the side the missed line needs at ``site``, which
-    ends the condition's tries."""
+    """The model's reply says none of its answers can take the side the missed line needs at
+    ``site``, which ends the condition's tries."""
 
     site: Site
 

@@ -100,10 +100,10 @@ class Around(Numbering, Protocol):
 class Tried:
     """How one condition's tries at a moment ended: whether a rewrite took the wanted side,
     whether the model was asked, and, when the tries ended early, the ask that got no answer
-    or why no try could go on. ``impossible`` says the model's last reply was that no input takes
-    the wanted side. With none of these, and nothing taken, the condition is given up at this
-    moment, one with no parameter a rewrite may read included. ``spent`` says the last reply left
-    no token under the limit."""
+    or why no try could go on. ``impossible`` says the model's last reply was that none of
+    its answers can take the wanted side. With none of these, and nothing taken, the condition is
+    given up at this moment, one with no parameter a rewrite may read included. ``spent`` says the
+    last reply left no token under the limit."""
 
     took: bool
     asked: bool

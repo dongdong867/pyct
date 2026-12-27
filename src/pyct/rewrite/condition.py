@@ -26,9 +26,10 @@ stores (``pyct.binding.stored``), so the reply's own tree never names it. A
 parameter that holds an object inside a list, tuple or dict is one a rewrite
 may not read at all.
 
-A reply may also be the bare word ``impossible``, which says no input takes the
-wanted side (``says_impossible``). A request offers it, and a reply is read as
-it, only when no parameter has that name (``offers_impossible``).
+A reply may also be the bare word ``impossible``, which says no input an
+expression or a new number can give takes the wanted side (``says_impossible``).
+A request offers it, and a reply is read as it, only when no parameter has that
+name (``offers_impossible``).
 """
 
 from __future__ import annotations
@@ -73,7 +74,8 @@ FORM = (
     " and not runs on every input, so an operand may not raise where an earlier one would have"
     " guarded it."
 )
-# the reply that says no input takes the wanted side, and what the request says of it
+# the reply that says none of the model's answers can take the wanted side, and what the request
+# says of it
 IMPOSSIBLE = "impossible"
 IMPOSSIBLE_FORM = (
     f"The third form is the word {IMPOSSIBLE}, alone. Answer it only when the code shows that no"

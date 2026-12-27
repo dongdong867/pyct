@@ -47,8 +47,8 @@ SITE = Site("/t/m.py", 7, 7)
         ),
         (
             RewriteImpossible(SITE),
-            "llm: summary for /t/m.py:7:7: the model says no input takes the wanted side, so it is"
-            " not asked about again",
+            "llm: summary for /t/m.py:7:7: the model says it cannot reach the wanted side, so it"
+            " is not asked about this again",
         ),
         (
             RewriteDropped(SITE, 5),

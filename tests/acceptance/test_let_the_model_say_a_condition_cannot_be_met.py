@@ -24,7 +24,7 @@ from tests.acceptance.llm_stub import (
 TEXT = "targets.rewrites.text::exponent"
 REWRITES = REPO_ROOT / "targets" / "rewrites"
 AT = f"llm: summary for {REWRITES / 'text.py'}:2:7"
-SAID = "the model says no input takes the wanted side, so it is not asked about again"
+SAID = "the model says it cannot reach the wanted side, so it is not asked about this again"
 FLAGS = ("--llm", "summaries", "--solver-timeout", "1")
 
 
