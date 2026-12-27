@@ -9,6 +9,7 @@ import urllib.parse
 from collections.abc import Iterator
 
 from pyct.core.entry import losses, substitutes
+from pyct.core.entry.going_in import written
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE
 from pyct.core.foundation.branch import (
     Callee,
@@ -156,7 +157,7 @@ def test_a_tuple_subclass_answer_records_no_run() -> None:
     with live() as sink:
         s = ConcolicStr.made("http://a/b", expression="s", sink=sink)
         lost = Downgrade("urlsplit", Site(__file__, here(), 0))
-        _ = losses.call_lost(lost, losses.written([], s), answer, urllib.parse.urlsplit)
+        _ = losses.call_lost(lost, written([], s), answer, urllib.parse.urlsplit)
 
     assert runs(sink) == []
 

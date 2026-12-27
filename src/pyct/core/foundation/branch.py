@@ -195,11 +195,13 @@ class Downgrade:
 @dataclass(frozen=True)
 class GoingIn:
     """A value going into a run of a loss site, by its position's name: its value then, as JSON
-    text, and whether it was a tracked value."""
+    text, whether it was a tracked value, and, for an argument a watched call passed by keyword,
+    that keyword."""
 
     name: str
     value: str
     tracked: bool
+    keyword: str | None = None
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -91,9 +91,19 @@ def changed_items(value: object) -> list[object]:
 @dataclass(frozen=True)
 class VersionInUse:
     """A called function's version in use (`pyct.core.entry.calls_in_use`): the call that takes
-    the values going in by position, a method's receiver first, and gives the version's answer."""
+    the values going in as `as_passed` splits them, a method's receiver first, and gives the
+    version's answer."""
 
     version: Callable[..., object]
+
+
+def as_passed(
+    values: Sequence[object], keywords: Sequence[str]
+) -> tuple[Sequence[object], dict[str, object]]:
+    """The values going in as a version takes them: those by position, and, by name, the last
+    ones, one for each of ``keywords``, which the call passed by keyword."""
+    first = len(values) - len(keywords)
+    return values[:first], dict(zip(keywords, values[first:], strict=True))
 
 
 class VersionTimeLimitError(Exception):

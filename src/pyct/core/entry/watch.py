@@ -68,6 +68,7 @@ from typing import cast
 
 from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
+from pyct.core.entry.going_in import Arguments, written
 from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import Downgrade, GoingIn, caller_site
@@ -115,6 +116,7 @@ class _Open:
         "frame",
         "given",
         "judged",
+        "keywords",
         "noted",
         "place",
         "skipped",
@@ -128,6 +130,7 @@ class _Open:
         judged: bool,
         count: int,
         constants: tuple[tuple[int, object], ...],
+        keywords: tuple[str, ...],
     ) -> None:
         self.frame = frame
         self.at = frame.f_lasti
@@ -143,6 +146,7 @@ class _Open:
         self.first = 1
         self.constants = constants
         self.skipped = 0
+        self.keywords = keywords
 
 
 class _Calls(threading.local):
@@ -184,7 +188,7 @@ def called[Callee](
         return callee
     calls = _calls()
     frame = sys._getframe(1)
-    call = _Open(frame, _judged(callee), escapes.RECORDED[0], constants)
+    call = _Open(frame, _judged(callee), escapes.RECORDED[0], constants, keywords)
     if call.judged:
         call.values = losses.watching(frame, callee)
         call.callee = callee
@@ -218,21 +222,28 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
         if top.checks:
             top.noted = changed_arguments.noted(top.noted, top.place, value)
         top.place += 1
-    if top.values is not None:
-        top.values = losses.written(top.values, value)
-    if top.given is not None:
-        top.given.append(as_it_went_in(value))
+        _keep(top, value)
     top.count = escapes.RECORDED[0]
     return value
 
 
 def _pass_constants(call: _Open) -> None:
-    """Move the call's next place past the constant arguments written before the next argument
-    the watch is given."""
+    """Keep the constant arguments written before the next argument the watch is given, or after
+    the last one, and move the call's next place past them."""
     constants = call.constants
     while call.skipped < _len(constants) and constants[call.skipped][0] == call.place:
+        _keep(call, constants[call.skipped][1])
         call.skipped += 1
         call.place += 1
+
+
+def _keep(call: _Open, value: object) -> None:
+    """Add an argument to those the call keeps: as JSON text, while a live input records loss
+    runs, and as it went in, for a function with a version in use."""
+    if call.values is not None:
+        call.values = written(call.values, value)
+    if call.given is not None:
+        call.given.append(as_it_went_in(value))
 
 
 def answer[Result](
@@ -255,6 +266,7 @@ def answer[Result](
     changed = [] if top.noted is None else changed_arguments.changed(top.noted)
     if not shows and not changed:
         return result
+    _pass_constants(top)
     lost = Downgrade(name=name, site=caller_site())
     got = _heard(top, lost, result, changed)
     if not shows:
@@ -272,7 +284,7 @@ def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_argumen
     """What the target gets from the call's loss (`pyct.core.entry.losses.call_lost`); the change
     is recorded unless a version in use stood for it."""
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
-    arguments = losses.Arguments(top.given, at)
+    arguments = Arguments(top.given, at, top.keywords)
     got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
     if changed and not stood:
         changed_arguments.record(changed, top.callee, lost.name)

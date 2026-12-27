@@ -142,3 +142,18 @@ def test_a_lookup_that_falls_through_fails_on_the_run_held_back(site: Site) -> N
     [request] = fake.requests
     assert request.calls == ("g('ab', 0) -> 0", "g('a', 0) -> 0")
     assert VersionRefused("m.g", "g('z', 0) was 1, the version gave 0") in notes
+
+
+def test_runs_that_differ_only_in_a_keyword_name_have_different_values_going_in() -> None:
+    by_start, by_stop = (
+        CompleteRun(
+            number,
+            AskedRun(
+                (GoingIn("arg1", "1", tracked=True, keyword=keyword),),
+                (Changed("answer", "1"),),
+            ),
+        )
+        for number, keyword in enumerate(("start", "stop"), 1)
+    )
+
+    assert not_shown((by_start, by_stop), [by_start.run]) == 1

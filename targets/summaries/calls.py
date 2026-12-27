@@ -181,3 +181,10 @@ def popped(items: list[int]) -> str:
     if smallest + items[0] == 8:
         return "eight"
     return "other"
+
+
+def capped(s: str, n: int) -> str:
+    fields = re.split(",", s, maxsplit=n)
+    if fields[0] == "a":
+        return "a"
+    return "other"

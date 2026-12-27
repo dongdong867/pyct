@@ -23,6 +23,7 @@ COMMON = "targets.summaries.calls::common"
 BOTH = "targets.summaries.calls::both"
 FRACTIONAL = "targets.summaries.calls::fractional"
 FIRST_FIELD = "targets.summaries.calls::first_field"
+CAPPED = "targets.summaries.calls::capped"
 # the function the loss sites of `shifted`, `squared` and `deep` call, as an ask names its place
 POW_NAME = "builtins.int.__pow__"
 
@@ -60,10 +61,14 @@ POW = code_reply(POW_CODE)
 POW_WRONG = code_reply("def __pow__(self, other, mod=None):\n    return 0")
 # a version of `math.gcd`
 GCD = code_reply("def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return abs(a)")
-# a version of `math.modf`, and one of `re.split` on the one argument a watched call records of
-# `first_field`'s call, its tracked string
+# a version of `math.modf`, and one of `re.split` with the real one's parameters
 MODF = code_reply("def modf(x):\n    whole = math.trunc(x) * 1.0\n    return (x - whole, whole)")
-RE_SPLIT = code_reply('def split(string, pattern=","):\n    return string.split(pattern)')
+RE_SPLIT = code_reply(
+    "def split(pattern, string, maxsplit=0, flags=0):\n"
+    "    if maxsplit:\n"
+    "        return string.split(pattern, maxsplit)\n"
+    "    return string.split(pattern)"
+)
 # a version of `_heapq.heappush` written as the real function is: it changes the list it is given
 HEAPPUSH = code_reply(
     "def heappush(heap, item):\n"

@@ -15,12 +15,14 @@ from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import (
     Callee,
     Changed,
+    Downgrade,
     GoingIn,
     LossKind,
     LossRun,
     SinkItem,
     Site,
 )
+from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 
@@ -185,3 +187,70 @@ def test_a_regex_method_whose_receiver_json_cannot_hold_records_a_run_with_no_va
     [run] = runs(sink)
     assert run.going_in == ()
     assert run.callee == Callee("re", "Pattern.sub")
+
+
+def joined(sep: str, s: str, maxsplit: int = 0) -> str:
+    """A Python function outside the target's package, with a parameter a call can name."""
+    return sep.join(s.split(",", maxsplit or -1))
+
+
+def test_a_watched_call_records_each_constant_and_keyword_name_in_its_place() -> None:
+    with live() as sink:
+        s = ConcolicStr.made("x,y", "s", sink)
+        n = ConcolicInt.made(1, expression="n", sink=sink)
+        answer(called(joined, ((1, ";"),), ("maxsplit",))(";", given(s), maxsplit=given(n)), "j")
+        answer(called(joined, ((1, ";"), (3, 1)), ("maxsplit",))(";", given(s), maxsplit=1), "j")
+
+    first, second = runs(sink)
+    assert first.going_in == (
+        GoingIn("arg1", '";"', tracked=False),
+        GoingIn("arg2", '"x,y"', tracked=True),
+        GoingIn("arg3", "1", tracked=True, keyword="maxsplit"),
+    )
+    # a constant after the last tracked argument is recorded too
+    assert second.going_in == (
+        GoingIn("arg1", '";"', tracked=False),
+        GoingIn("arg2", '"x,y"', tracked=True),
+        GoingIn("arg3", "1", tracked=False, keyword="maxsplit"),
+    )
+
+
+def appended(first: object, items: list[int]) -> None:
+    """A Python function outside the target's package, which adds to its list through the base
+    type, so pyct does not follow the change."""
+    list.append(items, 0)
+
+
+def test_a_changed_list_after_a_constant_is_recorded_under_its_own_name() -> None:
+    with live() as sink:
+        items = ConcolicList.made([3], "items", sink)
+        answer(called(appended, ((1, 7),))(7, given(items)), "appended")
+
+    [run] = runs(sink)
+    assert run.going_in == (
+        GoingIn("arg1", "7", tracked=False),
+        GoingIn("arg2", "[3]", tracked=True),
+    )
+    assert run.changed == (Changed("answer", "null"), Changed("arg2", "[3, 0]"))
+
+
+def told(s: str, constant: object) -> str:
+    """A Python function outside the target's package, which gives a plain answer."""
+    return "y"
+
+
+@pytest.mark.parametrize("constant", [..., 2j, b"a"], ids=["ellipsis", "complex", "bytes"])
+def test_a_constant_json_cannot_hold_leaves_the_call_with_no_recorded_run(
+    constant: object,
+) -> None:
+    with live() as sink:
+        s = ConcolicStr.made("x", "s", sink)
+        items = ConcolicList.made([3], "items", sink)
+        # before a changed list, and after the last tracked argument of a call that loses a value
+        answer(called(appended, ((1, constant),))(constant, given(items)), "appended")
+        written = answer(called(told, ((2, constant),))(given(s), constant), "told")
+
+    # both calls record their loss, neither a run, and neither raises
+    assert [each.name for each in sink if isinstance(each, Downgrade)] == ["appended", "told"]
+    assert runs(sink) == []
+    assert written == "y"

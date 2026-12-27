@@ -2,8 +2,8 @@
 
 The version runs only in a child forked from pyct's process
 (`pyct.run.model_runs`). First, in one child, on every recorded call in
-plain Python, called by position on the call's values going in, the receiver
-first and constants included: its answer's JSON text must be the one
+plain Python, called on the call's values going in, the receiver first and
+constants included, each keyword argument by its name: its answer's JSON text must be the one
 recorded, a tuple's written as a JSON array, which the child compares, so
 that its answer stays small, and then the JSON text of each list or dict the call changed, which
 the version changes in place. Then, in a second child, on the latest recorded
@@ -26,7 +26,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from pyct.core.entry.changed_arguments import argument_number
-from pyct.core.entry.in_use import ANSWER, VersionTimeLimitError, answer_items, changed_items
+from pyct.core.entry.in_use import (
+    ANSWER,
+    VersionTimeLimitError,
+    answer_items,
+    as_passed,
+    changed_items,
+)
 from pyct.core.entry.plain_copy import SCALARS
 from pyct.core.entry.plain_json import answer_text
 from pyct.core.foundation.branch import Changed, GoingIn
@@ -54,6 +60,11 @@ class AskedRun:
     def answer(self) -> str:
         """The JSON text of the call's recorded answer."""
         return next(each.value for each in self.changed if each.name == ANSWER)
+
+    @property
+    def keywords(self) -> tuple[str, ...]:
+        """The names of the arguments the call passed by keyword, its last values going in."""
+        return tuple(each.keyword for each in self.going_in if each.keyword is not None)
 
     @property
     def arguments(self) -> tuple[Changed, ...]:
@@ -91,13 +102,19 @@ def check_version(
 
 
 def written_call(name: str, going_in: Sequence[GoingIn]) -> str:
-    """A recorded call as Python writes it, such as ``bin(5)``, each value by ``written_value``."""
-    return f"{name}({', '.join(written_value(each.value) for each in going_in)})"
+    """A recorded call as Python writes it, such as ``bin(5)``, each value by ``written_value``
+    and each keyword argument after its name, such as ``maxsplit=1``."""
+    return f"{name}({', '.join(map(_written_argument, going_in))})"
 
 
 def written_value(text: str) -> str:
     """A recorded value's JSON text as Python writes the value, cut by ``reprlib``."""
     return reprlib.repr(json.loads(text))
+
+
+def _written_argument(going_in: GoingIn) -> str:
+    value = written_value(going_in.value)
+    return value if going_in.keyword is None else f"{going_in.keyword}={value}"
 
 
 def _past(
@@ -180,7 +197,8 @@ def _case(run: AskedRun) -> _Case:
     and each changed argument by its position."""
     names = [each.name for each in run.going_in]
     arguments = [(names.index(each.name), each.value) for each in run.arguments]
-    return _Case([json.loads(each.value) for each in run.going_in], run.answer, arguments)
+    values = [json.loads(each.value) for each in run.going_in]
+    return _Case(values, run.keywords, run.answer, arguments)
 
 
 def _child(call: ModelCall, until: float | None) -> ModelRun | Ended:
@@ -216,10 +234,12 @@ def _answer(ran: ModelRun, where: str) -> dict[str, Any] | str:
 
 @dataclass(frozen=True)
 class _Case:
-    """A recorded call as the past-run check's child runs it: the values going in, the answer's
-    JSON text, and each changed argument's position among the values with its JSON text."""
+    """A recorded call as the past-run check's child runs it: the values going in, the names of
+    those passed by keyword, the answer's JSON text, and each changed argument's position among
+    the values with its JSON text."""
 
     values: list[object]
+    keywords: tuple[str, ...]
     answer: str
     arguments: list[tuple[int, str]]
 
@@ -233,9 +253,10 @@ def _runner(cases: list[_Case], clock: VersionClock) -> Callable[[Callable[..., 
 
     def run(version: Callable[..., Any]) -> object:
         for at, case in enumerate(cases):
+            positional, named = as_passed(case.values, case.keywords)
             clock.start()
             try:
-                got = version(*case.values)
+                got = version(*positional, **named)
             except VersionTimeLimitError:
                 return {"at": at, "late": True}
             except Exception as error:  # noqa: BLE001 - the version's raise ends its check
@@ -266,8 +287,9 @@ def _tracker(
 
     def tracked(version: Callable[..., Any], leaves: Mapping[str, object]) -> object:
         values = {**plain, **leaves}
+        positional, named = as_passed([values[name] for name in order], latest.keywords)
         clock.start()
-        got = version(*(values[name] for name in order))
+        got = version(*positional, **named)
         items = [got, *answer_items(got)]
         for name in changed:
             items.extend(changed_items(values[name]))

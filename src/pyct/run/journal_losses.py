@@ -54,10 +54,10 @@ def loss_run(payload: bytes, sites: Sites) -> LossRun:
     """A recorded run of a loss site, read from its record's payload."""
     line, col, going_in, arguments, named = RUN_HEAD.unpack_from(payload)
     file, name, kind, *fields = _fields(payload)
-    held = 3 * going_in
+    held = 4 * going_in
     if named not in (0, 1) or len(fields) != held + 1 + 2 * arguments + 4 * named:
         raise ValueError(
-            "a loss run holds three fields a value going in, its answer, two fields a changed "
+            "a loss run holds four fields a value going in, its answer, two fields a changed "
             "argument, its callee"
         )
     ins = _going_in(fields[:held])
@@ -70,7 +70,7 @@ def loss_run(payload: bytes, sites: Sites) -> LossRun:
 def _written(going_in: Sequence[GoingIn]) -> list[str]:
     fields: list[str] = []
     for held in going_in:
-        fields += [held.name, "1" if held.tracked else "0", held.value]
+        fields += [held.name, "1" if held.tracked else "0", held.keyword or "", held.value]
     return fields
 
 
@@ -83,11 +83,15 @@ def _fields(payload: bytes) -> list[str]:
 
 
 def _going_in(fields: Sequence[str]) -> tuple[GoingIn, ...]:
-    """The values going in, three fields each: a name, ``1`` or ``0``, a value."""
-    held = [fields[at : at + 3] for at in range(0, len(fields), 3)]
-    if any(tracked not in ("0", "1") for _, tracked, _ in held):
+    """The values going in, four fields each: a name, ``1`` or ``0``, a keyword or nothing, a
+    value."""
+    held = [fields[at : at + 4] for at in range(0, len(fields), 4)]
+    if any(tracked not in ("0", "1") for _, tracked, _, _ in held):
         raise ValueError("a name going in is marked 1 for tracked or 0")
-    return tuple(GoingIn(name, value, tracked == "1") for name, tracked, value in held)
+    return tuple(
+        GoingIn(name, value, tracked == "1", keyword or None)
+        for name, tracked, keyword, value in held
+    )
 
 
 def _arguments(fields: Sequence[str]) -> tuple[Changed, ...]:

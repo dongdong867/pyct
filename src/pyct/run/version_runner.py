@@ -41,8 +41,8 @@ class VersionText:
 
 
 class VersionRunner:
-    """A version's call as a loss site makes it: the values going in by position in, the
-    version's answer out. The code's module runs on the first call, in the input's process.
+    """A version's call as a loss site makes it: the values going in, by position and by name, in,
+    the version's answer out. The code's module runs on the first call, in the input's process.
 
     ``home`` is the id of the process the code never runs in: pyct's own, which builds the runner
     a forked input inherits; None in a fresh interpreter, which builds the runner it calls."""
@@ -54,15 +54,15 @@ class VersionRunner:
         self.clock = VersionClock()
         self.version: Callable[..., Any] | None = None
 
-    def __call__(self, *values: object) -> object:
+    def __call__(self, *values: object, **named: object) -> object:
         if self.version is None:
             self.version = self._defined()
         self.clock.start()
-        return self.version(*values)
+        return self.version(*values, **named)
 
     def _defined(self) -> Callable[..., Any]:
-        """The version called by position: the ``CALL`` function that pyct wrote after it, from
-        its module run in a namespace of its own."""
+        """The version as pyct calls it: the ``CALL`` function that pyct wrote after it, from its
+        module run in a namespace of its own."""
         if os.getpid() == self.home:
             raise VersionInPyctProcessError("pyct's own process never runs a version")
         namespace: dict[str, object] = {
