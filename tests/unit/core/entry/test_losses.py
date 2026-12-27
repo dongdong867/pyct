@@ -214,6 +214,14 @@ def test_the_runs_share_what_the_input_s_recorded_runs_may_count() -> None:
     assert runs(sink) == []
 
 
+def test_a_value_s_keyword_counts_toward_its_run_s_size() -> None:
+    def run(keyword: str | None) -> LossRun:
+        going_in = (GoingIn("arg1", "1", tracked=True, keyword=keyword),)
+        return LossRun(Site("m.py", 1, 0), "f", LossKind.CALL, going_in, ())
+
+    assert losses.size(run("maxsplit")) == losses.size(run(None)) + len("maxsplit")
+
+
 def test_no_input_live_records_nothing() -> None:
     sink: list[SinkItem] = []
 

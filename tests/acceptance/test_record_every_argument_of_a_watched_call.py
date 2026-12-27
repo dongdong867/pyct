@@ -25,7 +25,12 @@ BETWEEN = code_reply(
     ("asked", "reply", "shown"),
     [
         ((FIRST_FIELD, '{"s": "x,y"}'), RE_SPLIT, "split(',', 'x,y') -> ['x', 'y']"),
-        ((CAPPED, '{"s": "x,y", "n": 1}'), BETWEEN, "split(',', 'x,y', maxsplit=1) -> ['x', 'y']"),
+        # two commas, so that ``maxsplit=1`` changes the answer
+        (
+            (CAPPED, '{"s": "x,y,z", "n": 1}'),
+            BETWEEN,
+            "split(',', 'x,y,z', maxsplit=1) -> ['x', 'y,z']",
+        ),
     ],
     ids=["constant first", "keyword"],
 )

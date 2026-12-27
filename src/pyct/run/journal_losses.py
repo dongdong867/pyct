@@ -5,7 +5,8 @@ A loss record holds a recorded run of a loss site (``LossRun``): its site's
 line and column as two i64, how many values went in, how many arguments the
 call changed and whether it names a callee as three u32, then its file, its
 name and its kind, for each value going in its name, ``1`` or ``0`` for
-whether it was tracked, and its JSON text, then the answer's JSON text, for
+whether it was tracked, the keyword it was passed by or nothing, and its JSON
+text, then the answer's JSON text, for
 each changed argument its name and its JSON text, and, for a callee, its
 module, its qualified name, its code's file and its first line, each empty
 when it has none, a NUL between each.
