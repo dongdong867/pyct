@@ -304,7 +304,9 @@ def call_lost(
 
     def run(found: Callee | None) -> LossRun | None:
         kept = values if values is not None else all_written(given or [])
-        kept = None if kept is None else by_keyword(kept, held.keywords)
+        # values that were not kept, none or a part of the call's, have no keyword to take
+        if kept:
+            kept = by_keyword(kept, held.keywords)
         changes = changes_of(kept, held.changed)
         if changes is None:
             kept, changes = None, ()

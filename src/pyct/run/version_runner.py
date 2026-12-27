@@ -54,7 +54,7 @@ class VersionRunner:
         self.clock = VersionClock()
         self.version: Callable[..., Any] | None = None
 
-    def __call__(self, *values: object, **named: object) -> object:
+    def __call__(self, /, *values: object, **named: object) -> object:
         if self.version is None:
             self.version = self._defined()
         self.clock.start()

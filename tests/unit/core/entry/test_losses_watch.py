@@ -254,3 +254,19 @@ def test_a_constant_json_cannot_hold_leaves_the_call_with_no_recorded_run(
     assert [each.name for each in sink if isinstance(each, Downgrade)] == ["appended", "told"]
     assert runs(sink) == []
     assert written == "y"
+
+
+def test_a_keyword_call_whose_receiver_is_not_kept_records_a_run_with_no_values() -> None:
+    # a compiled pattern is not JSON, so no value going in is kept, the keyword one included
+    pattern = re.compile(",")
+    with live() as sink:
+        s = ConcolicStr.made("x,y", "s", sink)
+        n = ConcolicInt.made(1, expression="n", sink=sink)
+        answer(called(pattern.split, (), ("maxsplit",))(given(s), maxsplit=given(n)), "p.split")
+
+    # the run says the function was called, and is not asked about
+    [run] = runs(sink)
+    assert run.going_in == ()
+    assert run.changed == (Changed("answer", '["x", "y"]'),)
+    assert run.callee == Callee("re", "Pattern.split")
+    assert [each.name for each in sink if isinstance(each, Downgrade)] == ["p.split"]
