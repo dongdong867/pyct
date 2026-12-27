@@ -6,8 +6,9 @@ one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
 got past names the cause, when an input reached it. Failing that, a side
 past the deepest place on the way an input reached is named: one shown not
-taken ahead of an ending, and one only knowable ahead of an error no input
-can have raised past its test, and of a yield an input was left at
+taken ahead of an ending, and one only knowable ahead of an ending only when
+some input reached its test and did not end past it, and ahead of a yield an
+input was left at
 (``README.md › Rules › the summary line``).
 """
 
@@ -27,6 +28,7 @@ from pyct.core.foundation.branch import Branch, Fact, ForkSite, Site
 from pyct.results.blocks import owners
 from pyct.results.causes import Condition, Reason, Tries, WhyEntry
 from pyct.results.coverage import compiled
+from pyct.results.endings import Endings, Input
 from pyct.results.graphs import OutOfTimeError, Pace, UnaffordableError
 from pyct.results.senses import At, against_the_forks, agreements_of, heads_of
 from pyct.results.sources import Origins
@@ -135,22 +137,13 @@ def _work_out(
             by_cause.setdefault(cause, []).append(line)
 
 
-@dataclass(frozen=True)
-class _Input:
-    """One input as a file's flow reads it: its lines, its forks there, and how it ended."""
-
-    lines: frozenset[int]
-    forks: tuple[Fork, ...]
-    failed: bool
-
-
 @dataclass
 class _Seen:
     """What the run showed about one file: its lines, its inputs' forks, and its code."""
 
     file: str
     covered: frozenset[int]
-    inputs: tuple[_Input, ...]
+    inputs: tuple[Input, ...]
     run: Run
     owners: dict[int, types.CodeType | None]
     # the operator of each fork recorded at each site, raising forks aside (`senses.heads_of`)
@@ -170,7 +163,7 @@ class _Seen:
         pace = Pace(run.late)
         inputs = tuple(
             dict.fromkeys(
-                _Input(
+                Input(
                     each.lines,
                     tuple(
                         _fork(branch)
@@ -256,8 +249,8 @@ class _Walk:
     flow: Flow
     passed: frozenset[int]
     forked: frozenset[tuple[int, int, bool]]
+    endings: Endings
     causes: dict[tuple[int, ...], WhyEntry] = field(default_factory=dict)
-    _lasts: dict[tuple[frozenset[int], tuple[int, ...]], list[int]] = field(default_factory=dict)
     # each side `_never_ran` was asked about, since each line it reaches asks again
     _unrun: dict[int, bool] = field(default_factory=dict)
 
@@ -272,7 +265,8 @@ class _Walk:
         flow.swap(against_the_forks(flow, seen.heads, inputs, seen.own))
         passed = flow.marked(seen.covered, forks)
         forked = frozenset((line, col, is_raising) for line, col, _, is_raising in each(forks))
-        return cls(seen, code, flow, passed, forked)
+        endings = Endings(flow, seen.inputs, passed, seen.run.late)
+        return cls(seen, code, flow, passed, forked, endings)
 
     def cause_of(self, line: int) -> WhyEntry:
         """The line's cause, found once for every line along one straight run."""
@@ -283,27 +277,26 @@ class _Walk:
 
     def cause(self, line: int) -> WhyEntry:
         """The first place on the line's way no input got past, else a side shown not taken,
-        else a handler no raise reached, else a side only knowable that no input ended past
-        the test of, else the inputs that ended before the line, else the yield an input was
-        left at, else what ``_first_unshown`` picks."""
+        else a handler no raise reached, else a side only knowable that some input went past,
+        else the inputs that ended before the line, else the yield an input was left at, else
+        what ``_first_unshown`` picks."""
         found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
         if found is not None:
             return found
         if self._no_raise_reached(line):
             return self._entry(Reason.HANDLER)
-        ended, caught = self._ended(line)
         # an input that ended past a test may have taken its side only knowable and not got to
-        # the line that would show it; an error caught before the test says nothing of the side
-        if not ended:
-            past = self.flow.passed_before(caught)
-            found = self._first_untaken(
-                line, lambda side: self.flow.knowable(side) and side.source not in past
-            )
-            if found is not None:
-                return found
-        if ended or caught:
+        # the line that would show it, so the side is named only for an input that did not
+        endings = self.endings.before(line)
+        found = self._first_untaken(
+            line,
+            lambda side: self.flow.knowable(side) and self.endings.any_went_past(side, endings),
+        )
+        if found is not None:
+            return found
+        if any(each.ended for each in self.flow.pace.each(endings)):
             return self._entry(Reason.ENDED_BEFORE)
-        at_yield = self._suspended(line)
+        at_yield = self.endings.left_at_yield(line)
         if at_yield is not None:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
         # no input ended, so the line waits on a condition the run cannot show a side of, as a
@@ -335,53 +328,6 @@ class _Walk:
             logger.warning(UNEXPLAINED, line, self.seen.file)
             return self._entry(Reason.ENDED_BEFORE)
         return self._named(place.step)
-
-    def _suspended(self, line: int) -> int | None:
-        """The line of the yield an input was left at on its way to the line, if one was.
-
-        The input did not end, and the last line it ran toward the line holds a
-        yield: its frame stopped there and never came back, because its caller
-        stopped asking for values.
-        """
-        yields = self.flow.yield_lines()
-        found = [
-            last
-            for each in self.seen.inputs
-            if not each.failed
-            for last in self._last_lines(each, line)
-            if last in yields
-        ]
-        return max(found, default=None)
-
-    def _raised_out(self, line: int) -> bool:
-        """Whether an input's frame left the function by a raise its caller caught.
-
-        The input did not fail, and the last line it ran toward the line goes on
-        to the line with no condition between: only a raise out of the frame, or
-        a yield it stayed at, kept it from the line.
-        """
-        yields = self.flow.yield_lines()
-        return any(
-            True
-            for each in self.seen.inputs
-            if not each.failed
-            for last in self._last_lines(each, line)
-            if last not in yields and self.flow.straight(last, line)
-        )
-
-    def _last_lines(self, each: _Input, line: int) -> list[int]:
-        """The lines an input ran toward the line that no later line it ran came after.
-
-        Asked once per input by ``_suspended`` and ``_raised_out``, so it checks
-        the stop: the loop grows with the inputs.
-        """
-        if self.seen.run.late():
-            raise OutOfTimeError
-        ran = each.lines & self.flow.reaching_lines(line)
-        key = (ran, self.flow.run_of(line))
-        if key not in self._lasts:
-            self._lasts[key] = sorted(self.flow.last_among(ran))
-        return self._lasts[key]
 
     def _reached(self, place: Place) -> bool:
         """Whether an input reached a condition: its block ran, or a fork was recorded there.
@@ -436,34 +382,6 @@ class _Walk:
         if side not in self._unrun:
             self._unrun[side] = not self.flow.led_to(side) <= self.seen.covered
         return self._unrun[side]
-
-    def _ended(self, line: int) -> tuple[bool, frozenset[int]]:
-        """How the inputs that went as far toward the line as any did ended before it.
-
-        First, whether one failed, or left the frame by a raise its caller caught. Then the
-        raise nodes any of them entered from a block the line can still be reached from,
-        such as a raise the function caught and went on from.
-        """
-        frontier = self.flow.deepest(line, self.passed)
-        away = self.flow.raises_toward(line)
-        failed = False
-        caught: set[int] = set()
-        for each, marked in zip(self.flow.pace.each(self.seen.inputs), self._marks, strict=True):
-            if frontier is None or frontier in marked:
-                failed = failed or each.failed
-                caught |= marked & away
-        return failed or self._raised_out(line), frozenset(caught)
-
-    @functools.cached_property
-    def _marks(self) -> list[frozenset[int]]:
-        """The nodes each input's own lines and forks prove it passed, found once."""
-        marks = []
-        for each in self.seen.inputs:
-            # a step per input: the loop grows with the run's inputs
-            if self.seen.run.late():
-                raise OutOfTimeError
-            marks.append(self.flow.marked(each.lines, each.forks))
-        return marks
 
     def _forks_at(self, step: Step) -> bool:
         return (step.line, step.col, step.raising) in self.forked

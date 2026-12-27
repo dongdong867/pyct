@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from pyct.results.why import Reason
-from tests.unit.results.test_why_sides import At, causes
+from pyct.results.why import Reason, Walked
+from tests.unit.results.test_why_sides import At, causes, causes_after
 
 # sources where an input took side b of `a or b` and ended inside the body or past it, whether it
 # failed, and each missed line's cause
@@ -145,8 +145,8 @@ def test_an_input_left_on_the_way_to_a_line_is_suspended(
     assert caplog.messages == []
 
 
-# sources where an error was raised and caught before the test of a guard the inputs then left
-# by, and the line past the guard with the guard's side no input took
+# sources where an error was raised and caught, in a `try` that ends before the test of a guard
+# the inputs then left by, and the line past the guard with the guard's side no input took
 CAUGHT_BEFORE_A_GUARD = {
     "in the same loop": (
         """\
@@ -189,7 +189,7 @@ CAUGHT_BEFORE_A_GUARD = {
     list(CAUGHT_BEFORE_A_GUARD.values()),
     ids=list(CAUGHT_BEFORE_A_GUARD),
 )
-def test_an_error_raised_before_a_test_does_not_hide_its_side(
+def test_an_error_caught_by_a_try_that_ends_before_a_test_does_not_hide_its_side(
     tmp_path: Path, source: str, missed: int, side: At
 ) -> None:
     assert causes(tmp_path, source, {missed}) == {missed: side}
@@ -212,3 +212,71 @@ def test_an_error_raised_past_a_test_ends_the_lines_after_it(tmp_path: Path) -> 
     """
 
     assert causes(tmp_path, source, {7, 8}) == dict.fromkeys((7, 8), Reason.ENDED_BEFORE)
+
+
+def ran(*lines: int, failed: bool = False) -> Walked:
+    """An input that ran ``lines`` and recorded no fork."""
+    return Walked(forks=(), failed=failed, lines=frozenset(lines))
+
+
+# sources where one input passed a guard's test and left by it, another ended, and the line past
+# the guard with the guard's side no input took
+ONE_WENT_ON = {
+    "another caught an error in a try around the test": (
+        """\
+        def f(rows, dry=True, force=False):
+            sent = 0
+            for x in rows:
+                try:
+                    n = int(x)
+                    with contextlib.nullcontext():
+                        if dry or force:
+                            continue
+                    sent += n
+                except ValueError:
+                    continue
+            return sent
+        """,
+        [ran(2, 3, 4, 5, 6, 7, 8, 12), ran(2, 3, 4, 5, 6, 7, 8, 10, 11, 12)],
+        9,
+        (7, 19, False),
+    ),
+    "another failed past the test": (
+        """\
+        def f(rows, dry=True, force=False):
+            sent = 0
+            for x in rows:
+                with contextlib.nullcontext():
+                    if dry or force:
+                        continue
+                sent += 1
+            return 100 // (len(rows) - 3) + sent
+        """,
+        [ran(2, 3, 4, 5, 6, 8), ran(2, 3, 4, 5, 6, 8, failed=True)],
+        7,
+        (5, 15, False),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("source", "walked", "missed", "side"), list(ONE_WENT_ON.values()), ids=list(ONE_WENT_ON)
+)
+def test_an_input_that_ended_does_not_hide_a_side_another_went_past(
+    tmp_path: Path, source: str, walked: list[Walked], missed: int, side: At
+) -> None:
+    assert causes_after(tmp_path, source, {missed}, walked) == {missed: side}
+
+
+def test_a_line_every_input_failed_before_is_ended_before(tmp_path: Path) -> None:
+    source = """\
+    def f(s, a=False, b=True):
+        if s:
+            s = s.strip()
+        if a or b:
+            int(s)
+        return 1
+    """
+    walked = [ran(2, 3, 4, 5, failed=True), ran(2, 4, 5, failed=True)]
+
+    assert causes_after(tmp_path, source, {6}, walked) == {6: Reason.ENDED_BEFORE}

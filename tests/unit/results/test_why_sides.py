@@ -1,6 +1,7 @@
 """Why a body was missed when its test joins several ways in: the side no input took."""
 
 import textwrap
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,19 @@ def causes(
 ) -> dict[int, At | Reason]:
     """Each missed line's cause, after one input that ran every other line of ``source`` and
     recorded no fork: the condition of a ``no fork`` cause, else the reason."""
+    lines = range(1, len(textwrap.dedent(source).splitlines()) + 1)
+    ran = frozenset(lines) - missed
+    return causes_after(tmp_path, source, missed, [Walked(forks=(), failed=failed, lines=ran)])
+
+
+def causes_after(
+    tmp_path: Path, source: str, missed: set[int], walked: Sequence[Walked]
+) -> dict[int, At | Reason]:
+    """Each missed line's cause, as ``causes`` gives it, after the inputs in ``walked``. Every
+    other line of ``source`` is covered."""
     file = module(tmp_path, source)
     lines = range(1, len(textwrap.dedent(source).splitlines()) + 1)
     covered = set(lines) - missed
-    walked = [Walked(forks=(), failed=failed, lines=frozenset(covered))]
     found: dict[int, At | Reason] = {}
     for entry in why(file, (missed, covered), walked):
         cause: At | Reason = entry.reason
