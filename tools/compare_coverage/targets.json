@@ -1154,6 +1154,7 @@
     {"set": "v2", "target": "targets.why.pop_empty::pop_empty", "seed": {"items": []}},
     {"set": "v2", "target": "targets.why.raised_past::raised_past", "seed": {"x": 1}},
     {"set": "v2", "target": "targets.why.raises_at_call::f", "seed": {"x": 0}},
+    {"set": "v2", "target": "targets.why.regex::matches", "seed": {"s": "x"}},
     {"set": "v2", "target": "targets.why.shared_site::divided", "seed": {"x": 1}},
     {"set": "v2", "target": "targets.why.shared_site::first_differs", "seed": {"s": "ab"}},
     {"set": "v2", "target": "targets.why.sites::sites", "seed": {"x": 3}},

@@ -257,3 +257,23 @@ def test_a_version_gets_each_keyword_argument_by_its_name() -> None:
     assert type(t) is ConcolicStr
     assert str(t) == "bc"
     assert [item for item in sink if type(item) is VersionDrop] == []
+
+
+def found(s: str) -> str | None:
+    """A Python function outside the target's package, which answers None for a blank str."""
+    return str.strip(s) or None
+
+
+def test_a_version_stays_in_use_past_an_answer_of_none() -> None:
+    with using(f"{found.__module__}.found", stripped) as sink:
+        blank = ConcolicStr.made("  ", "s", sink)
+        nothing = answer(called(found)(given(blank)), "found")
+        padded = ConcolicStr.made(" a", "s", sink)
+        t = answer(called(found)(given(padded)), "found")
+
+    # the None is the real answer and a loss; the next call is still the version's
+    assert nothing is None
+    assert [each.name for each in downgrades(sink)] == ["found"]
+    assert [item for item in sink if type(item) is VersionDrop] == []
+    assert type(t) is ConcolicStr
+    assert (str(t), t.expression) == ("a", ["strip", "s"])

@@ -1,5 +1,5 @@
 """A call in the target's package into code pyct cannot see inside, that takes a tracked value
-and gives back a plain one.
+and gives back an answer without it.
 
 `pyct.intercept` writes such a call ``f(a, b)`` as
 ``__pyct_answer__(__pyct_called__(f)(__pyct_given__(a), __pyct_given__(b)), "f")``:
@@ -27,7 +27,11 @@ items, or a dict among its first `MOST_ITEMS` entries, key or value, no fork
 or downgrade was recorded once the last argument was in hand, which is one
 the call made inside itself, and the answer is plain data, a plain int,
 float, bool, str or bytes, or a list, tuple, set, frozenset or dict holding
-only those (`losses.is_plain_data`). The loss is a
+only those (`losses.is_plain_data`). Unless the call is a statement by itself,
+a tracked list's or dict's own method, or a call that changed a tracked list or
+dict, a None answer is a loss too, and so is
+any other that is none of the call's arguments nor its receiver and gives no
+tracked value back, as far as `pyct.core.entry.carried` can tell. The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
 runs, a judged call keeps its callee and writes each argument as JSON text
@@ -69,6 +73,7 @@ from typing import cast
 
 from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
+from pyct.core.entry.carried import MRO_OF, NAMESPACE_OF, may_carry
 from pyct.core.entry.going_in import Arguments, written
 from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.foundation import escapes
@@ -77,14 +82,11 @@ from pyct.core.foundation.package_builtins import binds
 
 # Python's own, which each watched call reads: the target may put others in `builtins` while
 # one of its calls runs
-_id, _len, _next, _range, _set, _type = id, len, next, range, set, type
+_any, _id, _len, _next, _range, _set, _type = any, id, len, next, range, set, type
 _dict, _list, _tuple = dict, list, tuple
 _classmethod, _staticmethod = classmethod, staticmethod
 _PARTIAL = functools.partial
 _dict_get = dict.get
-# a class's order and its own namespace, read as `type` keeps them, past any metaclass's lookup
-_MRO_OF = type.__dict__["__mro__"].__get__
-_NAMESPACE_OF = type.__dict__["__dict__"].__get__
 # the type of a `functools.lru_cache` wrapper, which holds what it wraps as a function does
 _LRU_WRAPPER = functools._lru_cache_wrapper  # pyrefly: ignore[missing-attribute]
 # what a `functools.singledispatchmethod` read off a class or an instance gives from Python 3.14
@@ -105,7 +107,8 @@ class _Open:
     place its next argument takes, the constant arguments by place and how many of them that
     place is past, the place of its first value and whether it checks the tracked
     lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
-    own method (`pyct.core.entry.changed_arguments`)."""
+    own method (`pyct.core.entry.changed_arguments`), and the identity of each argument it is
+    given that is not a constant."""
 
     __slots__ = (
         "at",
@@ -119,6 +122,7 @@ class _Open:
         "judged",
         "keywords",
         "noted",
+        "passed",
         "place",
         "skipped",
         "tracked",
@@ -141,6 +145,8 @@ class _Open:
         self.callee: object = None
         self.values: list[GoingIn] | None = None
         self.given: list[object] | None = None
+        # identities alone: the caller holds each argument until the call returns
+        self.passed: list[int] = []
         self.noted: changed_arguments.Noted | None = None
         self.checks = False
         self.place = 1
@@ -219,6 +225,7 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
     if top.judged:
         if top.tracked is None:
             top.tracked = _tracked_in(value)
+        top.passed.append(_id(value))
         _pass_constants(top)
         if top.checks:
             top.noted = changed_arguments.noted(top.noted, top.place, value)
@@ -258,7 +265,7 @@ def answer[Result](
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
     given is recorded, unless a version in use stood for the call, and a loss it shows, under
     ``name``. ``unused`` says the call is a statement by itself, so no code of the target's
-    reads the answer."""
+    reads the answer, and only a plain one shows a loss."""
     if _ending():
         return result
     calls = _calls()
@@ -267,10 +274,9 @@ def answer[Result](
         return result
     calls.pop()
     tracked = top.tracked
-    shows = (
-        tracked is not None and escapes.RECORDED[0] == top.count and losses.is_plain_data(result)
-    )
+    # read before the answer is judged: a list or dict the check reads may be one the call changed
     changed = [] if top.noted is None else changed_arguments.changed(top.noted)
+    shows = _shows(top, result, unused, bool(changed))
     if not shows and not changed:
         return result
     _pass_constants(top)
@@ -285,6 +291,30 @@ def answer[Result](
         return cast(Result, got)
     escapes.lost(sink, lost, (tracked,))
     return result
+
+
+def _shows(top: _Open, result: object, unused: bool, changed: bool) -> bool:
+    """Whether the answer of a judged call shows a loss: the call took a tracked value and
+    recorded nothing, and the answer is plain data, or one the target reads that lost the value
+    (`_lost_by`). Only a plain answer shows one from a tracked list's or dict's own method,
+    which pyct follows, or from a call that changed a list or dict, which its change names."""
+    if top.tracked is None or escapes.RECORDED[0] != top.count:
+        return False
+    if losses.is_plain_data(result):
+        return True
+    followed = not top.checks or changed
+    return not unused and not followed and (result is None or _lost_by(top, result))
+
+
+def _lost_by(top: _Open, result: object) -> bool:
+    """Whether an answer that is neither plain data nor None lost the value: it is none of the
+    call's arguments nor its receiver, and the check finds no way it gives a tracked value back
+    (`pyct.core.entry.carried`)."""
+    if _id(result) in top.passed:
+        return False
+    if _any(owner is result for owner in losses.receivers_of(top.callee)):
+        return False
+    return not may_carry(result)
 
 
 def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
@@ -385,8 +415,8 @@ def _class_call(kind: type) -> object:
     """The `__call__` the nearest class in ``kind``'s order holds, read from the classes' own
     namespaces past any metaclass's lookup and any descriptor's `__get__`, a static or class
     method's function unwrapped, else None."""
-    for owner in _MRO_OF(kind):
-        held = _NAMESPACE_OF(owner)
+    for owner in MRO_OF(kind):
+        held = NAMESPACE_OF(owner)
         if "__call__" in held:
             found = held["__call__"]
             unwrapped = _type(found) is _staticmethod or _type(found) is _classmethod

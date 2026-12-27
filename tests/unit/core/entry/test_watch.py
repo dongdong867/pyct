@@ -66,22 +66,6 @@ def test_a_container_of_only_plain_values_is_a_plain_answer(result: Any) -> None
     assert [name for name, _ in lost(sink)] == ["f"]
 
 
-@pytest.mark.parametrize(
-    "result",
-    [
-        pytest.param(None, id="None"),
-        pytest.param(object(), id="an object"),
-        pytest.param([1, object()], id="a list holding an object"),
-    ],
-)
-def test_an_answer_that_holds_no_plain_value_alone_records_nothing(result: Any) -> None:
-    sink: list[SinkItem] = []
-
-    answer(called(lambda _v: result)(given(tracked(3, sink))), "f")
-
-    assert lost(sink) == []
-
-
 def test_a_tracked_answer_records_nothing() -> None:
     sink: list[SinkItem] = []
     x = tracked(3, sink)
