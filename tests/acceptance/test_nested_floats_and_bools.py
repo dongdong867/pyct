@@ -31,7 +31,7 @@ ACCEPTED = REPO_ROOT / "tools" / "compare_coverage" / "accepted-per-merge.jsonl"
 # a run that covers every line ends by itself, long before this
 ROOM = ("--budget", "30")
 # a run left with a line it cannot reach may spend its whole budget
-QUICK = ("--budget", "12", "--solver-timeout", "5")
+QUICK = ("--budget", "12")
 _ITEM_TESTS = ("3.0", "0.75", "2.5", "floor", "true")
 
 

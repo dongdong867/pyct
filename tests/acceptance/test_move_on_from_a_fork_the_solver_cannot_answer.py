@@ -81,6 +81,7 @@ def assert_it_went_on(result: subprocess.CompletedProcess[str]) -> None:
 
 # move-on-from-a-fork-the-solver-cannot-answer-goes-on-after-a-timeout
 def test_goes_on_after_a_timeout() -> None:
+    # one ask runs out of 10 s too, and the other takes about 0.01 s
     result, elapsed = timed(ORDER, SEED, "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr
@@ -120,6 +121,7 @@ def test_keeps_to_the_budget() -> None:
 
 # move-on-from-a-fork-the-solver-cannot-answer-goes-on-inside-a-budget
 def test_goes_on_inside_a_budget() -> None:
+    # one ask runs out of 10 s too, and the other takes about 0.01 s
     result, elapsed = timed(ORDER, SEED, "--budget", "30", "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr

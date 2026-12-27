@@ -9,7 +9,6 @@ import pytest
 from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
-from pyct.config.solver_timeout import SolverTimeout
 from pyct.results.llm_asks import AskCost
 from pyct.results.record import RunResult
 from pyct.run import loop
@@ -21,7 +20,7 @@ from pyct.run.setup import Setup
 from pyct.run.target import interception, load_target
 from pyct.run.token_limit import TokenLimit
 from tests.acceptance.fake_seeds import FakeSeeds
-from tests.acceptance.llm_rewrites import FakeRewrites
+from tests.acceptance.llm_rewrites import SHORT, FakeRewrites
 from tests.acceptance.llm_summaries import (
     TOKENS,
     FakeSummaries,
@@ -30,7 +29,7 @@ from tests.acceptance.llm_summaries import (
 from tests.acceptance.lost_calls import POW, POW_WRONG, SHIFTED
 
 # limits under which a run would hold a moment every 5 inputs, up to the cap of 3 that ask
-LONG = Limits(budget=Budget(60), plateau=Plateau(40), solver_timeout=SolverTimeout(3.0))
+LONG = Limits(budget=Budget(60), plateau=Plateau(40), solver_timeout=SHORT.solver_timeout)
 LOOPS = "targets.rewrites.loops::loops"
 SEED = {"n": 3}
 

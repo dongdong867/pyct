@@ -35,8 +35,8 @@ from pyct.run.target import interception, load_target
 from pyct.run.tell import Tell
 from tests.acceptance.harness import REPO_ROOT
 
-# a solver limit each run spends whole on `float(s) == 1e-30`, and about three times what its
-# other asks have taken on a loaded machine
+# a solver limit a run spends on `float(s) == 1e-30`, which gets no answer in 10 s either, and about
+# three times what its other asks have taken on a loaded machine
 SHORT = Limits(solver_timeout=SolverTimeout(3.0))
 # the tokens in and out each reply the fake gives costs
 TOKENS = (120, 30)

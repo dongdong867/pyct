@@ -56,6 +56,7 @@ def test_an_answer_whose_condition_allows_one_number_is_kept(stub: Stub, tmp_pat
     stub.reply = 'n: int\nn == 1\ns = str(n) + "e-30"'
 
     # When pyct runs the target with summaries on
+    # the condition's own ask runs out of 10 s too, and the other asks take about 0.01 s
     flags = ("--llm", "summaries", "--solver-timeout", "3")
     target = "targets.rewrites.text::exponent"
     result = llm_run(stub.port, tmp_path, '{"s": "0"}', *flags, target=target)

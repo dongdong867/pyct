@@ -192,6 +192,7 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
     replay = recording(tmp_path / "fields.jsonl", f"{OBJECTS}:5:7", [READS_CODE])
     seed = '{"order": {"__class__": "targets.rewrites.objects::Order", "code": "0"}}'
 
+    # the condition's own ask runs out of 10 s too, and the other asks take about 0.01 s
     result = run_pyct(
         PAY,
         "--args",

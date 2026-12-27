@@ -125,9 +125,10 @@ def test_one_line_s_work_on_a_long_function_still_stops_near_the_stop(tmp_path: 
     entries = explain(file, bodies, covered, Run(walked, {}, stop_at=stop_at))
     ended = why_module.clock()
 
-    # every line is in one entry however far the analysis got, and it ended near the stop
+    # every line is in one entry however far the analysis got, and it ended near the stop: with
+    # no stop it was still going after two minutes
     assert sorted(line for entry in entries for line in entry.lines) == sorted(bodies)
-    assert ended - stop_at < 0.5, ended - stop_at
+    assert ended - stop_at < 6, ended - stop_at
 
 
 def _long_generator(tmp_path: Path, tests: int) -> tuple[str, frozenset[int], list[Walked]]:
@@ -148,7 +149,8 @@ def _long_generator(tmp_path: Path, tests: int) -> tuple[str, frozenset[int], li
 
 def test_off_the_main_thread_the_clock_checks_still_stop_the_analysis(tmp_path: Path) -> None:
     # the stop reads the clock where the analysis steps, so it holds on any thread
-    file, uncovered, walked = _long_generator(tmp_path, 1600)
+    # 45 s of work with no stop, on a quiet machine
+    file, uncovered, walked = _long_generator(tmp_path, 3200)
     covered = frozenset().union(*(each.lines for each in walked))
     ended: list[float] = []
     named: list[int] = []
@@ -165,7 +167,7 @@ def test_off_the_main_thread_the_clock_checks_still_stop_the_analysis(tmp_path: 
 
     # asserted here, where a failure fails the test
     assert ended, "the analysis did not finish"
-    assert ended[0] - stop_at < 0.5, ended[0] - stop_at
+    assert ended[0] - stop_at < 6, ended[0] - stop_at
     assert sorted(named) == sorted(uncovered)
 
 

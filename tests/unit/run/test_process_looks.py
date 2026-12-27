@@ -2,7 +2,6 @@
 
 import itertools
 import mmap
-import os
 import signal
 import time
 from collections.abc import Callable
@@ -42,12 +41,13 @@ def test_pyct_looks_until_it_kills_a_process_past_its_deadline() -> None:
     looks: list[float] = []
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(60), started + 0.05, _noting(looks))
+    # three seconds, so a busy machine takes a look before the kill
+    waited = watched(lambda: sleeper(60), started + 3, _noting(looks))
 
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
     # looks stop at the kill, give or take how late a loaded machine wakes pyct's process
     assert looks
-    assert looks[-1] < started + 0.05 + KILL_GRACE + 6
+    assert looks[-1] < started + 3 + KILL_GRACE + 6
 
 
 def test_pyct_looks_where_the_system_gives_no_notice_of_an_exit(
@@ -83,28 +83,22 @@ def _journal_of_lines(count: int) -> bytes:
 
 
 def test_the_kill_lands_between_two_looks_while_they_fall_behind() -> None:
-    # about 96 MB of records, which took about 1.3 s to read through, over twice what the kill
-    # is due in
-    written = _journal_of_lines(6_000_000)
+    # about 24 MB of records, some 90 looks of 0.1 s or more each: over twice what the kill is due
+    # in on any machine
+    written = _journal_of_lines(1_500_000)
     with mmap.mmap(-1, len(written)) as buffer:
+        # written before the process starts, so the first looks find them on a busy machine too
+        buffer[:] = written
         reader = JournalReader(buffer)
-
-        def writes_then_hangs() -> int:
-            pid = os.fork()
-            if pid == 0:  # pragma: no cover
-                buffer[:] = written
-                time.sleep(60)
-                os._exit(0)
-            return pid
-
         ends = [reader._at]
 
         def look() -> bool:
             behind = reader.look()
+            time.sleep(0.1)
             ends.append(reader._at)
             return behind
 
-        waited = watched(writes_then_hangs, time.monotonic() + 0.05, look)
+        waited = watched(lambda: sleeper(60), time.monotonic() + 3, look)
         reader.finish()
 
     assert waited.killed

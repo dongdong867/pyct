@@ -111,6 +111,7 @@ def test_dump_writes_each_ask_cvc5_can_run(tmp_path: Path) -> None:
 def test_dump_names_cvc5_s_own_word_and_pyct_s_reading_when_they_differ(tmp_path: Path) -> None:
     directory = tmp_path / "D"
 
+    # one ask runs out of 10 s too, and the other takes about 0.01 s
     result = run_pyct(
         ORDER, '{"s": "a", "t": "b"}', "--solver-timeout", "3", "--dump-formulas", str(directory)
     )

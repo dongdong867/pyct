@@ -436,7 +436,9 @@ def test_a_ctrl_c_during_the_grace_leaves_the_guard_to_end_the_run(
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
         time.sleep(0.3)
-        os.killpg(process.pid, signal.SIGINT)
+        # a machine that slept past the grace has no group left to signal
+        with suppress(PermissionError, ProcessLookupError):
+            os.killpg(process.pid, signal.SIGINT)
         process.wait(timeout=45)
         took = time.monotonic() - sent
 

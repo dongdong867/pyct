@@ -43,6 +43,7 @@ def test_flips_every_fork_of_a_loop_that_reads_each_character_as_an_int() -> Non
 def test_a_timeout_sends_the_other_forks_at_its_site_last() -> None:
     seed = '{"a": "1", "b": "2", "c": "3"}'
 
+    # some asks run out of 10 s too, and the others take under 0.1 s
     result = run_pyct(
         DIGIT_FIELDS, seed, "--budget", "30", "--solver-timeout", "3", "--goal", "bugs"
     )

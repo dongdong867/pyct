@@ -32,8 +32,9 @@ TRACERS = ["none", "settrace", "monitoring"]
 CALLS = ["total", "total_then_finally"]
 HELD_CALLS = ["held", "held_then_finally"]
 # the command's budget, and how long after the call began its signal comes: past the deadline,
-# inside a C call that runs more than a second. The held call returns as the signal comes
-BUDGET = "0.4"
+# inside a C call that runs more than a second and begins after the budget does. The held call
+# returns as the signal comes
+BUDGET = "0.6"
 SIGNAL_AFTER = 0.6
 
 

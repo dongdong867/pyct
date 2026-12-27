@@ -27,6 +27,8 @@ AT = f"llm: summary for {F}:2:7"
 DIGITS = "targets.rewrites.digits::big"
 DIGITS_F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
 SEED = '{"s": "0"}'
+# the condition's own ask runs out of 10 s too, and the other asks take about 0.01 s, so a short
+# limit saves time
 SHORT = ("--solver-timeout", "3")
 
 

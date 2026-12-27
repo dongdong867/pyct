@@ -175,6 +175,8 @@ def test_cvc5_agrees_with_python_on_every_float_path_it_answers() -> None:
     rng = random.Random(0)
     paths = [_flipped_path(rng) for _ in range(60)]
 
+    # four seconds is enough: each head's quickest answer took under 0.1 s, and the paths cvc5
+    # does not answer spend the whole limit, so a longer one only adds time
     answers = [solve(path, {"x": float}, 4.0) for path in paths]
 
     # an error is cvc5 failing to answer at all, which is never agreement

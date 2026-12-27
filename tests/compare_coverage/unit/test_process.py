@@ -75,11 +75,12 @@ def test_a_command_past_its_wait_is_stopped_with_everything_it_started(tmp_path:
         "time.sleep(60)\n"
     )
 
-    finished = run_command(command(tmp_path, PYTHON, "-c", script), wait=1)
+    finished = run_command(command(tmp_path, PYTHON, "-c", script), wait=5)
 
     assert finished.returncode is None
-    assert finished.stopped_after == 1
-    assert finished.seconds is not None and finished.seconds >= 1
+    assert finished.stopped_after == 5
+    # room before the stop for the command to print, and a stop well before the command's end
+    assert finished.seconds is not None and 5 <= finished.seconds < 15
     assert gone(int(finished.stdout.split()[0]))
 
 

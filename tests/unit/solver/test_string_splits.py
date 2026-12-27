@@ -244,6 +244,8 @@ def test_cvc5_agrees_with_python_on_every_split_path_it_answers() -> None:
         if all(_has(condition, s) for condition, _ in conditions):
             paths.append(flipped_path(s, conditions, PYTHON_HEADS))
 
+    # four seconds is enough: each head's quickest answer took under 0.1 s, and the paths cvc5
+    # does not answer spend the whole limit, so a longer one only adds time
     answers = [solve(path, {"s": str}, 4.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []

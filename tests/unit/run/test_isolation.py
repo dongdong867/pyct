@@ -217,7 +217,8 @@ def test_a_python_hang_ends_by_its_own_alarm_before_pyct_kills_it(
         ExecutionContext(fn=spins_then_cleans_up, file=__file__, alone=True),
         random.getstate(),
         {"x": 1},
-        started + 0.2,
+        # three seconds, so a busy machine's child is in the loop before its alarm
+        started + 3,
     )
 
     # the call wrote its own ending, finally block included, well before the kill was due

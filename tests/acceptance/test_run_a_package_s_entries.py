@@ -354,12 +354,16 @@ def test_stops_a_run_past_its_budget(tmp_path: Path) -> None:
     pids = tmp_path / "pids"
     env = {"SWEEP_IMPORTS_FILE": str(tmp_path / "imports"), "SWEEP_PIDS_FILE": str(pids)}
     try:
+        began = time.monotonic()
         result = sweep(hang, "--budget", "1", env=env, timeout=170)
+        took = time.monotonic() - began
 
         assert result.returncode == 0, result.stderr
         again = row_named(result.stdout, f"{hang}.again", "price")
         assert (again["status"], again["run"]) == ("failed", None)
         assert again["reason"] == "stopped 60 s past its budget"
+        # the entry never ends by itself; the rest of the sweep is a few Python starts
+        assert 61 <= took < 100, took
         assert gone(pids)
         assert row_named(result.stdout, f"{hang}.zeta", "last")["status"] == "ran"
     finally:

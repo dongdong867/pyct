@@ -36,6 +36,8 @@ def run_speed(*argv: str, path: str | None = None) -> subprocess.CompletedProces
     )
 
 
+# one round of every measurement starts many fresh interpreters: 33 s on a Mac at a load over 100
+@pytest.mark.timeout(180)
 def test_the_script_prints_each_cost_with_its_limit_and_whether_it_held() -> None:
     finished = run_speed("--runs", "1")
 

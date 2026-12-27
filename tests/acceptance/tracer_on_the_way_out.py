@@ -5,11 +5,11 @@
 installs ``TRACER`` (``none``, ``settrace`` or ``monitoring``) and calls ``run()`` on
 ``targets/isolate/on_the_way_out.py``'s ``NAME`` with ``Isolation.IN_PROCESS``. On the first line
 event after the target's function returns or its raise leaves it, the tracer does ``ACTION``:
-``spin``, loop in Python until 0.3 s past the run's 0.5 s budget; ``sigint``, send the program a
-SIGINT; ``raise``, raise RuntimeError. Otherwise it returns at once, and the budget is 5 s. It
-prints one JSON line per try: how the run ended, whether SIGALRM's handler is the program's own
-again, whether a SIGALRM the program raises reached it, and the ``pyct deadline`` threads still
-alive. It runs without coverage.py, since the deadline raises in the tracer.
+``spin``, loop in Python until the run's 0.5 s budget ends it, 10 s past it at most; ``sigint``,
+send the program a SIGINT; ``raise``, raise RuntimeError. Otherwise it returns at once, and the
+budget is 5 s. It prints one JSON line per try: how the run ended, whether SIGALRM's handler is the
+program's own again, whether a SIGALRM the program raises reached it, and the ``pyct deadline``
+threads still alive. It runs without coverage.py, since the deadline raises in the tracer.
 """
 
 import json
@@ -110,7 +110,8 @@ def one_try(tracer: str, name: str, handler: object) -> dict[str, object]:
     budget = 0.5 if state.action == "spin" or name == "loops" else 5.0
     target = load_target(f"targets.isolate.on_the_way_out::{name}")
     state.ended = False
-    state.until = time.monotonic() + budget + 0.3
+    # read before the run's own clock starts, so far enough past it for a busy machine
+    state.until = time.monotonic() + budget + 10
     install(tracer)
     try:
         result = run(

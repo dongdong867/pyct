@@ -148,7 +148,7 @@ def test_a_guest_run_lets_a_c_call_that_holds_the_gil_run_to_its_end(name: str) 
 
     assert finished.returncode == 0, finished.stderr
     ran = json.loads(finished.stdout)
-    # the watcher needs the GIL to send, so the 0.1 s deadline waits for the call to return,
+    # the watcher needs the GIL to send, so the 1 s deadline waits for the call to return,
     # and its alarm lands as the target returns or just after
     assert ran["kind"] in (None, "timeout"), ran
     assert ran["took"] > 1.5, ran

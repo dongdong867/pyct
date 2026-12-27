@@ -47,6 +47,7 @@ def test_flips_every_fork_of_a_long_string_one_check_reads() -> None:
 def test_a_timeout_sends_the_next_input_to_the_seed_s_first_fork() -> None:
     seed = '{"n": 1, "s": "a", "t": "b", "u": "c"}'
 
+    # some asks run out of 10 s too, and the others take about 0.01 s
     result = run_pyct(HARD_FORKS_LAST, seed, "--budget", "9", "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr
