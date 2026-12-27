@@ -3,6 +3,7 @@ that gives the tracked value back in no way pyct can read."""
 
 import ast
 import asyncio
+import builtins
 import collections
 import copy
 import dataclasses
@@ -19,7 +20,8 @@ from typing import Any, NamedTuple, NoReturn
 import pytest
 
 from pyct.core.entry import losses, watch
-from pyct.core.entry.carried import MOST_PARTS
+from pyct.core.entry.carried import MOST_PARTS, may_carry
+from pyct.core.entry.in_use import answer_kind
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Downgrade, SinkItem
 from pyct.core.lists.lists import ConcolicList
@@ -169,8 +171,6 @@ def test_an_answer_that_may_give_the_value_back_is_no_loss(
         pytest.param(lambda _s: datetime.date(2020, 1, 1), id="date"),
         pytest.param(lambda _s: Box("other"), id="an instance holding another str"),
         pytest.param(lambda _s: ValueError("bad"), id="an exception's message"),
-        # one level deep: an instance the answer holds is not read
-        pytest.param(lambda s: Box(Box(s)), id="an instance in an instance"),
         pytest.param(lambda _s: [object()] * MOST_PARTS, id="a list at the bound"),
     ],
 )
@@ -314,3 +314,72 @@ def test_an_answer_is_read_through_only_for_a_call_that_can_show_a_loss(
     _ = answer(called(function)(given(value)), "f")
 
     assert len(read) == reads
+
+
+class Holds:
+    def __init__(self, value: object) -> None:
+        self.held = value
+
+
+def looped(value: object) -> list[object]:
+    """A list that holds itself before the value."""
+    found: list[object] = [None, Holds(Holds(value))]
+    found[0] = found
+    return found
+
+
+@pytest.mark.parametrize(
+    "wrapped",
+    [
+        pytest.param(lambda s: Holds(Holds(s)), id="an object in an object"),
+        pytest.param(lambda s: [Holds(s), Holds(s)], id="a list of objects"),
+        pytest.param(lambda s: {"a": Holds(s)}, id="a dict of objects"),
+        pytest.param(lambda s: Holds([[(Holds(s),)]]), id="nested containers"),
+        pytest.param(lambda s: collections.ChainMap({s: 1}), id="a chain map"),
+        pytest.param(looped, id="a cycle"),
+        pytest.param(lambda s: Holds(slice(s)), id="a slice"),
+        pytest.param(lambda s: [[Holds(0)] * MOST_PARTS], id="past the parts read"),
+    ],
+)
+def test_an_answer_that_holds_the_value_or_cannot_be_read_through_records_nothing(
+    wrapped: Callable[[str], object],
+) -> None:
+    assert not counted(wrapped)
+
+
+def test_an_answer_read_through_to_no_tracked_value_is_counted() -> None:
+    assert counted(lambda s: [Holds(Holds(1)), {"a": Holds("x")}])
+
+
+def test_the_check_reads_no_builtin_the_target_patched(monkeypatch: pytest.MonkeyPatch) -> None:
+    called_next: list[object] = []
+    python_s_next = next
+
+    def patched(*args: Any) -> object:
+        called_next.append(args)
+        return python_s_next(*args)
+
+    answered = Holds([1])
+    with monkeypatch.context() as patch:
+        patch.setattr(builtins, "next", patched)
+        called_next.clear()
+        carries = may_carry(answered)
+        called = len(called_next)
+
+    assert (carries, called) == (False, 0)
+
+
+def test_the_type_of_an_answer_is_named_past_its_metaclass() -> None:
+    read: list[str] = []
+
+    class Meta(type):
+        @property
+        def __name__(cls) -> str:  # pyrefly: ignore[bad-override]
+            read.append("name")
+            return "Patched"
+
+    class Named(metaclass=Meta):
+        pass
+
+    assert answer_kind(Named()) == "a Named"
+    assert read == []

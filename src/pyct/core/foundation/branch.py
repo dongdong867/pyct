@@ -186,7 +186,10 @@ class Downgrade:
     that changed a tracked list or dict it was given, the place of each such argument among
     those the watch was given, its receiver at 0 (`pyct.core.entry.changed_arguments`).
     ``not_plain`` says a watched call's answer was not plain data, as None or an object, which
-    no rewrite stands for.
+    no rewrite stands for. Such a downgrade is a note for the reader of the results: apart from
+    the downgrade line, the missed line's source and the skip line, a run does what it would
+    without it. It escapes no walk key, no call counts it as recorded inside itself, a
+    condition's sources are read past it, and a check of model code takes no reason from it.
     """
 
     name: str

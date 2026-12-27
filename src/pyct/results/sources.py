@@ -368,9 +368,11 @@ class _Reading:
             pending.extend(reversed(list(ast.iter_child_nodes(node))))
 
     def _lost_in(self, node: ast.AST, carried: frozenset[str]) -> bool:
-        """Whether an input recorded a downgrade of this part at its site, noted as a lost
-        source of the first name the part reads: a call's by the name the call writes, or by
-        the last name after its dot, and a call's, an operator's or a subscript's by a dunder."""
+        """Whether the reading ends at this part: an input recorded a downgrade of it at its
+        site, noted as a lost source of the first name the part reads: a call's by the name the
+        call writes, or by the last name after its dot, and a call's, an operator's or a
+        subscript's by a dunder. One whose answers were all not plain is noted and read past,
+        so the sources behind it are found (`Downgrade.not_plain`)."""
         if not isinstance(node, _LOSES):
             return False
         names = self.origins.lost.get((node.lineno, node.col_offset), {})
@@ -378,10 +380,10 @@ class _Reading:
         matched = [name for name in names if name in written or _dunder(name)]
         if not matched:
             return False
+        plain = [each for each in matched if not names[each]]
         name = _first_name(node, carried)
-        not_plain = all(names[each] for each in matched)
-        self._add(SourceKind.LOST, name, node, matched[0], not_plain=not_plain)
-        return True
+        self._add(SourceKind.LOST, name, node, (plain or matched)[0], not_plain=not plain)
+        return bool(plain)
 
     def _add(
         self,

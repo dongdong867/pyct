@@ -139,7 +139,9 @@ class Tally:
             if live is not None and live is not self and not placed:
                 kept = isinstance(item, Downgrade)
                 live.append(item if kept else Downgrade(name=item.lost_as, site=item.site))
-                escapes.RECORDED[0] += 1
+                # no watched call counts a note alone (`Downgrade.not_plain`)
+                if not (kept and item.not_plain):
+                    escapes.RECORDED[0] += 1
             return
         if isinstance(item, Branch):
             self._fork(item)

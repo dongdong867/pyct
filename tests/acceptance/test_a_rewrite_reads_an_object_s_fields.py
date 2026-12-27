@@ -230,3 +230,13 @@ def test_a_run_without_rewrites_builds_no_rewrites_tool(monkeypatch: pytest.Monk
     assert failure is not None
     assert failure.kind is FailureKind.TARGET_RAISED
     assert failure.detail.startswith("ValueError: ")
+
+
+def test_a_call_that_answered_none_in_a_rewrite_refuses_nothing() -> None:
+    # a plain list's append answers None, which the expression compares, on either side
+    expression = f"({READS_CODE}) == ([].append(order.code) is None)"
+
+    ran = run_rewrites(PAY, order_seed(), FakeRewrites([expression]))
+
+    assert not any("pyct does not follow" in line for line in llm_said(ran.said))
+    assert f"{PAY_AT}: {TOOK}" in llm_said(ran.said)

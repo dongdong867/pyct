@@ -133,7 +133,11 @@ def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | s
 def _not_followed(result: ExecutionResult, file: str) -> str | None:
     """Why a run whose own code recorded a downgrade gives no ask, or None."""
     names = list(
-        dict.fromkeys(entry.name for entry in result.downgrades if entry.site.file == file)
+        dict.fromkeys(
+            entry.name
+            for entry in result.downgrades
+            if entry.site.file == file and not entry.not_plain
+        )
     )
     return f"pyct does not follow {', '.join(names)}" if names else None
 

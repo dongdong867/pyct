@@ -1,34 +1,33 @@
 """Whether an answer that is not plain data may still give a tracked value back, which a watched
 call's loss is judged by (`pyct.core.entry.watch`).
 
-The check reads the answer and, one level deep, what it holds: the items of a list, tuple, set,
-frozenset, dict or deque, a dict's keys and values both, the values of its instance ``__dict__``
-and of the slots a class's ``__slots__`` made, and an exception's ``args``. A container among
-those has its items read too. Each is read through the reader Python's own base type has, so no
-code of the target's runs: no property, ``__getattr__``, ``__iter__``, ``==`` or ``repr``.
+The check reads the answer and what it holds, at any depth, up to `MOST_PARTS` parts in all,
+each object once: the items of a list, tuple, set, frozenset, dict or deque, a dict's keys and
+values both, the values of its instance ``__dict__`` and of the slots a class's ``__slots__``
+made, and an exception's ``args``. Each is read through the reader Python's own base type has,
+so no code of the target's runs: no property, ``__getattr__``, ``__iter__``, ``==`` or ``repr``.
 
-It cannot tell, and answers that the answer may carry the value, for a part that keeps what it
-gives out of this reach: an iterator, an awaitable, a callable, a class included, an iterable
-whose ``__iter__`` is written in C and is no container named above, a container or an instance
-that holds more than `MOST_PARTS`, and anything whose reading raises. The members a class
-written in C defines, as ``re.Match.string``, are not read.
+A tracked value found means the answer carries it. It cannot tell, and answers that the answer
+may carry the value, past `MOST_PARTS` parts, and at a part that keeps what it gives out of this
+reach: an iterator, an awaitable, a callable, a class included, a slice, an iterable whose
+``__iter__`` is written in C and is no container named above, and anything whose reading raises.
+The members a class written in C defines, as ``re.Match.string``, are not read.
 """
 
 from __future__ import annotations
 
 import collections
 import contextlib
-import itertools
 import types
 from typing import Any
 
 from pyct.core.entry.bases import TRACKED_CLASSES
 
 # Python's own, which the check reads while the target's call runs
-_any, _id, _issubclass, _len, _list, _type = any, id, issubclass, len, list, type
-_dict, _islice = dict, itertools.islice
-
-# the most items, attributes or slots read of one container or instance
+_any, _id, _issubclass, _len, _list, _next, _set = any, id, issubclass, len, list, next, set
+_dict, _slice, _type = dict, slice, type
+_AttributeError, _BaseException, _Exception = AttributeError, BaseException, Exception
+# the most parts read of one answer
 MOST_PARTS = 64
 # the containers whose items are read, each through its own base type
 _CONTAINERS = (list, tuple, set, frozenset, dict, collections.deque)
@@ -49,23 +48,31 @@ _DICT_READERS = (types.GetSetDescriptorType, types.MemberDescriptorType)
 
 def may_carry(answer: object) -> bool:
     """Whether ``answer`` may give a tracked value back, or the check cannot tell."""
-    with contextlib.suppress(Exception):
-        if _tracked(answer) or _hides(_type(answer)):
-            return True
-        items, attributes = _items(answer), _attributes(answer)
-        if items is None or attributes is None:
-            return True
-        return _any(_part_may_carry(part) for part in (*items, *attributes))
+    with contextlib.suppress(_Exception):
+        return _reads_as_carrying(answer)
     return True
 
 
-def _part_may_carry(part: object) -> bool:
-    """Whether what the answer holds is tracked, keeps what it gives to itself, or is a container
-    of such. An instance among them is not read."""
-    if _tracked(part) or _hides(_type(part)):
-        return True
-    items = _items(part)
-    return items is None or _any(_tracked(each) or _hides(_type(each)) for each in items)
+def _reads_as_carrying(answer: object) -> bool:
+    """Whether reading the answer and what it holds finds a tracked value, or a part the check
+    cannot read, or more than `MOST_PARTS` parts."""
+    pending, read, parts = [answer], _set(), 0
+    while pending:
+        each = pending.pop()
+        if _id(each) in read:
+            continue
+        read.add(_id(each))
+        if _tracked(each) or _hides(_type(each)):
+            return True
+        items, attributes = _items(each), _attributes(each)
+        if items is None or attributes is None:
+            return True
+        parts += _len(items) + _len(attributes)
+        if parts > MOST_PARTS:
+            return True
+        pending += items
+        pending += attributes
+    return False
 
 
 def _tracked(value: object) -> bool:
@@ -75,7 +82,7 @@ def _tracked(value: object) -> bool:
 
 def _hides(kind: type) -> bool:
     """Whether a ``kind`` gives out values the check cannot read."""
-    if _any(_defined(kind, name) is not None for name in _HIDING):
+    if kind is _slice or _any(_defined(kind, name) is not None for name in _HIDING):
         return True
     if _issubclass(kind, (*_CONTAINERS, *_DATA)):
         return False
@@ -99,7 +106,7 @@ def _items(value: object) -> list[object] | None:
     """A container's items, a dict's keys then values, none for any other value; None for one
     that holds more than `MOST_PARTS`."""
     kind = _type(value)
-    base: Any = next((each for each in _CONTAINERS if _issubclass(kind, each)), None)
+    base: Any = _next((each for each in _CONTAINERS if _issubclass(kind, each)), None)
     if base is None:
         return []
     if base.__len__(value) > MOST_PARTS:
@@ -114,7 +121,7 @@ def _attributes(value: object) -> list[object] | None:
     `MOST_PARTS`, or when its ``__dict__`` is not one Python made."""
     found: list[object] = []
     order = MRO_OF(_type(value))
-    holding = next((each for each in order if "__dict__" in NAMESPACE_OF(each)), None)
+    holding = _next((each for each in order if "__dict__" in NAMESPACE_OF(each)), None)
     if holding is not None:
         reader = NAMESPACE_OF(holding)["__dict__"]
         held = reader.__get__(value) if _issubclass(_type(reader), _DICT_READERS) else None
@@ -123,7 +130,7 @@ def _attributes(value: object) -> list[object] | None:
         found += _dict.values(held)
     for owner in order:
         found += _slots(value, owner)
-    if _issubclass(_type(value), BaseException):
+    if _issubclass(_type(value), _BaseException):
         found += _ARGS_OF(value)
     return found if _len(found) <= MOST_PARTS else None
 
@@ -136,6 +143,6 @@ def _slots(value: object, owner: type) -> list[object]:
         return found
     for slot in namespace.values():
         if _type(slot) is types.MemberDescriptorType and slot.__objclass__ is owner:
-            with contextlib.suppress(AttributeError):
+            with contextlib.suppress(_AttributeError):
                 found.append(slot.__get__(value))
     return found

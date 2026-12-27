@@ -46,19 +46,27 @@ def stands_for(answer: object) -> bool:
     return all(type(item) in ANSWER_TYPES for item in cast("list[object]", answer))
 
 
+# Python's own, read while the target's call runs
+_id, _next, _type = id, next, type
+# a type's name as `type` keeps it, past any metaclass's lookup
+_NAME_OF = type.__dict__["__name__"].__get__
+
+
 def answer_kind(answer: object) -> str:
     """An answer a version cannot stand for (`stands_for`), in plain words, such as ``None``,
     ``a dict`` or ``a list that holds None``."""
-    kind = type(answer)
+    kind = _type(answer)
     if kind is list or kind is tuple:
         items = cast("list[object]", answer)
-        held = next(item for item in items if type(item) not in ANSWER_TYPES)
+        # by identity: comparing types would run a metaclass's `__eq__`
+        kinds = tuple(map(_id, ANSWER_TYPES))
+        held = _next(item for item in items if _id(_type(item)) not in kinds)
         return f"a {kind.__name__} that holds {_kind_of(held)}"
     return _kind_of(answer)
 
 
 def _kind_of(value: object) -> str:
-    return "None" if value is None else f"a {type(value).__name__}"
+    return "None" if value is None else f"a {_NAME_OF(_type(value))}"
 
 
 def answer_items(answer: object) -> list[object]:

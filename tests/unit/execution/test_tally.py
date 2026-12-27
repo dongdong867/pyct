@@ -447,3 +447,21 @@ def test_an_entry_is_not_plain_only_while_every_call_it_counts_is(
 
     [entry] = tally.counted()
     assert (entry.count, entry.not_plain) == (len(calls), expected)
+
+
+@pytest.mark.parametrize(("not_plain", "counted"), [(True, 0), (False, 1)])
+def test_a_note_from_a_call_that_is_over_counts_as_nothing_recorded(
+    not_plain: bool, counted: int
+) -> None:
+    over, live = Tally(), Tally()
+    over.seal()
+    live.go_live()
+    before = escapes.RECORDED[0]
+
+    over.append(Downgrade("f", SITE, not_plain=not_plain))
+    recorded = escapes.RECORDED[0] - before
+    live.seal()
+
+    # the line still names it, and a live call's own count of a plain one goes with it
+    assert [entry.name for entry in live.counted()] == ["f"]
+    assert (recorded > 0) is bool(counted)

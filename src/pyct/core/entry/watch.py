@@ -330,11 +330,11 @@ def _lost_by(top: _Open, result: object) -> bool:
 
 def _lose_not_plain(top: _Open, name: str, result: object) -> None:
     """Record the loss of a judged call whose answer is not plain data, which no version stands
-    for (`pyct.core.entry.losses.unfit_call`)."""
+    for (`pyct.core.entry.losses.unfit_call`). It is a note alone (`Downgrade`), so it goes into
+    the sink as it is, past `escapes.lost`: no walk key escapes, and no call around counts it."""
     lost = Downgrade(name=name, site=caller_site(), not_plain=True)
     losses.unfit_call(lost, top.callee, result)
-    tracked = top.tracked
-    escapes.lost(tracked.sink, lost, (tracked,))  # pyrefly: ignore[missing-attribute]
+    top.tracked.sink.append(lost)  # pyrefly: ignore[missing-attribute]
 
 
 def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
