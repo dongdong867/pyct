@@ -10,10 +10,17 @@ import pytest
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.connection import Connection
-from pyct.llm.rewrites import CONCRETE, SUMMARIES, TIGHT, LlmRewrites, request_text
+from pyct.llm.rewrites import (
+    CONCRETE,
+    SAME_TYPE,
+    SUMMARIES,
+    TIGHT,
+    LlmRewrites,
+    request_text,
+)
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
-from pyct.rewrite.condition import FORM
+from pyct.rewrite.condition import FORM, IMPOSSIBLE_FORM
 from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 from tests.acceptance.llm_stub import NO_RECORDING
@@ -55,17 +62,30 @@ def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_for
     ) in text
     assert "The solver's answer for the condition: timeout" in text
     assert "earlier rewrites" not in text
-    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}\n\n{IMPOSSIBLE_FORM}")
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_a_request_offers_an_expression_and_a_new_number() -> None:
+def test_a_request_offers_an_expression_a_new_number_and_impossible() -> None:
     text = request_text(REQUEST)
 
     assert "or a new number with the parameters built from it" in text
-    assert "Answer with one of two forms" in FORM
+    assert "Answer with one of three forms, and nothing else. The first form is one" in text
     assert "The second form is a new integer" in NUMBER_FORM
+    assert "The third form is the word impossible, alone" in IMPOSSIBLE_FORM
+
+
+def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> None:
+    text = request_text(dataclasses.replace(REQUEST, args=(("impossible", "false"),)))
+
+    assert "Answer with one of two forms, and nothing else. The first form is one" in text
     assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+    assert "third form" not in text
+
+
+def test_a_request_says_an_input_never_changes_a_value_s_type() -> None:
+    assert "never the value's type, so a str stays a str" in SAME_TYPE
+    assert SAME_TYPE in request_text(REQUEST)
 
 
 # llm-rewrite-when-the-solver-gives-up

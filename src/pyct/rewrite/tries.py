@@ -18,7 +18,8 @@ of the lines that side guards. A reply of the number form (``pyct.rewrite.number
 through ``pyct.rewrite.number_try``: its condition is solved on the number, each input is built
 from the answer, and the check builds each further input the same way; a number-form rewrite is
 kept with its first input, which holds the number (``pyct.rewrite.kept``). A reply that got no
-answer ends the condition's tries at this moment, and so does a rewrite pyct cannot run,
+answer ends the condition's tries at this moment, and so does a reply of ``impossible``, said,
+read before either form (``pyct.rewrite.condition.says_impossible``), a rewrite pyct cannot run,
 found before an ask or after it, a spent budget, checked before the solver's
 ask, and an input that met the run's stop.
 For a condition with a fork, a rewrite whose input took the wanted side is
@@ -48,12 +49,19 @@ from pyct.intercept.model_code import Refused
 from pyct.results.llm_asks import Unanswered
 from pyct.rewrite.ask import GivenUp, Recorded, Unread, reached, recorded
 from pyct.rewrite.check import Checked, Making, Ran, check, solved
-from pyct.rewrite.condition import NO_EXPRESSION, Rewrite, expression_in, rewrite_code
+from pyct.rewrite.condition import (
+    NO_EXPRESSION,
+    Rewrite,
+    expression_in,
+    rewrite_code,
+    says_impossible,
+)
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.kinds import Kind, Kinds
 from pyct.rewrite.notes import (
     RewriteFailed,
     RewriteGivenUp,
+    RewriteImpossible,
     RewriteRead,
     RewriteSkipped,
     RewriteTook,
@@ -72,6 +80,8 @@ QUOTED = 200
 # why the condition is given up before an ask when no parameter is left that a rewrite may read,
 # each holding an object inside a list, tuple or dict
 NOTHING_READABLE = "no argument a rewrite may read"
+# why the tries end when the model's reply is ``impossible``
+SAID_IMPOSSIBLE = "the model said impossible"
 # why a try at a condition that recorded no fork fails when its input ran no missed line
 NO_GUARDED_LINE = "ran none of the lines that side guards"
 
@@ -91,9 +101,9 @@ class Around(Numbering, Protocol):
 class Tried:
     """How one condition's tries at a moment ended: whether a rewrite took the wanted side,
     whether the model was asked, and, when the tries ended early, the ask that got no answer
-    or why no try could go on. With neither, and nothing taken, the condition is given up at
-    this moment, one with no parameter a rewrite may read included. ``spent`` says the last
-    reply left no token under the limit."""
+    or why no try went on, ``SAID_IMPOSSIBLE`` after a reply of ``impossible``. With neither,
+    and nothing taken, the condition is given up at this moment, one with no parameter a rewrite
+    may read included. ``spent`` says the last reply left no token under the limit."""
 
     took: bool
     asked: bool
@@ -212,8 +222,12 @@ class Asking:
         return answer
 
     def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | TryEnded | None:
-        """One try: None when its input took the wanted side, else how it failed."""
+        """One try: None when its input took the wanted side, else how it failed, or why the tries
+        end, as a reply of ``impossible`` ends them."""
         site = self.given.condition.site
+        if says_impossible(reply.text, self.parameters):
+            around.note(RewriteImpossible(site))
+            return TryEnded(SAID_IMPOSSIBLE)
         number = number_in(reply.text)
         if number is not None:
             return self._number(number, around)

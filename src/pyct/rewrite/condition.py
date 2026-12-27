@@ -25,6 +25,10 @@ its class's special methods, and a field whose name starts and ends with
 stores (``pyct.binding.stored``), so the reply's own tree never names it. A
 parameter that holds an object inside a list, tuple or dict is one a rewrite
 may not read at all.
+
+A reply may also be the bare word ``impossible``, which says no input takes the
+wanted side (``says_impossible``). A request offers it, and a reply is read as
+it, only when no parameter has that name (``offers_impossible``).
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from __future__ import annotations
 import ast
 import math
 import types
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pyct.intercept.model_code import Refused, compile_model_code
@@ -56,9 +60,9 @@ MOST_DEPTH = 100
 CALLS = frozenset({"len", "int", "float", "str", "bool", "abs", "min", "max", "ord", "chr"})
 # what a rewrite may read, as the request's answer form says it
 FORM = (
-    "Answer with one of two forms, and nothing else. The first form is one Python expression: a"
-    " condition on the function's parameters that every input it holds for takes the side the"
-    " line needs. It may be narrower than the condition. It may read the parameters, a"
+    "The first form is one Python expression: a condition on the function's parameters that"
+    " every input it holds for takes the side the line needs. It may be narrower than the"
+    " condition. It may read the parameters, a"
     ' method\'s self among them, and their items, written x[i] or d["k"]; a field of a'
     " parameter that is an object, written order.code, one level deep, but never the object"
     " whole and never its methods; literals;"
@@ -68,6 +72,12 @@ FORM = (
     " object inside a list, tuple or dict, and passes no key function. Each operand of and, or"
     " and not runs on every input, so an operand may not raise where an earlier one would have"
     " guarded it."
+)
+# the reply that says no input takes the wanted side, and what the request says of it
+IMPOSSIBLE = "impossible"
+IMPOSSIBLE_FORM = (
+    f"The third form is the word {IMPOSSIBLE}, alone. Answer it only when the code shows that no"
+    " input takes the wanted side, along any path."
 )
 # the methods whose text reads a value's attributes
 READS_FIELDS = frozenset({"format", "format_map"})
@@ -97,8 +107,7 @@ def expression_in(text: str, parameters: Sequence[str]) -> str | None:
     line when it spans lines or holds a character a terminal reads. None when that is not one
     Python expression, or names none of ``parameters``, as prose such as ``this is not code``
     that parses as Python but is not about the function."""
-    fenced = code_blocks(text)
-    body = (fenced[0] if fenced else text).strip()
+    body = _body(text)
     if not body:
         return None
     try:
@@ -114,6 +123,25 @@ def expression_in(text: str, parameters: Sequence[str]) -> str | None:
     except RecursionError:
         # too deep to write again; the form check refuses it for its depth
         return body
+
+
+def offers_impossible(parameters: Iterable[str]) -> bool:
+    """Whether a reply on ``parameters`` may be ``IMPOSSIBLE``: false when one of them has that
+    name, in any letter case, since the word is then an expression."""
+    return all(name.lower() != IMPOSSIBLE for name in parameters)
+
+
+def says_impossible(text: str, parameters: Iterable[str]) -> bool:
+    """Whether the reply, or the text of its first code fence, is the word ``IMPOSSIBLE`` alone,
+    in any letter case, with or without a final period, where ``parameters`` leave it that
+    meaning (``offers_impossible``)."""
+    return _body(text).removesuffix(".").lower() == IMPOSSIBLE and offers_impossible(parameters)
+
+
+def _body(text: str) -> str:
+    """The text of the reply's first code fence, or the whole reply, stripped."""
+    fenced = code_blocks(text)
+    return (fenced[0] if fenced else text).strip()
 
 
 @dataclass(frozen=True)

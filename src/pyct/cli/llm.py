@@ -16,6 +16,7 @@ from pyct.rewrite.notes import (
     RewriteDropped,
     RewriteFailed,
     RewriteGivenUp,
+    RewriteImpossible,
     RewriteNote,
     RewriteRead,
     RewriteSkipped,
@@ -247,6 +248,9 @@ def _rewrite_text(note: RewriteNote) -> str:
             return f"{at}: {_took(checked)}"
         case RewriteFailed(_, attempt, reason):
             return f"{at}, try {attempt}: {reason}"
+        case RewriteImpossible():
+            said = "the model says no input takes the wanted side"
+            return f"{at}: {said}, so it is not asked about again"
         case RewriteSkipped(_, reason):
             return f"{at} skipped: {reason}"
         case RewriteGivenUp(_, reason):

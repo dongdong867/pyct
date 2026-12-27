@@ -16,7 +16,7 @@ from pyct.llm.tool import Tool
 from pyct.results.causes import Reason
 from pyct.results.llm_asks import Unanswered
 from pyct.results.record import MissWhy
-from pyct.rewrite.condition import FORM
+from pyct.rewrite.condition import FORM, IMPOSSIBLE_FORM, offers_impossible
 from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 
@@ -30,6 +30,8 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
+# what a request says an input can change
+SAME_TYPE = "An input changes a parameter's value and never the value's type, so a str stays a str."
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
     "pyct does not follow the value the condition below reads, so it recorded no branch there"
@@ -108,11 +110,12 @@ def request_text(request: RewriteRequest) -> str:
             "Parameters your condition may not read, since each holds an object inside a list,"
             " tuple or dict: " + ", ".join(request.holders)
         )
+    parts.append(SAME_TYPE)
     parts.extend(_answer(request.answer, no_fork))
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)
         parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
-    parts.extend((FORM, NUMBER_FORM))
+    parts.extend(_forms(request))
     return "\n\n".join(parts)
 
 
@@ -161,6 +164,13 @@ def _input(request: RewriteRequest, no_fork: bool) -> str:
         " arguments pyct builds it from, or as <Name object>, and a value that holds an object"
         f" inside a list, tuple or dict as <holds an object>:\n{values}{said}"
     )
+
+
+def _forms(request: RewriteRequest) -> tuple[str, ...]:
+    """The forms a reply may take, ``impossible`` among them unless a parameter has that name."""
+    offered = offers_impossible(name for name, _ in request.args)
+    count, third = ("three", (IMPOSSIBLE_FORM,)) if offered else ("two", ())
+    return (f"Answer with one of {count} forms, and nothing else. {FORM}", NUMBER_FORM, *third)
 
 
 def _side(side: Side) -> str:
