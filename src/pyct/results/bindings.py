@@ -46,13 +46,12 @@ def bound_by(
 
 def _written_at(call: ast.Call, place: int) -> ast.expr | None:
     """What a call writes at a place as its watch counts them: the callee's object at 0, then
-    each argument by position and then by keyword, but a constant, which the call passes as
-    written and its watch is never given (`pyct.intercept.watch`)."""
+    each argument from 1, by position and then by keyword, constants counted
+    (`pyct.intercept.watch`)."""
     if place == 0:
         return call.func.value if isinstance(call.func, ast.Attribute) else None
     written = [*call.args, *(keyword.value for keyword in call.keywords)]
-    given = [each for each in written if not isinstance(each, ast.Constant)]
-    return given[place - 1] if 0 < place <= len(given) else None
+    return written[place - 1] if 0 < place <= len(written) else None
 
 
 def _assigned(node: ast.AST, loop: ast.AST | None) -> Iterator[tuple[str, Binding]]:

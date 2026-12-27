@@ -1,5 +1,6 @@
-"""A version's two checks in forked children: on the recorded calls in plain Python, by position
-and by the answer's JSON text, then on the latest call with its tracked values as leaves."""
+"""A version's two checks in forked children: on the recorded calls in plain Python, each argument
+by position or by keyword, and by the answer's JSON text, then on the latest call with its
+tracked values as leaves."""
 
 import json
 import time
@@ -9,7 +10,13 @@ import pytest
 
 from pyct.core.foundation.branch import Changed, GoingIn
 from pyct.run import model_runs
-from pyct.run.version_checks import AskedRun, CompleteRun, Ended, check_version
+from pyct.run.version_checks import (
+    AskedRun,
+    CompleteRun,
+    Ended,
+    check_version,
+    written_call,
+)
 from pyct.run.version_form import compiled_version
 
 
@@ -181,3 +188,41 @@ def test_a_list_answer_of_constants_is_refused_as_not_tracked() -> None:
 
     # Then it is refused, since no item of its answer is tracked
     assert reason == "its answer on modf(3.25) is not tracked"
+
+
+def split_run(maxsplit: int) -> CompleteRun:
+    """A recorded ``split(",", "a,b,c", maxsplit=...)``, its string and ``maxsplit`` tracked."""
+    going_in = (
+        GoingIn("arg1", '","', tracked=False),
+        GoingIn("arg2", '"a,b,c"', tracked=True),
+        GoingIn("arg3", json.dumps(maxsplit), tracked=True, keyword="maxsplit"),
+    )
+    answer = json.dumps("a,b,c".split(",", maxsplit))
+    return CompleteRun(1, AskedRun(going_in, (Changed("answer", answer),)))
+
+
+def test_a_recorded_call_writes_each_keyword_argument_by_its_name() -> None:
+    assert written_call("split", split_run(1).run.going_in) == "split(',', 'a,b,c', maxsplit=1)"
+
+
+def test_a_keyword_argument_reaches_its_name_past_another_parameter_in_both_checks() -> None:
+    # Given a version with a parameter between, whose answer is tracked only where ``maxsplit``
+    # arrives as 1: by position it would land on ``flags`` in either check
+    code = (
+        "def split(pattern, string, flags=0, maxsplit=0):\n"
+        "    if maxsplit == 1:\n"
+        "        return string.split(pattern, 1)\n"
+        '    return ["a", "b", "c"]'
+    )
+
+    assert checked(code, (split_run(1),), "split") is None
+
+
+def test_a_version_that_ignores_a_keyword_argument_is_refused_with_the_call() -> None:
+    code = "def split(pattern, string, maxsplit=0):\n    return string.split(pattern)"
+
+    reason = checked(code, (split_run(1),), "split")
+
+    assert reason == (
+        "split(',', 'a,b,c', maxsplit=1) was ['a', 'b,c'], the version gave ['a', 'b', 'c']"
+    )

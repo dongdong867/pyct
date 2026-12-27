@@ -15,13 +15,15 @@ tracked value, the answer the target got, and the function it called
 `math` call's the `math` function, a watched call's its callee, a lookup's the
 method of its container's base type, such as `dict.get`. An operation's
 values going in are its receiver, then its other operands and arguments, read
-after the operation; a watched call's are the arguments the watch was given,
-each written as JSON text when it was given, while its call has started fewer
-than `MOST_RUNS` times in the input, and, for a bound method or a method
+after the operation; a watched call's are every argument of the call, a constant
+as not tracked and a keyword argument with its name, each written as JSON text
+as the watch is given it, a constant along with them, while its call has started
+fewer than `MOST_RUNS` times in the input, and, for a bound method or a method
 written in C that belongs to an object, its receiver first; a lookup's are its
-container, then the arguments it got. A watched call's run also holds each tracked list or dict
-it changed, as JSON text after the call, under its place's name among the values going in
-(`Arguments`). A lookup's run is recorded only for an answer that is plain data
+container, then the arguments it got. A watched call's run also holds each
+tracked list or dict it changed, as JSON text after the call, under its place's
+name among the values going in (`pyct.core.entry.going_in.Arguments`). A
+lookup's run is recorded only for an answer that is plain data
 (`is_plain_data`). A run is kept only when each value
 is plain JSON data shorter than `MOST_VALUE`, a tuple not being such data
 but for an answer whose type is exactly ``tuple``, written as a JSON array, and
@@ -44,12 +46,19 @@ import contextlib
 import dataclasses
 import functools
 import types
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 from pyct.core.entry import in_use
-from pyct.core.entry.bases import TRACKED_CLASSES
+from pyct.core.entry.going_in import (
+    Arguments,
+    all_written,
+    by_keyword,
+    changes_of,
+    operand_values,
+    written,
+)
 from pyct.core.entry.in_use import ANSWER, VERSIONS_IN_USE
-from pyct.core.entry.plain_json import answer_text, json_text
+from pyct.core.entry.plain_json import answer_text
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE, RUN_COUNT, VALUE_COUNT
 from pyct.core.foundation.branch import (
     BranchSink,
@@ -159,7 +168,9 @@ def _operation(lost: Downgrade, operands: tuple[object, ...], answer: object) ->
         Arguments(operands),
         answer,
         lambda: operation_callee(_type(operands[0]), lost.name),
-        lambda callee: _run(lost, LossKind.OPERATION, _values(operands), _answered(answer), callee),
+        lambda callee: _run(
+            lost, LossKind.OPERATION, operand_values(operands), _answered(answer), callee
+        ),
     )[0]
 
 
@@ -208,7 +219,7 @@ def _called(
     function was called and is not asked about, as a watched call's run does."""
 
     def run(found: Callee | None) -> LossRun | None:
-        values = _values(args)
+        values = operand_values(args)
         if values is None and kind is LossKind.CALL:
             values = ()
         return _run(lost, kind, values, _answered(answer), found)
@@ -272,27 +283,6 @@ def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
     return None
 
 
-def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:
-    """``values`` with an argument the watch was given added, as JSON text, or None when it is not
-    kept."""
-    with contextlib.suppress(Exception):
-        text = json_text(value, MOST_VALUE)
-        if text is not None:
-            values.append(GoingIn(f"arg{len(values) + 1}", text, _type(value) in TRACKED_CLASSES))
-            return values
-    return None
-
-
-@dataclasses.dataclass(frozen=True)
-class Arguments:
-    """A call's arguments besides what the watch wrote: as it was given them, for a function with
-    a version in use, and each list or dict it changed, by its position among them, a receiver
-    first (`pyct.core.entry.changed_arguments`)."""
-
-    given: Sequence[object] | None = None
-    changed: tuple[tuple[int, object], ...] = ()
-
-
 def call_lost(
     lost: Downgrade,
     values: list[GoingIn] | None,
@@ -313,31 +303,16 @@ def call_lost(
         return answer, False
 
     def run(found: Callee | None) -> LossRun | None:
-        kept = values if values is not None else _all_written(given or [])
-        changes = _changes(kept, held.changed)
+        kept = values if values is not None else all_written(given or [])
+        # values that were not kept, none or a part of the call's, have no keyword to take
+        if kept:
+            kept = by_keyword(kept, held.keywords)
+        changes = changes_of(kept, held.changed)
         if changes is None:
             kept, changes = None, ()
         return _run(lost, LossKind.CALL, tuple(kept or ()), _answered(answer, changes), found)
 
     return _heard(lost, held, answer, lambda: callee_of(callee), run)
-
-
-def _changes(
-    values: Sequence[GoingIn] | None, changed: tuple[tuple[int, object], ...]
-) -> tuple[Changed, ...] | None:
-    """Each changed list or dict as its JSON text after the call, under its name among
-    ``values``; None when ``values`` or a text is not kept."""
-    if not changed:
-        return ()
-    if values is None:
-        return None
-    changes = []
-    for at, each in changed:
-        text = json_text(each, MOST_VALUE)
-        if text is None:
-            return None
-        changes.append(Changed(values[at].name, text))
-    return tuple(changes)
 
 
 def _unkept(lost: Downgrade, callee: object) -> bool:
@@ -350,16 +325,6 @@ def _unkept(lost: Downgrade, callee: object) -> bool:
             and written([], receivers[0]) is None
         )
     return False
-
-
-def _all_written(given: Sequence[object]) -> list[GoingIn] | None:
-    """Each argument as `written` writes it, or None when one is not kept."""
-    values: list[GoingIn] | None = []
-    for value in given:
-        if values is None:
-            return None
-        values = written(values, value)
-    return values
 
 
 def _heard(
@@ -375,8 +340,7 @@ def _heard(
     found = functools.cache(_named(callee))
     got, drop, stood = answer, None, False
     if _LOSSES.versions:
-        given, changed = arguments.given, arguments.changed
-        made = load_calls_in_use().answered(lost, found(), given, answer, changed)
+        made = load_calls_in_use().answered(lost, found(), arguments, answer)
         got, drop, stood = made.got, made.drop, made.stood
     at = _record(lost, lambda: run(found()), past=drop is not None)
     sink = _LOSSES.sink
@@ -435,17 +399,6 @@ def _answered(answer: object, changes: tuple[Changed, ...] = ()) -> tuple[Change
     return None if text is None else (Changed(ANSWER, text), *changes)
 
 
-def _values(operands: tuple[object, ...]) -> tuple[GoingIn, ...] | None:
-    """Each operand as a value going in, by its position, or None when one is not kept."""
-    values = []
-    for at, value in enumerate(operands, start=1):
-        text = json_text(value, MOST_VALUE)
-        if text is None:
-            return None
-        values.append(GoingIn(f"arg{at}", text, _type(value) in TRACKED_CLASSES))
-    return tuple(values)
-
-
 def callee_of(callee: object) -> Callee | None:
     """A watched call's callee by its module and qualified name, and a Python function's code's
     file and first line, read through Python's own types alone, so no code of the target's runs:
@@ -487,11 +440,12 @@ _TYPE_QUALNAME = type.__dict__["__qualname__"].__get__
 
 def size(run: LossRun) -> int:
     """What a run counts against `MOST_TEXT`: the characters of its file,
-    its name, its kind, its names and values and its callee's names, `RUN_COUNT` for the run
-    and `VALUE_COUNT` for each value."""
+    its name, its kind, its names, keywords and values and its callee's names,
+    `RUN_COUNT` for the run and `VALUE_COUNT` for each value."""
     values = [(each.name, each.value) for each in run.going_in]
     values += [(each.name, each.value) for each in run.changed]
     counted = sum(len(name) + len(value) + VALUE_COUNT for name, value in values)
+    counted += sum(len(each.keyword or "") for each in run.going_in)
     callee = run.callee
     named = 0 if callee is None else len(callee.module) + len(callee.qualname)
     named += 0 if callee is None or callee.file is None else len(callee.file) + 20

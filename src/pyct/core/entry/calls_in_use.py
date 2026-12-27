@@ -9,7 +9,8 @@ version and the input's call runs alone, so that a plain run loads none of
 it. While the input is live and its call runs alone, each time a loss site
 calls a function with a version in use, the target's real answer is
 computed as it would be with no version, then the version is called on the
-values going in as they are, tracked ones included, by position: an
+values going in as they are, tracked ones included, each keyword argument of a
+watched call by its name and the others by position: an
 operation's receiver and other operands, a `math` call's arguments, or a
 watched call's receiver and arguments as the watch was given them, each
 list or dict as a copy made then (`pyct.core.entry.in_use.as_it_went_in`).
@@ -59,12 +60,14 @@ from dataclasses import dataclass
 from typing import Any, cast, override
 
 from pyct.core.entry import changed_arguments, in_use
+from pyct.core.entry.going_in import Arguments
 from pyct.core.entry.in_use import (
     VERSION_SECONDS,
     VERSIONS_IN_USE,
     VersionInUse,
     VersionTimeLimitError,
     answer_items,
+    as_passed,
     changed_parts,
     stands_for,
 )
@@ -134,45 +137,38 @@ class Answered:
 
 
 def answered(
-    lost: Downgrade,
-    callee: Callee | None,
-    values: Sequence[object] | None,
-    real: object,
-    changed: Sequence[tuple[int, object]] = (),
+    lost: Downgrade, callee: Callee | None, arguments: Arguments, real: object
 ) -> Answered:
-    """What the target gets at the loss ``lost`` of a call of ``callee``, given the values going
-    in, None when none were kept, the real answer, and each list or dict the call changed by its
-    position among the values: the real answer tracked on a match, else the real answer."""
+    """What the target gets at the loss ``lost`` of a call of ``callee``, given its arguments, the
+    values going in None when none were kept, and the real answer: the real answer tracked on a
+    match, else the real answer."""
     with contextlib.suppress(Exception):
         name = None if callee is None else callee.name
-        if name is None or not in_use_now(name) or not _applies(values, real, changed):
+        if name is None or not in_use_now(name) or not _applies(arguments, real):
             return Answered(real)
-        return _versioned(lost.site, name, cast(Sequence[object], values), real, changed)
+        return _versioned(lost.site, name, arguments, real)
     return Answered(real)
 
 
-def _applies(values: Sequence[object] | None, real: object, changed: Sequence[object]) -> bool:
+def _applies(arguments: Arguments, real: object) -> bool:
     """Whether the version is tried on this call: no version running, the values going in kept,
     and a real answer a version can stand for or a list or dict the call changed."""
     return (
-        in_use.USING.forming is None and values is not None and (stands_for(real) or bool(changed))
+        in_use.USING.forming is None
+        and arguments.given is not None
+        and (stands_for(real) or bool(arguments.changed))
     )
 
 
-def _versioned(
-    site: Site,
-    name: str,
-    values: Sequence[object],
-    real: object,
-    changed: Sequence[tuple[int, object]],
-) -> Answered:
-    """The version run on a copy of each of ``values`` at the site, which leaves ``values`` as the
+def _versioned(site: Site, name: str, arguments: Arguments, real: object) -> Answered:
+    """The version run at the site on a copy of each value going in, which leaves those as the
     call was given them for the run a drop is recorded with, and its answer and changed copies
     compared with the real ones."""
+    values = cast(Sequence[object], arguments.given)
     ran = [in_use.as_it_went_in(each) for each in values]
     started = time.monotonic()
     try:
-        got = placed_at(site, lambda: _running(name, LIVE.versions[name], ran))
+        got = placed_at(site, lambda: _running(name, LIVE.versions[name], ran, arguments.keywords))
     except VersionTimeLimitError:
         return Answered(real, _dropped(site, name, real, "", DropReason.TIMEOUT))
     except Exception as error:
@@ -187,10 +183,10 @@ def _versioned(
     text = answer_text(got)
     if text is None or text != answer_text(real):
         return Answered(real, _dropped(site, name, real, _written(got), DropReason.MISMATCH))
-    drop = _changed_otherwise(site, name, ran, changed)
+    drop = _changed_otherwise(site, name, ran, arguments.changed)
     if drop is not None:
         return Answered(real, drop)
-    stood = [_tracked_change(name, ran[at], container) for at, container in changed]
+    stood = [_tracked_change(name, ran[at], each) for at, each in arguments.changed]
     return Answered(_tracked_answer(name, got, real), None, bool(stood) and all(stood))
 
 
@@ -271,12 +267,15 @@ def _made(got: object, real: object) -> object:
     return type(tracked).made(cast(int, real), tracked.expression, tracked.sink)
 
 
-def _running(name: str, version: VersionInUse, values: Sequence[object]) -> object:
+def _running(
+    name: str, version: VersionInUse, values: Sequence[object], keywords: Sequence[str]
+) -> object:
     """The answer of the version of ``name`` for the values going in, each fork it records
     naming it."""
+    positional, named = as_passed(values, keywords)
     in_use.USING.forming = name
     try:
-        return version.version(*values)
+        return version.version(*positional, **named)
     finally:
         in_use.USING.forming = None
 

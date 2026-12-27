@@ -18,6 +18,7 @@ from pyct.core.entry.recorded import MOST_RUNS
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import Downgrade, LossRun, SinkItem, VersionDrop
+from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
 
@@ -210,4 +211,49 @@ def test_a_bound_method_s_version_is_called_with_its_receiver_first() -> None:
         at = answer(called("abc".find)(given(c)), "find")
 
     assert (at, seen) == (1, [("abc", "b")])
+    assert [item for item in sink if type(item) is VersionDrop] == []
+
+
+def appended(first: int, items: list[object]) -> None:
+    """A Python function outside the target's package, which adds to its list through the base
+    type, so pyct does not follow the change."""
+    list.append(items, first)
+
+
+def appending(first: int, items: list[object]) -> None:
+    # the item written back is read through the tracked list, so it carries a term
+    items[0] = items[0]
+    items.append(first)
+
+
+def test_a_version_gets_a_constant_before_the_list_the_call_changes() -> None:
+    name = f"{appended.__module__}.appended"
+    with using(name, appending) as sink:
+        items = ConcolicList.made([3], "items", sink)
+        answer(called(appended, ((1, 7),))(7, given(items)), "appended")
+
+    # the version matched: no drop, no downgrade, and the list stays tracked
+    assert [item for item in sink if type(item) is VersionDrop] == []
+    assert downgrades(sink) == []
+    assert type(list.__getitem__(items, 0)) is ConcolicInt
+    assert list.copy(items) == [3, 7]
+
+
+def tail(s: str, start: int = 0) -> str:
+    """A Python function outside the target's package, with a parameter a call can name."""
+    return str.__getitem__(s, slice(int.__index__(start), None))
+
+
+def test_a_version_gets_each_keyword_argument_by_its_name() -> None:
+    def later(s: str, stop: int = 0, start: int = 0) -> object:
+        assert stop == 0
+        return s[start:]
+
+    with using(f"{tail.__module__}.tail", later) as sink:
+        s = ConcolicStr.made("abc", "s", sink)
+        n = ConcolicInt.made(1, expression="n", sink=sink)
+        t = answer(called(tail, (), ("start",))(given(s), start=given(n)), "tail")
+
+    assert type(t) is ConcolicStr
+    assert str(t) == "bc"
     assert [item for item in sink if type(item) is VersionDrop] == []

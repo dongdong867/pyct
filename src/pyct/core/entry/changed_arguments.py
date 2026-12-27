@@ -4,8 +4,7 @@ call answers (`pyct.core.entry.watch`).
 A value the call is given has three counts, each with one function here:
 
 - its place, in `Downgrade.changed`: the callee's receiver at 0, when its callee has one, then
-  each argument from 1 as the call writes it, a constant left out since the call passes it as
-  written (`pyct.intercept.watch`);
+  each argument from 1 as the call writes it, constants counted (`pyct.intercept.watch`);
 - its position among the values the watch wrote, a receiver first, where an argument comes at
   its place less ``first``, the place of the first value (`position`);
 - its number in a line, counted from 1 with a receiver as 1 (`argument_number`).

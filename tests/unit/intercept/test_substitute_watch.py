@@ -25,11 +25,17 @@ def watched(source: str) -> str:
             "f(a, b)",
             "__pyct_answer__(__pyct_called__(f)(__pyct_given__(a), __pyct_given__(b)), 'f')",
         ),
-        ("f(a, 1)", "__pyct_answer__(__pyct_called__(f)(__pyct_given__(a), 1), 'f')"),
-        ("f(1, a)", "__pyct_answer__(__pyct_called__(f)(1, __pyct_given__(a)), 'f')"),
+        ("f(a, 1)", "__pyct_answer__(__pyct_called__(f, ((2, 1),))(__pyct_given__(a), 1), 'f')"),
+        ("f(1, a)", "__pyct_answer__(__pyct_called__(f, ((1, 1),))(1, __pyct_given__(a)), 'f')"),
         (
             "f(a, k=b)",
-            "__pyct_answer__(__pyct_called__(f)(__pyct_given__(a), k=__pyct_given__(b)), 'f')",
+            "__pyct_answer__(__pyct_called__(f, (), ('k',))"
+            "(__pyct_given__(a), k=__pyct_given__(b)), 'f')",
+        ),
+        (
+            "f(',', a, k=1)",
+            "__pyct_answer__(__pyct_called__(f, ((1, ','), (3, 1)), ('k',))"
+            "(',', __pyct_given__(a), k=1), 'f')",
         ),
         (
             "math.factorial(n)",
@@ -119,6 +125,12 @@ def test_the_call_stays_the_call_written_with_its_own_nodes() -> None:
         "f(a,\n [g(m or 1,\n 2) for m in y])",
         "(a or\n b)(c)",
         "(f if t else\n g)(\n x)",
+        "f(',',\n a)",
+        "f(a,\n k=1)",
+        "(a or\n b)(1, c)",
+        "f(a or b,\n 1)",
+        "f(x\n.w,\n 1)",
+        "(x\n.y)(a,\n k=1)",
     ],
 )
 def test_a_watched_call_spread_over_lines_lines_up(source: str) -> None:

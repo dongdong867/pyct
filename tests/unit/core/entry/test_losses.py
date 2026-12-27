@@ -9,6 +9,7 @@ import urllib.parse
 from collections.abc import Iterator
 
 from pyct.core.entry import losses, substitutes
+from pyct.core.entry.going_in import written
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE
 from pyct.core.foundation.branch import (
     Callee,
@@ -156,7 +157,7 @@ def test_a_tuple_subclass_answer_records_no_run() -> None:
     with live() as sink:
         s = ConcolicStr.made("http://a/b", expression="s", sink=sink)
         lost = Downgrade("urlsplit", Site(__file__, here(), 0))
-        _ = losses.call_lost(lost, losses.written([], s), answer, urllib.parse.urlsplit)
+        _ = losses.call_lost(lost, written([], s), answer, urllib.parse.urlsplit)
 
     assert runs(sink) == []
 
@@ -211,6 +212,14 @@ def test_the_runs_share_what_the_input_s_recorded_runs_may_count() -> None:
         _ = 13 >> n
 
     assert runs(sink) == []
+
+
+def test_a_value_s_keyword_counts_toward_its_run_s_size() -> None:
+    def run(keyword: str | None) -> LossRun:
+        going_in = (GoingIn("arg1", "1", tracked=True, keyword=keyword),)
+        return LossRun(Site("m.py", 1, 0), "f", LossKind.CALL, going_in, ())
+
+    assert losses.size(run("maxsplit")) == losses.size(run(None)) + len("maxsplit")
 
 
 def test_no_input_live_records_nothing() -> None:

@@ -62,6 +62,24 @@ def test_a_loss_run_reads_back_as_it_was_written_among_the_other_facts() -> None
     assert (reading.problem, reading.bound) == (None, None)
 
 
+def test_a_keyword_argument_s_name_crosses_the_journal() -> None:
+    named = LossRun(
+        SITE,
+        "split",
+        LossKind.CALL,
+        (
+            GoingIn("arg1", '"a,b"', tracked=True),
+            GoingIn("arg2", "1", tracked=False, keyword="maxsplit"),
+        ),
+        (Changed("answer", '["a", "b"]'),),
+    )
+    buffer = bytearray(RECORDS + 8192 + ROOM)
+
+    JournalWriter(buffer, runs=ROOM).loss(named)
+
+    assert read(buffer).losses == (named,)
+
+
 def test_a_writer_with_no_room_for_runs_drops_each_and_goes_on() -> None:
     buffer = bytearray(RECORDS + 8192)
     writer = JournalWriter(buffer)
