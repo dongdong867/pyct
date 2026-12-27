@@ -397,25 +397,28 @@ def test_a_number_form_reply_builds_a_str_where_the_seed_holds_none(
     assert type(built.args["value"]) is str
 
 
+@pytest.mark.parametrize("name", ["text", "s"], ids=["its own name", "the target's name"])
 def test_an_expression_reaches_a_helper_s_side_that_needs_none(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
     monkeypatch.setattr(model_runs, "running", lambda: 1)
     code = (
         'import re\n\n\ndef first_word(s):\n    found = re.match("[a-z]+", s)\n'
         "    return found.group() if found else None\n\n\n"
-        'def label(text):\n    if text is None:\n        return "none"\n    return text\n\n\n'
+        f'def label({name}):\n    if {name} is None:\n        return "none"\n'
+        f"    return {name}\n\n\n"
         "def via(s):\n    return label(first_word(s))\n"
     )
-    (tmp_path / "none_in_helper.py").write_text(code)
+    module = f"none_in_helper_{name}"
+    (tmp_path / f"{module}.py").write_text(code)
     monkeypatch.syspath_prepend(str(tmp_path))
     provider = FakeRewrites(["s == '123'"])
 
-    ran = run_rewrites("none_in_helper::via", {"s": "abc"}, provider)
+    ran = run_rewrites(f"{module}::via", {"s": "abc"}, provider)
 
     # the request shows the helper's code and the target's input, which stays a str
     [request] = provider.requests
-    assert request.code.startswith("def label(text):") and "def via" not in request.code
+    assert request.code.startswith(f"def label({name}):") and "def via" not in request.code
     assert request.args == (("s", '"abc"'),)
     [found] = [record for record in ran.records if 11 in record.covered_lines]
     assert (found.source, found.args) == (Source.SUMMARY, {"s": "123"})

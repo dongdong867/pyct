@@ -61,8 +61,8 @@ MOST_DEPTH = 100
 CALLS = frozenset({"len", "int", "float", "str", "bool", "abs", "min", "max", "ord", "chr"})
 # what a rewrite may read, as the request's answer form says it
 FORM = (
-    "The first form is one Python expression: a condition on the function's parameters that"
-    " every input it holds for takes the side the line needs. It may be narrower than the"
+    "The first form is one Python expression: a condition on the tested function's parameters"
+    " that every input it holds for takes the side the line needs. It may be narrower than the"
     " condition. It may read the parameters, a"
     ' method\'s self among them, and their items, written x[i] or d["k"]; a field of a'
     " parameter that is an object, written order.code, one level deep, but never the object"

@@ -30,13 +30,19 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
-# what a request says, below its input, an answer can change of a value's type. The request may
-# show the code of a function the target calls, whose own parameters this says nothing of
+# what a request says above the code it shows, which may be a helper's and not the target's own
+CODE_SHOWN = (
+    "The code of the function that holds the condition. If that is a function the tested one calls,"
+    " its parameters are its own, here and in the condition, and not the input's, even under the"
+    " same name:"
+)
+# what a request says, below its input, an answer can change of a value's type. It says nothing of
+# the own parameters of a function the target calls
 TYPE_CHANGES = (
     "Each parameter in the input above keeps its value's type, unless you build it from a new"
     " number, which gives an int, float, str or bool. No answer turns one of these parameters into"
-    " None. A value the code computes, such as one it passes to another function, can still be"
-    " None or of another type."
+    " None. A value the code computes, such as one the tested function passes to another function,"
+    " can still be None or of another type."
 )
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
@@ -54,18 +60,18 @@ OTHER_PATH = (
     " inputs reach it along another path, one you read from the code."
 )
 TIGHT = (
-    "Write an expression on the parameters, or a new number with the parameters built from it,"
-    " that is equivalent to the condition or narrower, never wider than the condition, so that"
-    " every input it holds for reaches the condition and takes the wanted side. Leave a value"
-    " free only where every value it allows meets the condition, such as `n > 10` for the"
-    " condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow many"
-    " inputs, not one."
+    "Write an expression on the tested function's parameters, or a new number with the parameters"
+    " built from it, that is equivalent to the condition or narrower, never wider than the"
+    " condition, so that every input it holds for reaches the condition and takes the wanted side."
+    " Leave a value free only where every value it allows meets the condition, such as `n > 10`"
+    " for the condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow"
+    " many inputs, not one."
 )
 CONCRETE = (
-    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
-    " that each input meeting it reaches the condition and takes the wanted side. The solver"
-    " could not answer an earlier expression of yours, so fix each value this one reads to a"
-    ' concrete one, such as `s == "1e-30"`.'
+    "Write an expression on the tested function's parameters that is equivalent to the condition"
+    " or narrower, so that each input meeting it reaches the condition and takes the wanted side."
+    " The solver could not answer an earlier expression of yours, so fix each value this one reads"
+    ' to a concrete one, such as `s == "1e-30"`.'
 )
 # what a request says of the operations the solver handles, left out once the solver gave up
 SOLVER_HANDLES = (
@@ -105,11 +111,8 @@ def request_text(request: RewriteRequest) -> str:
         f"Condition at {request.place}: {request.condition.text}\n"
         f"Wanted side: {_side(request.condition)}",
     ]
-    if request.earlier:
-        listed = "\n".join(f"{each.text}: {_side(each)}" for each in request.earlier)
-        took = "that input's path took" if no_fork else "the path took before it"
-        parts.append(f"The conditions {took}, nearest last:\n{listed}")
-    parts.append(f"The function's code:\n```python\n{request.code}\n```")
+    parts.extend(_earlier(request, no_fork))
+    parts.append(f"{CODE_SHOWN}\n```python\n{request.code}\n```")
     parts.append(_input(request, no_fork))
     if request.holders:
         parts.append(
@@ -144,6 +147,15 @@ def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
 
 def _operations_named(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
     return () if _solver_gave_up(tries) else (SOLVER_HANDLES,)
+
+
+def _earlier(request: RewriteRequest, no_fork: bool) -> tuple[str, ...]:
+    """The earlier conditions of the path, none when it took none."""
+    if not request.earlier:
+        return ()
+    listed = "\n".join(f"{each.text}: {_side(each)}" for each in request.earlier)
+    took = "that input's path took" if no_fork else "the path took before it"
+    return (f"The conditions {took}, each in its own function's names, nearest last:\n{listed}",)
 
 
 def _answer(answer: str, no_fork: bool) -> tuple[str, ...]:

@@ -85,6 +85,25 @@ def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> No
     assert "third form" not in text
 
 
+CONCRETE_TRY = EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True)
+
+
+@pytest.mark.parametrize("answer", ["timeout", "no fork"])
+@pytest.mark.parametrize("tries", [(), (CONCRETE_TRY,)], ids=["first", "retry"])
+def test_a_request_tells_the_tested_function_s_parameters_from_those_of_the_code_it_shows(
+    answer: str, tries: tuple[EarlierTry, ...]
+) -> None:
+    text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=tries))
+
+    assert (
+        "The code of the function that holds the condition. If that is a function the tested one"
+        " calls, its parameters are its own, here and in the condition, and not the input's, even"
+        f" under the same name:\n```python\n{REQUEST.code}\n```"
+    ) in text
+    assert "Write an expression on the tested function's parameters" in text
+    assert "is one Python expression: a condition on the tested function's parameters" in text
+
+
 @pytest.mark.parametrize(
     "request_made",
     [
@@ -103,8 +122,8 @@ def test_a_request_says_below_its_input_how_the_input_s_types_can_change(
     said = (
         "Each parameter in the input above keeps its value's type, unless you build it from a new"
         " number, which gives an int, float, str or bool. No answer turns one of these parameters"
-        " into None. A value the code computes, such as one it passes to another function, can"
-        " still be None or of another type."
+        " into None. A value the code computes, such as one the tested function passes to"
+        " another function, can still be None or of another type."
     )
     name, value = request_made.args[-1]
     assert 0 < text.index(f"\n{name} = {value}") < text.index(said)
@@ -268,7 +287,7 @@ def test_a_no_fork_request_says_pyct_does_not_follow_the_value_and_asks_for_anot
     assert NOT_FOLLOWED in text
     assert "could not answer" not in text
     assert "The solver's answer" not in text
-    assert 'The conditions that input\'s path took, nearest last:\ns.startswith("-"): true' in text
+    assert 'each in its own function\'s names, nearest last:\ns.startswith("-"): true' in text
     assert "An input that ran the condition, each value as JSON" in text
     assert OTHER_PATH in text
     assert NOT_FOLLOWED not in request_text(REQUEST)
