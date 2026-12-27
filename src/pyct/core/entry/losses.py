@@ -314,17 +314,21 @@ def call_lost(
     """A watched call's loss: the arguments the watch wrote, its answer, its callee, and its
     ``arguments`` besides. What the target gets, and whether a version stood for the call. Past
     the call's first starts the watch writes none, and its run, recorded only when a version is
-    dropped on it, is written from the arguments as it was given them. When the receiver or a
-    changed list or dict is not kept, the run has no values, which says the function was called
-    and is not asked about. A call that changed one records its run whatever its answer."""
+    dropped on it, is written from the arguments as it was given them. When the receiver is not
+    kept, or an argument or a changed list or dict of a call that changed one, the run has no
+    values, which says the function was called and is not asked about. A call that changed one
+    records its run whatever its answer."""
     held = arguments or Arguments()
     given = held.given
-    known = held.changed or values is not None or given is not None
+    # a changed list or dict with nothing written and nothing unkept is past the first starts
+    known = values is not None or given is not None or bool(held.changed and held.unkept)
     if _LOSSES.sink is None or not (known or _unkept(lost, callee)):
         return answer, False
 
     def run(found: Callee | None) -> LossRun | None:
-        kept = values if values is not None else all_written(given or [])
+        kept = values
+        if kept is None and given is not None:
+            kept = all_written(given)
         # values that were not kept, none or a part of the call's, have no keyword to take
         if kept:
             kept = by_keyword(kept, held.keywords)

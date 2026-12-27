@@ -2,13 +2,15 @@
 its run: each argument the watch was given, as it was given, the answer, and the callee's names."""
 
 import contextlib
+import functools
 import re
 import sys
 import types
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 
+from pyct.core.dicts.dicts import ConcolicDict
 from pyct.core.entry import losses, watch
 from pyct.core.entry.recorded import MOST_RUNS
 from pyct.core.entry.watch import answer, called, given
@@ -258,7 +260,7 @@ def told(s: str, constant: object) -> str:
 
 
 @pytest.mark.parametrize("constant", [..., 2j, b"a"], ids=["ellipsis", "complex", "bytes"])
-def test_a_constant_json_cannot_hold_leaves_the_call_with_no_recorded_run(
+def test_a_constant_json_cannot_hold_leaves_the_call_with_no_values_recorded(
     constant: object,
 ) -> None:
     with live() as sink:
@@ -268,9 +270,10 @@ def test_a_constant_json_cannot_hold_leaves_the_call_with_no_recorded_run(
         answer(called(appended, ((1, constant),))(constant, given(items)), "appended")
         written = answer(called(told, ((2, constant),))(given(s), constant), "told")
 
-    # both calls record their loss, neither a run, and neither raises
-    assert [each.name for each in sink if isinstance(each, Downgrade)] == ["appended", "told"]
-    assert runs(sink) == []
+    # both calls record their loss and neither raises; the one that changed a list records a run
+    # with no values, the other none
+    assert {each.name for each in sink if isinstance(each, Downgrade)} == {"appended", "told"}
+    assert [(run.name, run.going_in) for run in runs(sink)] == [("appended", ())]
     assert written == "y"
 
 
@@ -288,3 +291,76 @@ def test_a_keyword_call_whose_receiver_is_not_kept_records_a_run_with_no_values(
     assert run.changed == (Changed("answer", '["x", "y"]'),)
     assert run.callee == Callee("re", "Pattern.split")
     assert [each.name for each in sink if isinstance(each, Downgrade)] == ["p.split"]
+
+
+def grown(items: list[int], other: object) -> int:
+    """A Python function outside the target's package, which adds to its list through the base
+    type, so pyct does not follow the change."""
+    list.append(items, 0)
+    return 7
+
+
+def filled(entries: dict[str, int], other: object) -> int:
+    """`grown` for a dict."""
+    dict.__setitem__(entries, "z", 0)
+    return 7
+
+
+def changing(kind: str, sink: list[SinkItem]) -> tuple[Callable[..., int], object, str]:
+    """The function that adds to a tracked list or dict, that list or dict, and its name in the
+    function's parameters."""
+    if kind == "list":
+        return grown, ConcolicList.made([3], "xs", sink), "items"
+    return filled, ConcolicDict.made({"a": 1}, "d", sink), "entries"
+
+
+@pytest.mark.parametrize("kind", ["list", "dict"])
+@pytest.mark.parametrize("order", ["after", "before"])
+@pytest.mark.parametrize("passed", ["by position", "by keyword"])
+def test_a_changed_container_beside_an_argument_not_kept_records_a_run_with_no_values(
+    kind: str, order: str, passed: str
+) -> None:
+    with live() as sink:
+        function, container, name = changing(kind, sink)
+        # "before" passes the argument that is not kept first, which takes both by keyword
+        by_name = {name: container, "other": object()}
+        if order == "before":
+            by_name = dict(reversed(by_name.items()))
+        if passed == "by keyword":
+            watched = called(function, (), tuple(by_name))
+            got = answer(watched(**{key: given(value) for key, value in by_name.items()}), "f")
+        elif order == "after":
+            got = answer(called(function)(given(container), given(object())), "f")
+        else:
+            swapped = functools.partial(lambda f, other, held: f(held, other), function)
+            got = answer(called(swapped)(given(object()), given(container)), "f")
+
+    assert got == 7
+    assert len(container) == 2  # pyrefly: ignore[bad-argument-type]
+    [run] = runs(sink)
+    assert (run.going_in, run.changed) == ((), (Changed("answer", "7"),))
+    # the loss, by the name the call writes, and the change, by its callee's
+    assert "f" in {each.name for each in sink if isinstance(each, Downgrade)}
+
+
+def test_a_changed_dict_beside_kept_arguments_records_each_of_them() -> None:
+    with live() as sink:
+        entries = ConcolicDict.made({"a": 1}, "d", sink)
+        answer(called(filled)(given(entries), given(2)), "filled")
+
+    [run] = runs(sink)
+    assert [each.name for each in run.going_in] == ["arg1", "arg2"]
+    assert run.changed == (Changed("answer", "7"), Changed("arg1", '{"a": 1, "z": 0}'))
+
+
+def test_a_change_past_the_calls_the_site_writes_for_records_no_run() -> None:
+    with live() as sink:
+        tracked = ConcolicList.made([3], "items", sink)
+        # one call site: its first calls take plain lists and lose nothing
+        for items in [[3]] * MOST_RUNS + [tracked]:
+            answer(called(grown)(given(items), given(0)), "grown")
+
+    # the change is named, and no run: the arguments were not written, which says nothing about
+    # whether JSON could hold them
+    assert {each.name for each in sink if isinstance(each, Downgrade)} == {"grown"}
+    assert runs(sink) == []

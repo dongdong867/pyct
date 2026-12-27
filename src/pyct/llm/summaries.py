@@ -138,7 +138,9 @@ def _form(request: SummaryRequest) -> str:
         "Answer with one fenced Python code block that defines one function and nothing else: a"
         f" version of {function} of any name, which takes the function's parameters in its"
         " order, a method's receiver first as self, each parameter a bare name with a literal"
-        " default when the function has one, and returns the function's answer. Its body may"
+        " default when the function has one, and returns the function's answer. A parameter the"
+        " real function lets a call pass by keyword keeps the real function's name, since a"
+        " recorded call, or a later one, may pass it that way. Its body may"
         " assign to names and use if, for, while, break, continue, pass, return, and raise of a"
         " built-in exception class. It may read its parameters, the names it assigns, and their"
         ' items, written x[i] or d["k"]; literals; comparisons; and, or, not; arithmetic;'

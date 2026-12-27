@@ -110,7 +110,8 @@ class _Open:
     place is past, the place of its first value and whether it checks the tracked
     lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
     own method (`pyct.core.entry.changed_arguments`), and the identity of each argument it is
-    given that is not a constant."""
+    given that is not a constant, and whether an argument it was writing as JSON text was not
+    kept."""
 
     __slots__ = (
         "at",
@@ -128,6 +129,7 @@ class _Open:
         "place",
         "skipped",
         "tracked",
+        "unkept",
         "values",
     )
 
@@ -146,6 +148,7 @@ class _Open:
         self.count = count
         self.callee: object = None
         self.values: list[GoingIn] | None = None
+        self.unkept = False
         self.given: list[object] | None = None
         # identities alone: the caller holds each argument until the call returns
         self.passed: list[int] = []
@@ -252,6 +255,7 @@ def _keep(call: _Open, value: object) -> None:
     runs, and as it went in, for a function with a version in use."""
     if call.values is not None:
         call.values = written(call.values, value)
+        call.unkept = call.values is None
     if call.given is not None:
         call.given.append(as_it_went_in(value))
 
@@ -338,7 +342,7 @@ def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_argumen
     is recorded unless a version in use stood for it."""
     _pass_constants(top)
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
-    arguments = Arguments(top.given, at, top.keywords)
+    arguments = Arguments(top.given, at, top.keywords, top.unkept)
     got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
     if changed and not stood:
         changed_arguments.record(changed, top.callee, lost.name)
