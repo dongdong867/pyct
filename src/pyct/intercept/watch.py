@@ -10,7 +10,10 @@ names, ``__pyct_called__(f, ((1, ','),), ('maxsplit',))`` for
 ``f(',', s, maxsplit=n)``, both left off the end when empty. The text is the
 callee as the call writes it, which names the downgrade a loss records
 (`pyct.results.sources.written_name`, which a no-fork condition's sources read
-it back by).
+it back by). A call that is a statement by itself, as ``print(s)`` is, leaves its
+answer unused, which ``__pyct_answer__`` is told by a third argument,
+``True``. Any other call's answer goes on to the code around it, as in
+``_ = f(s)``, ``await f(s)`` and ``f(s) or g()``.
 
 A call is watched when its arguments are written out (`calls.written_out`),
 at least one is not a constant, and it calls a function pyct leaves to
@@ -72,6 +75,14 @@ def watched(call: ast.Call, parts: Parts, reserved: frozenset[str]) -> ast.Call:
     call.args = passed[:count]
     outer = ast.Call(func=answer, args=[call, text], keywords=[])
     return ast.copy_location(outer, call)
+
+
+def mark_unused(statement: ast.Expr) -> None:
+    """Tell the watch that the target leaves unused the answer of a watched call that is the whole
+    statement, placed where the call's name is."""
+    watching = statement.value
+    if isinstance(watching, ast.Call) and answered(watching):
+        watching.args.append(ast.copy_location(ast.Constant(value=True), watching))
 
 
 def answered(node: ast.AST) -> bool:

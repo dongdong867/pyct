@@ -1,6 +1,8 @@
 """A watched call: a tracked argument and a plain answer record a downgrade named as written."""
 
+import ast
 import contextlib
+import logging
 import math
 import sys
 import threading
@@ -14,6 +16,7 @@ from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Branch, Downgrade, SinkItem
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
+from pyct.intercept.substitute import substitute
 
 
 @pytest.fixture(autouse=True)
@@ -306,3 +309,13 @@ def test_a_dict_subclass_with_its_own_get_keeps_its_callee() -> None:
     assert called(callee) is callee
     assert answer(called(callee)(given(s)), "get") == 5
     assert [item for item in sink if isinstance(item, Branch)] == []
+
+
+def test_print_and_a_library_call_written_as_statements_record_nothing() -> None:
+    sink: list[SinkItem] = []
+    source = "print(x)\nlogging.getLogger('pyct.tests').debug(x)\n"
+    code = compile(substitute(ast.parse(source)), "m.py", "exec")
+
+    exec(code, {"x": tracked(3, sink), "logging": logging})
+
+    assert lost(sink) == []

@@ -6,7 +6,8 @@ and gives back a plain one.
 ``called`` notes that a call starts and whether pyct can see inside its
 callee, and takes the call's constant arguments, each by its place, and its
 keyword names, each argument that is not a constant passes through ``given``,
-and ``answer`` reads the call's answer. The callee runs from the target's own
+and ``answer`` reads the call's answer, told when the call is a statement by
+itself, whose answer the target leaves unused. The callee runs from the target's own
 frame, with no frame of pyct's above it, and every function here hands back
 what it was given, but for a plain dict's own `get`, which ``called`` hands
 back as the router that reads it as a lookup (`pyct.core.entry.lookups`), and
@@ -247,11 +248,17 @@ def _keep(call: _Open, value: object) -> None:
 
 
 def answer[Result](
-    result: Result, name: str, /, *, _ending: Callable[[], bool] = sys.is_finalizing
+    result: Result,
+    name: str,
+    unused: bool = False,
+    /,
+    *,
+    _ending: Callable[[], bool] = sys.is_finalizing,
 ) -> Result:
     """The call's answer, handed back, once a change it made to a tracked list or dict it was
     given is recorded, unless a version in use stood for the call, and a loss it shows, under
-    ``name``."""
+    ``name``. ``unused`` says the call is a statement by itself, so no code of the target's
+    reads the answer."""
     if _ending():
         return result
     calls = _calls()
