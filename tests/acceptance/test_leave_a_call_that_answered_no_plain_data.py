@@ -9,7 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from tests.acceptance.llm_stub import Stub, llm_lines, llm_run, serving
+from tests.acceptance.harness import run_pyct
+from tests.acceptance.llm_stub import (
+    KEY_VARIABLES,
+    Stub,
+    llm_env,
+    llm_lines,
+    llm_run,
+    serving,
+)
 
 REGEX = "targets.why.regex::matches"
 NAMED = "targets.why.named_or_not"
@@ -66,3 +74,50 @@ def test_a_function_that_answered_none_and_a_str_is_asked_about_once(
     # only the calls that answered plain data are shown
     assert "-> None" not in request
     assert not any("unicodedata.name skipped" in line for line in llm_lines(result.stderr))
+
+
+# a function outside the target's package that adds to its list past pyct
+HELPER = """\
+def grow(items, other):
+    list.append(items, 0)
+    return 7
+"""
+# the seed passes a value JSON cannot hold, and the flip of `n == 5` passes one it can
+GROWS = """\
+import helper
+
+
+def run(xs: list[int], n: int) -> str:
+    if n == 5:
+        other = 1
+    else:
+        other = object()
+    if helper.grow(xs, other) == 8:
+        return "never"
+    return "grown"
+"""
+
+
+def test_a_function_whose_first_run_kept_no_values_is_asked_about_once_one_does(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "helper.py").write_text(HELPER)
+    (tmp_path / "grows").mkdir()
+    (tmp_path / "grows" / "__init__.py").write_text("")
+    (tmp_path / "grows" / "app.py").write_text(GROWS)
+    with serving(Stub()) as stub:
+        env = {**llm_env(tmp_path / "cache", stub.port), "PYTHONPATH": str(tmp_path)}
+        result = run_pyct(
+            "grows.app::run",
+            "--args",
+            '{"xs": [1], "n": 0}',
+            "--llm",
+            "rewrites",
+            unset=KEY_VARIABLES,
+            env=env,
+        )
+
+    assert result.returncode == 0, result.stderr
+    assert len(stub.received) == 1
+    assert "grow([1], 1) -> 7" in str(stub.received[0].body)
+    assert not any("helper.grow skipped" in line for line in llm_lines(result.stderr))

@@ -176,19 +176,6 @@ def test_a_function_whose_answer_is_a_tuple_or_list_of_answers_gets_an_ask(answe
             "the answer is a list that holds None",
             id="None in a list",
         ),
-        pytest.param(
-            LossRun(
-                Site(FILE, 37, 8),
-                "__contains__",
-                LossKind.CALL,
-                (),
-                (Changed("answer", "false"),),
-                Callee("builtins", "set.__contains__"),
-            ),
-            "builtins.set.__contains__",
-            "no recorded run",
-            id="no values kept",
-        ),
     ],
 )
 def test_a_function_a_version_cannot_stand_for_is_skipped_and_said_once(
@@ -263,3 +250,88 @@ def test_an_entry_is_skipped_while_its_function_waits_for_its_turn() -> None:
 
     assert outcomes == (Outcome.SKIPPED, Outcome.SKIPPED)
     assert fake.requests == []
+
+
+SIZED = "helper.grow"
+
+
+def grown(*, kept: bool, line: int = 37) -> LossRun:
+    """A run of ``SIZED`` at the line, with the values going in ``kept`` or none."""
+    ins = (GoingIn("arg1", "[1]", tracked=True),) if kept else ()
+    changed = (Changed("answer", "7"),)
+    return LossRun(
+        Site(FILE, line, 8), "grow", LossKind.CALL, ins, changed, Callee("helper", "grow")
+    )
+
+
+def unfit(words: str) -> LossRun:
+    return LossRun(
+        Site(FILE, 38, 8), "grow", LossKind.CALL, (), (), Callee("helper", "grow"), words
+    )
+
+
+@pytest.mark.parametrize("first", [False, True], ids=["no values first", "values first"])
+def test_a_function_with_a_run_that_kept_values_is_asked_about_once(first: bool) -> None:
+    fake, notes = Fake(), []
+    summaries = tool(fake, notes)
+    records = [record(grown(kept=first)), record(grown(kept=not first))]
+
+    summaries.between(heard(summaries, records[:1]))
+    summaries.between(heard(summaries, records))
+    summaries.close()
+
+    assert places(fake) == [SIZED]
+    assert not any(isinstance(note, VersionSkipped) for note in notes)
+
+
+@pytest.mark.parametrize(
+    ("runs", "reason"),
+    [
+        pytest.param((grown(kept=False),), "no recorded run", id="no values"),
+        pytest.param((unfit("None"), grown(kept=False)), "the answer is None", id="unfit first"),
+        pytest.param((grown(kept=False), unfit("None")), "no recorded run", id="no values first"),
+    ],
+)
+def test_a_function_with_no_run_to_ask_about_is_said_once_as_the_run_ends(
+    runs: tuple[LossRun, ...], reason: str
+) -> None:
+    fake, notes = Fake(), []
+    summaries = tool(fake, notes)
+    records = [record(each) for each in runs]
+
+    summaries.between(heard(summaries, records))
+    assert notes == []
+    summaries.close()
+
+    assert fake.requests == []
+    assert notes == [VersionSkipped(SIZED, reason)]
+
+
+def test_a_kept_version_is_looked_up_once_a_run_keeps_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake, notes = Fake(), []
+    summaries = tool(fake, notes)
+    looked: list[str] = []
+    monkeypatch.setattr(summaries, "from_cache", lambda function, run: looked.append(function.name))
+    records = [record(grown(kept=False)), record(grown(kept=True))]
+
+    summaries.between(heard(summaries, records[:1]))
+    assert looked == []
+    summaries.between(heard(summaries, records))
+
+    assert looked == [SIZED]
+
+
+def test_a_site_whose_runs_kept_no_values_names_its_function_once_another_keeps_them() -> None:
+    fake, notes = Fake(), []
+    summaries = tool(fake, notes)
+    without, with_values = Site(FILE, 39, 8), Site(FILE, 37, 8)
+
+    summaries.heard(record(grown(kept=False, line=39)), 1)
+    before = summaries.calls.came(without)
+    summaries.heard(record(grown(kept=True)), 2)
+
+    # no turn is waited for until a run keeps values; then both sites wait with the function
+    assert before is Outcome.GAVE_UP
+    assert summaries.calls.came(without) is summaries.calls.came(with_values) is Outcome.SKIPPED

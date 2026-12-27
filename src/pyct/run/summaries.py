@@ -268,10 +268,10 @@ class Summaries:
         return self.calls.timed_out(fork)
 
     def close(self) -> None:
-        """The run ends: each function no call of which answered plain data is said skipped, and
-        no version of its is in use any more."""
-        for name, what in self.calls.functions.unfit_only():
-            self.say_once(VersionSkipped(name, f"the answer is {what}"))
+        """The run ends: each function with no run to ask about is said skipped, and no version of
+        its is in use any more."""
+        for name, why in self.calls.functions.never_ready():
+            self.say_once(VersionSkipped(name, why))
         self.calls.in_use.close()
 
     def _refused(self, state: FunctionState, reason: str) -> None:
