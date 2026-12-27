@@ -279,8 +279,7 @@ def answer[Result](
     tracked = top.tracked
     # read before the answer is judged: a list or dict the check reads may be one the call changed
     changed = [] if top.noted is None else changed_arguments.changed(top.noted)
-    plain = losses.is_plain_data(result)
-    shows = _shows(top, result, plain, plain_only or bool(changed))
+    shows, plain = _shows(top, result, plain_only or bool(changed))
     if not shows and not changed:
         return result
     if shows and not plain:
@@ -299,17 +298,19 @@ def answer[Result](
     return result
 
 
-def _shows(top: _Open, result: object, plain: bool, plain_only: bool) -> bool:
-    """Whether the answer of a judged call shows a loss: the call took a tracked value and
-    recorded nothing, and the answer is plain data, or one the target reads that lost the value
-    (`_lost_by`). Only a plain answer shows one where ``plain_only`` says so, as for a call that
-    changed a list or dict, which its change names, and from a tracked list's or dict's own
-    method, which pyct follows."""
+def _shows(top: _Open, result: object, plain_only: bool) -> tuple[bool, bool]:
+    """Whether the answer of a call shows a loss, and whether that answer is plain data. It shows
+    one when the call took a tracked value and recorded nothing, and the answer is plain data,
+    or one the target reads that lost the value (`_lost_by`). Only a plain answer shows one
+    where ``plain_only`` says so, as for a call that changed a list or dict, which its change
+    names, and from a tracked list's or dict's own method, which pyct follows. The answer of any
+    other call is not read: reading it through costs as much as it is long."""
     if top.tracked is None or escapes.RECORDED[0] != top.count:
-        return False
-    if plain:
-        return True
-    return not plain_only and top.checks and (result is None or _lost_by(top, result))
+        return False, False
+    if losses.is_plain_data(result):
+        return True, True
+    lost = not plain_only and top.checks and (result is None or _lost_by(top, result))
+    return lost, False
 
 
 def _lost_by(top: _Open, result: object) -> bool:

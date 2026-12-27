@@ -18,12 +18,13 @@ from typing import Any, NamedTuple, NoReturn
 
 import pytest
 
-from pyct.core.entry import watch
+from pyct.core.entry import losses, watch
 from pyct.core.entry.carried import MOST_PARTS
 from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Downgrade, SinkItem
 from pyct.core.lists.lists import ConcolicList
 from pyct.core.strs.strs import ConcolicStr
+from pyct.execution.tally import Tally
 from pyct.intercept.substitute import substitute
 
 
@@ -267,3 +268,49 @@ def test_a_getattr_of_a_written_name_counts_only_a_plain_answer(
     exec(code, values)
 
     assert names(sink) == expected
+
+
+def _whole(value: object) -> object:
+    return [1, 2]
+
+
+def _forked(value: object) -> object:
+    # a comparison of a tracked str the call makes records a fork
+    return [1] if value == "ab" else []
+
+
+def _downgraded(value: object) -> object:
+    # `len` here is Python's own, which records a downgrade on a tracked str
+    return [len(value)]  # pyrefly: ignore[bad-argument-type]
+
+
+@pytest.mark.parametrize(
+    ("function", "tracked", "reads"),
+    [
+        pytest.param(_whole, True, 1, id="a judged call, once"),
+        pytest.param(_whole, False, 0, id="no tracked argument"),
+        pytest.param(_forked, True, 0, id="a fork inside"),
+        pytest.param(_downgraded, True, 0, id="a downgrade inside"),
+    ],
+)
+def test_an_answer_is_read_through_only_for_a_call_that_can_show_a_loss(
+    monkeypatch: pytest.MonkeyPatch,
+    function: Callable[[object], object],
+    tracked: bool,
+    reads: int,
+) -> None:
+    # reading an answer through costs as much as it is long, so the reads are counted
+    read: list[object] = []
+    is_plain_data = losses.is_plain_data
+
+    def counting(value: object) -> bool:
+        read.append(value)
+        return is_plain_data(value)
+
+    monkeypatch.setattr(losses, "is_plain_data", counting)
+    # a tally counts each fork it records, as a live input's sink does
+    value = ConcolicStr.made("ab", expression="s", sink=Tally()) if tracked else 3
+
+    _ = answer(called(function)(given(value)), "f")
+
+    assert len(read) == reads
