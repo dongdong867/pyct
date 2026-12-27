@@ -12,7 +12,6 @@ from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.connection import Connection
 from pyct.llm.rewrites import (
     CONCRETE,
-    SAME_TYPE,
     SUMMARIES,
     TIGHT,
     LlmRewrites,
@@ -73,6 +72,8 @@ def test_a_request_offers_an_expression_a_new_number_and_impossible() -> None:
     assert "Answer with one of three forms, and nothing else. The first form is one" in text
     assert "The second form is a new integer" in NUMBER_FORM
     assert "The third form is the word impossible, alone" in IMPOSSIBLE_FORM
+    # None may meet a condition no answer gives it to, so the word is about an answer's inputs
+    assert "no input the other two forms can give takes the wanted side" in IMPOSSIBLE_FORM
 
 
 def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> None:
@@ -83,9 +84,14 @@ def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> No
     assert "third form" not in text
 
 
-def test_a_request_says_an_input_never_changes_a_value_s_type() -> None:
-    assert "never the value's type, so a str stays a str" in SAME_TYPE
-    assert SAME_TYPE in request_text(REQUEST)
+def test_a_request_says_only_a_new_number_changes_a_value_s_type_and_none_gives_none() -> None:
+    text = request_text(REQUEST)
+
+    assert (
+        "A parameter keeps its value's type, unless you build it from a new number, which gives an"
+        " int, float, str or bool. No answer turns a parameter into None." in text
+    )
+    assert "never the value's type" not in text
 
 
 # llm-rewrite-when-the-solver-gives-up

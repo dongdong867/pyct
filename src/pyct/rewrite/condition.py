@@ -77,7 +77,7 @@ FORM = (
 IMPOSSIBLE = "impossible"
 IMPOSSIBLE_FORM = (
     f"The third form is the word {IMPOSSIBLE}, alone. Answer it only when the code shows that no"
-    " input takes the wanted side, along any path."
+    " input the other two forms can give takes the wanted side, along any path."
 )
 # the methods whose text reads a value's attributes
 READS_FIELDS = frozenset({"format", "format_map"})

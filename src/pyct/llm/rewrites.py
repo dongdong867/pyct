@@ -30,8 +30,11 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
-# what a request says an input can change
-SAME_TYPE = "An input changes a parameter's value and never the value's type, so a str stays a str."
+# what a request says an answer can change of a value's type
+TYPE_CHANGES = (
+    "A parameter keeps its value's type, unless you build it from a new number, which gives an"
+    " int, float, str or bool. No answer turns a parameter into None."
+)
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
     "pyct does not follow the value the condition below reads, so it recorded no branch there"
@@ -110,7 +113,7 @@ def request_text(request: RewriteRequest) -> str:
             "Parameters your condition may not read, since each holds an object inside a list,"
             " tuple or dict: " + ", ".join(request.holders)
         )
-    parts.append(SAME_TYPE)
+    parts.append(TYPE_CHANGES)
     parts.extend(_answer(request.answer, no_fork))
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)

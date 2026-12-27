@@ -473,3 +473,19 @@ def test_the_solver_s_own_input_still_takes_a_side_called_impossible(
     [taken] = [at for at, record in enumerate(ran.records, 1) if 6 in record.covered_lines]
     assert ran.said.index(f"input {taken}") > said
     assert ran.records[taken - 1].source is Source.SOLVER
+
+
+def test_a_number_form_reply_builds_a_str_where_the_seed_holds_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+    code = "def given(value):\n    if value is None:\n        return 0\n    return 1\n"
+    (tmp_path / "none_seed.py").write_text(code)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    provider = FakeRewrites(["n: int\nn > 3\nvalue = str(n)"])
+
+    ran = run_rewrites("none_seed::given", {"value": None}, provider)
+
+    [built] = [record for record in ran.records if 4 in record.covered_lines]
+    assert built.source is Source.SUMMARY
+    assert type(built.args["value"]) is str
