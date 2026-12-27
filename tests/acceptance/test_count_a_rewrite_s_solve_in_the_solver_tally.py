@@ -15,6 +15,7 @@ from pyct.run import loop as loop_module
 from pyct.run import rewrites as rewrites_module
 from pyct.solver.answer import Answer
 from tests.acceptance.llm_rewrites import (
+    SHORT,
     FakeRewrites,
     one_thread,  # noqa: F401
     run_rewrites,
@@ -49,7 +50,7 @@ def seen_solves(monkeypatch: pytest.MonkeyPatch) -> Seen:
     return seen
 
 
-# Given `float(s) == 1e-30`, which cvc5 runs out of a 1 s limit on, and a rewrite that is the
+# Given `float(s) == 1e-30`, which cvc5 runs out of its limit on, and a rewrite that is the
 # same expression
 # When each of the rewrite's tries asks the solver alone
 # Then each timeout counts in the rewrite tally, with its seconds, and in the passes' tally none
@@ -66,7 +67,9 @@ def test_each_solve_a_rewrite_s_tries_make_counts_in_its_own_tally(seen_solves: 
     assert tally.counts.timeout > 0
     timeouts = sum(seconds for answer, seconds in seen_solves if answer == "timeout")
     expected = timeouts - ran.result.solver_seconds.timeout
-    assert abs(tally.seconds.timeout - expected) < 0.5
+    # the two clocks differ by little on each solve, and a solve left out, or counted twice,
+    # moves the tally by its whole limit
+    assert abs(tally.seconds.timeout - expected) < SHORT.solver_timeout.seconds / 2
 
 
 # Given a rewrite the solver answers
@@ -117,9 +120,9 @@ def test_a_rewrite_that_never_reaches_the_solver_adds_no_tally() -> None:
     assert ran.result.rewrite_solves is None
 
 
-# Given `float(s) == 1e-30`, which cvc5 runs out of a 1 s limit on, and a reply that is the same
+# Given `float(s) == 1e-30`, which cvc5 runs out of a 3 s limit on, and a reply that is the same
 # expression
-# When pyct runs it with `--llm summaries --solver-timeout 1`
+# When pyct runs it with `--llm summaries --solver-timeout 3`
 # Then stderr holds the passes' tally, then the rewrite tries' own, the tries' timeouts apart
 def test_the_stderr_summary_counts_a_try_s_timed_out_solves_apart(
     stub: Stub, tmp_path: Path
@@ -127,7 +130,7 @@ def test_the_stderr_summary_counts_a_try_s_timed_out_solves_apart(
     stub.reply = "float(s) == 1e-30"
 
     result = llm_run(
-        stub.port, tmp_path, '{"s": "0"}', "--llm", "summaries", "--solver-timeout", "1",
+        stub.port, tmp_path, '{"s": "0"}', "--llm", "summaries", "--solver-timeout", "3",
         target=TEXT,
     )  # fmt: skip
 
@@ -141,4 +144,4 @@ def test_the_stderr_summary_counts_a_try_s_timed_out_solves_apart(
         lines[at + 3],
     )
     assert seconds is not None, lines[at + 3]
-    assert float(seconds[1]) >= 3.6
+    assert float(seconds[1]) >= 11

@@ -272,7 +272,7 @@ def pass_fork(position: int) -> list[object]:
 # intercept-builtin-functions-follows-ord-and-chr, on each character a walk hands out
 def test_follows_ord_on_a_walked_character() -> None:
     # every longer string of low letters is one more path, so the budget ends the run
-    result = run_pyct(f"{WALKED}::high", '{"s": "a"}', "--budget", "3")
+    result = run_pyct(f"{WALKED}::high", '{"s": "a"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -290,7 +290,7 @@ def test_follows_ord_on_a_walked_character() -> None:
 
 # intercept-builtin-functions-follows-len, inside and after a walk over the same string
 def test_follows_len_inside_and_after_a_walk() -> None:
-    result = run_pyct(f"{WALKED}::measured", '{"s": ""}', "--budget", "3")
+    result = run_pyct(f"{WALKED}::measured", '{"s": ""}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -320,7 +320,7 @@ def test_finds_the_string_ord_refuses_on_a_piece_or_an_item() -> None:
         ("piece", '{"s": "ab,c"}', ["[]", ["split", "s", "','"], 0], []),
         ("item", '{"words": ["ab"]}', ["[]", "words", 0], [long_enough]),
     ):
-        result = run_pyct(f"{PIECES_CODES}::{target}", seed_text, "--budget", "5")
+        result = run_pyct(f"{PIECES_CODES}::{target}", seed_text, "--budget", "30")
 
         assert result.returncode == 0, (target, result.stderr)
         inputs = input_lines(result.stdout)

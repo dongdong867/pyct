@@ -3,6 +3,8 @@
 import random
 from collections.abc import Callable
 
+import pytest
+
 from pyct.core.foundation.branch import Branch, Expression
 from pyct.solver.answer import Error, Sat, Unsat
 from pyct.solver.cases import CASES, PADDINGS
@@ -144,6 +146,7 @@ def _compared(rng: random.Random) -> tuple[Expression, Expression | None]:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_every_case_path_it_answers() -> None:
     rng = random.Random(0)
     paths = [
@@ -155,7 +158,7 @@ def test_cvc5_agrees_with_python_on_every_case_path_it_answers() -> None:
         for _ in range(60)
     ]
 
-    answers = [solve(path, {"s": str}, 2.0) for path in paths]
+    answers = [solve(path, {"s": str}, 10.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []
     answered = [

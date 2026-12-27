@@ -108,11 +108,12 @@ def _flipped_path(rng: random.Random) -> tuple[Branch, ...]:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_every_check_path_it_answers() -> None:
     rng = random.Random(0)
     paths = [_flipped_path(rng) for _ in range(40)]
 
-    answers = [solve(path, {"s": str}, 2.0) for path in paths]
+    answers = [solve(path, {"s": str}, 4.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []
     answered = [
@@ -173,7 +174,7 @@ def test_a_long_string_one_check_reads_is_answered_inside_the_limit() -> None:
         Branch(expression=["startswith", "s", "'4'"], taken=False, site=SITE),
     )
 
-    answer = solve(prefix, {"s": str}, 5.0)
+    answer = solve(prefix, {"s": str}, 10.0)
 
     assert isinstance(answer, Sat), answer
     number = answer.model["s"]
@@ -212,8 +213,8 @@ def test_a_split_s_piece_two_checks_read_keeps_its_removal_counts() -> None:
 
 @needs_cvc5
 def test_a_split_s_piece_two_checks_read_keeps_its_answers() -> None:
-    held = solve(_piece_checked(True), {"s": str}, 5.0)
-    flipped = solve(_piece_checked(False), {"s": str}, 5.0)
+    held = solve(_piece_checked(True), {"s": str}, 10.0)
+    flipped = solve(_piece_checked(False), {"s": str}, 10.0)
 
     assert isinstance(held, Sat), held
     text = held.model["s"]

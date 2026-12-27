@@ -161,7 +161,7 @@ def test_off_the_main_thread_the_clock_checks_still_stop_the_analysis(tmp_path: 
 
     thread = threading.Thread(target=analyse)
     thread.start()
-    thread.join(timeout=30)
+    thread.join(timeout=45)
 
     # asserted here, where a failure fails the test
     assert ended, "the analysis did not finish"

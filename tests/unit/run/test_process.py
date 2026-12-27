@@ -207,15 +207,15 @@ def sleeper(seconds: float) -> int:
 def test_a_process_past_the_deadline_is_killed_after_the_grace() -> None:
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(10), started + 0.1)
+    waited = watched(lambda: sleeper(60), started + 0.1)
 
     took = time.monotonic() - started
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
-    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 0.5
+    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 6
 
 
 def test_a_process_that_ends_before_the_deadline_is_left_to_end() -> None:
-    waited = watched(lambda: sleeper(0), time.monotonic() + 5)
+    waited = watched(lambda: sleeper(0), time.monotonic() + 30)
 
     assert waited == Waited(signal=None, code=0, killed=False)
     # pyct's process armed no timer for the kill

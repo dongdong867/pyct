@@ -241,7 +241,7 @@ def test_reports_a_slow_encoding_as_a_miss(tmp_path: Path) -> None:
     # this fork in about 50 ms, which no budget cuts short reliably
     hanging_cvc5(tmp_path)
 
-    result = run_pyct(SHOUTED_PAIR, '{"s": "x y"}', "--budget", "2", path=str(tmp_path))
+    result = run_pyct(SHOUTED_PAIR, '{"s": "x y"}', "--budget", "4", path=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
     assert (2, "timeout") in misses_of(result.stdout), result.stdout
@@ -267,7 +267,7 @@ def test_an_rsplit_on_a_tracked_separator_forks_on_its_steps() -> None:
 
 # beside follow-strings-follows-the-split-family: an rsplit with a limit of 2,000
 def test_an_rsplit_with_a_large_limit_is_flipped() -> None:
-    result = run_pyct(LONG_RSPLIT, '{"s": "b,c"}', "--budget", "3")
+    result = run_pyct(LONG_RSPLIT, '{"s": "b,c"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     # past the longest walk the piece is read as the split's, which the solver answers;

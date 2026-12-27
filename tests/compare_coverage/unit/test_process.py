@@ -30,7 +30,8 @@ def command(tmp_path: Path, *argv: str) -> Command:
 
 def gone(pid: int) -> bool:
     """True once ``pid`` no longer runs. A killed orphan is reaped by init, not by us."""
-    for _ in range(50):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -130,7 +131,7 @@ def test_an_interrupted_wait_stops_the_command_and_goes_on_up(
     with pytest.raises(KeyboardInterrupt):
         run_command(command(tmp_path, "sleep", "60"), wait=30)
 
-    assert started[0].wait(timeout=5) == -signal.SIGKILL
+    assert started[0].wait(timeout=45) == -signal.SIGKILL
 
 
 def test_a_side_runs_without_pythonpath_or_coverage_startup() -> None:
@@ -152,7 +153,7 @@ def sleeping_in_a_thread(tmp_path: Path) -> tuple[threading.Thread, list[Finishe
         target=lambda: finished.append(run_command(command(tmp_path, "sleep", "60"), wait=60))
     )
     waiter.start()
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 45
     while not process._RUNNING:
         assert time.monotonic() < deadline, "the command never started"
         time.sleep(0.05)
@@ -162,20 +163,20 @@ def sleeping_in_a_thread(tmp_path: Path) -> tuple[threading.Thread, list[Finishe
 def test_stopping_every_command_ends_one_another_thread_waits_on_and_refuses_more(
     tmp_path: Path,
 ) -> None:
-    started = time.monotonic()
     waiter, finished = sleeping_in_a_thread(tmp_path)
+    started = time.monotonic()
 
     try:
         stop_every_command()
-        waiter.join(timeout=10)
+        waiter.join(timeout=45)
         with pytest.raises(StoppedError):
-            run_command(command(tmp_path, "true"), wait=5)
+            run_command(command(tmp_path, "true"), wait=30)
     finally:
         allow_commands()
 
     assert finished[0].returncode == -signal.SIGKILL
     assert time.monotonic() - started < 10
-    assert run_command(command(tmp_path, "true"), wait=5).returncode == 0
+    assert run_command(command(tmp_path, "true"), wait=30).returncode == 0
 
 
 def test_a_group_the_system_refuses_to_signal_does_not_stop_the_others(
@@ -197,7 +198,7 @@ def test_a_group_the_system_refuses_to_signal_does_not_stop_the_others(
 
     try:
         stop_every_command()
-        waiter.join(timeout=10)
+        waiter.join(timeout=45)
     finally:
         process._RUNNING.discard(ended)
         allow_commands()

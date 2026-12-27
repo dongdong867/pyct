@@ -264,7 +264,7 @@ def test_a_path_nothing_types_a_read_of_is_an_unknown_not_a_crash() -> None:
     mixed: Expression = ["[,]", 1, "'a'"]
     forks = (fork(["==", ["[]", mixed, 0], ["[]", mixed, 1]]),)
 
-    assert isinstance(solve(forks, {}, 5.0, {}), Unknown)
+    assert isinstance(solve(forks, {}, 10.0, {}), Unknown)
 
 
 def test_a_list_changed_in_place_at_a_plain_index_is_written_in_one_row() -> None:

@@ -69,7 +69,7 @@ def sweep_from(
     folder: Path, module: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     """``pyct sweep <module> --budget 5`` from ``folder``, unmeasured, and the result."""
-    return sweep(module, "--budget", "5", cwd=folder, env=env, measured=False)
+    return sweep(module, "--budget", "30", cwd=folder, env=env, measured=False)
 
 
 def ran_to_the_end(result: subprocess.CompletedProcess[str], module: str) -> dict[str, Any]:
@@ -86,7 +86,7 @@ def test_sweeps_past_a_folder_json(tmp_path: Path) -> None:
     folder = folder_of(tmp_path, {"plain.py": FORKS, "json.py": raising("json")})
 
     result = sweep_from(folder, "plain")
-    ran = run_pyct("plain::f", "--args", '{"x": 0}', "--budget", "5", cwd=folder)
+    ran = run_pyct("plain::f", "--args", '{"x": 0}', "--budget", "30", cwd=folder)
 
     run = ran_to_the_end(result, "plain")
     assert ran.returncode == 0, ran.stderr
@@ -114,7 +114,7 @@ def test_runs_past_every_stdlib_name(tmp_path: Path) -> None:
     plain = plain_python(folder, CALLS_PLAIN)
     assert (plain.returncode, plain.stdout) == (0, "small big\n"), plain.stderr
 
-    ran = run_pyct("plain::f", "--args", '{"x": 0}', "--budget", "5", cwd=folder)
+    ran = run_pyct("plain::f", "--args", '{"x": 0}', "--budget", "30", cwd=folder)
     forked = sweep_from(folder, "plain")
     fresh = sweep_from(folder, "plain", env=a_thread_at_startup(tmp_path))
 
@@ -135,7 +135,7 @@ def test_lets_the_target_import_its_own(tmp_path: Path) -> None:
     )
 
     result = sweep_from(folder, "uses")
-    ran = run_pyct("uses::f", "--args", '{"x": 0}', "--budget", "5", cwd=folder)
+    ran = run_pyct("uses::f", "--args", '{"x": 0}', "--budget", "30", cwd=folder)
 
     run = ran_to_the_end(result, "uses")
     assert ran.returncode == 0, ran.stderr
@@ -157,7 +157,7 @@ def test_lets_the_target_import_its_own_datetime(tmp_path: Path) -> None:
     )
     plain = plain_python(folder, "import usesdt; print(usesdt.f(0), usesdt.f(8))")
 
-    ran = run_pyct("usesdt::f", "--args", '{"x": 0}', "--budget", "5", cwd=folder)
+    ran = run_pyct("usesdt::f", "--args", '{"x": 0}', "--budget", "30", cwd=folder)
     result = sweep_from(folder, "usesdt")
 
     assert plain.stdout == "small big\n", plain.stderr

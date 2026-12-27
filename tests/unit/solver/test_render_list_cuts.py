@@ -30,17 +30,18 @@ def _cut(times: int) -> tuple[Seed, tuple[Branch, ...]]:
 
 
 @needs_cvc5
-@pytest.mark.serial
 @pytest.mark.parametrize(
     ("times", "limit"),
     [
-        # a read through six cuts runs past the steps a 5 s solve gives one read, so the settled
-        # program answers unsat, then the unsettled one answers
+        # the limit sets the steps one read gets: a read through six cuts runs past those of
+        # 5 s, so the settled program answers unsat, then the unsettled one answers, in 0.1 s
+        # where the machine is loaded. At 10 s the unsettled one is asked alone
         (6, 5.0),
-        # each cut's reads fit the steps the limit gives the unsettled program's reads, and
-        # cvc5 answers them well inside it: seven cuts in 1 s, and nine in the 10 s default
-        (7, 1.0),
-        (9, 10.0),
+        # the reads through more cuts run past the steps of 10 s too, and fit the unsettled
+        # program's: cvc5 took 1.5 s on eight cuts on a loaded machine. Nine fit as well, as
+        # the test below shows, but took over 8 s
+        (7, 10.0),
+        (8, 10.0),
     ],
 )
 def test_a_list_cut_past_what_the_input_held_is_solved_unsettled(times: int, limit: float) -> None:

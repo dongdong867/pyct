@@ -108,7 +108,7 @@ def test_pyct_asks_about_a_loss_once_in_a_run_whose_every_input_records_it(
 
     monkeypatch.setattr(Summaries, "between", counted)
 
-    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 9}], provider, Limits(budget=Budget(5)))
+    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 9}], provider, Limits(budget=Budget(30)))
 
     assert len(turns) >= 2
     assert all(record.losses for record in done.records)
@@ -119,7 +119,7 @@ def test_pyct_asks_about_a_loss_once_in_a_run_whose_every_input_records_it(
 def test_pyct_asks_about_no_loss_once_every_line_is_covered() -> None:
     provider = FakeSummaries([POW_WRONG])
 
-    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 30}], provider, Limits(budget=Budget(5)))
+    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 30}], provider, Limits(budget=Budget(30)))
 
     assert all(record.losses for record in done.records)
     assert provider.requests == []
@@ -162,12 +162,12 @@ def test_the_wait_for_a_loss_site_s_reply_is_added_back_to_the_budget() -> None:
     provider = Waiting([POW])
     started = time.monotonic()
 
-    done = run_summaries(SHIFTED, {"n": 3}, provider, Limits(budget=Budget(10)))
+    done = run_summaries(SHIFTED, {"n": 3}, provider, Limits(budget=Budget(30)))
 
     assert provider.requests
     deadline = done.result.deadline
     assert deadline is not None
-    assert deadline - started >= 10 + Waiting.seconds
+    assert deadline - started >= 30 + Waiting.seconds
 
 
 @dataclass

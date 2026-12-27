@@ -294,7 +294,7 @@ def hang_after_a_cancel_spans_the_deadline() -> None:
                 # the alarm lands while the target handles its own cancel, then it hangs
                 spin_until(time.monotonic() + 0.1)
             # a hang, bounded so the test fails rather than waits when no alarm comes
-            spin_until(time.monotonic() + 2)
+            spin_until(time.monotonic() + 30)
     except DeadlineError:
         return
     child._EXIT(1)
@@ -314,7 +314,7 @@ def hang_after_catching_a_ctrl_c_that_spans_the_deadline() -> None:
                 spin_until(time.monotonic() + 0.1)
             # the stop is done with, so the alarm it held back comes now. A hang, bounded so the
             # test fails rather than waits when no alarm comes
-            spin_until(time.monotonic() + 2)
+            spin_until(time.monotonic() + 30)
     except DeadlineError:
         return
     child._EXIT(1)
@@ -333,10 +333,10 @@ def hold_a_ctrl_c_past_the_bound() -> None:
                 raise KeyboardInterrupt
             except KeyboardInterrupt:
                 # a handler that never returns, bounded so the test fails rather than waits
-                spin_until(started + 3)
+                spin_until(started + 30)
     except DeadlineError:
         took = time.monotonic() - started
-        child._EXIT(0 if 0.5 <= took < 1.5 else 2)
+        child._EXIT(0 if 0.5 <= took < 7 else 2)
     child._EXIT(1)
 
 
@@ -370,14 +370,21 @@ def test_an_owned_ctrl_c_during_a_c_call_that_outlives_the_deadline_reaches_the_
     assert os.waitstatus_to_exitcode(status) == 0
 
 
+def hold_long() -> None:
+    """Have an alarm a Ctrl-C holds back wait a minute in this child, not half a second, so one
+    that comes within seconds was not held for it."""
+    deadline_module._HOLD_AT_MOST = 60.0
+
+
 def hang_in_pyct_s_own_frames() -> None:
+    hold_long()
     spin = spin_in_pyct()
     started = time.monotonic()
     try:
         with deadline(started + 0.05):
-            spin(started + 2)
+            spin(started + 30)
     except DeadlineError:
-        child._EXIT(0 if time.monotonic() - started < 0.3 else 2)
+        child._EXIT(0 if time.monotonic() - started < 6 else 2)
     child._EXIT(1)
 
 
@@ -413,15 +420,16 @@ def test_an_owned_ctrl_c_after_an_alarm_held_in_pyct_s_frames_reaches_the_caller
 
 
 def hang_while_the_caller_handles_a_ctrl_c() -> None:
+    hold_long()
     started = time.monotonic()
     try:
         raise KeyboardInterrupt
     except KeyboardInterrupt:
         try:
             with deadline(started + 0.05):
-                spin_until(started + 2)
+                spin_until(started + 30)
         except DeadlineError:
-            child._EXIT(0 if time.monotonic() - started < 0.3 else 2)
+            child._EXIT(0 if time.monotonic() - started < 6 else 2)
     child._EXIT(1)
 
 

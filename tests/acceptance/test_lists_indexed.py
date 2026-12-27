@@ -68,7 +68,7 @@ IN_PLACE = "targets.lists.in_place"
 def test_a_list_changed_in_place_many_times_is_flipped_inside_the_budget(
     function: str, seed: dict[str, object], fork: int
 ) -> None:
-    result = run_pyct(f"{IN_PLACE}::{function}", json.dumps(seed), "--budget", "10")
+    result = run_pyct(f"{IN_PLACE}::{function}", json.dumps(seed), "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)

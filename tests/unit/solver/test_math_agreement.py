@@ -129,7 +129,7 @@ def test_cvc5_answers_a_path_through_a_math_function_as_python_takes_it(name: st
     forks, python = PATHS[name]
     path = tuple(fork(expression, taken=taken) for expression, taken in forks)
 
-    answer = solve(path, {"x": float}, 5.0)
+    answer = solve(path, {"x": float}, 10.0)
 
     assert isinstance(answer, Sat), answer
     x = answer.model["x"]
@@ -141,7 +141,7 @@ def test_cvc5_answers_a_path_through_a_math_function_as_python_takes_it(name: st
 def test_cvc5_reads_a_tracked_int_as_the_double_python_converts_it_to() -> None:
     path = (fork(["not", ["<", "n", 0.0]], taken=True), fork([">", ["sqrt", "n"], 3.0], taken=True))
 
-    answer = solve(path, {"n": int}, 5.0)
+    answer = solve(path, {"n": int}, 10.0)
 
     assert isinstance(answer, Sat), answer
     n = answer.model["n"]
@@ -155,4 +155,4 @@ def test_cvc5_finds_no_double_whose_square_root_is_negative() -> None:
         fork(["<", ["sqrt", "x"], -0.0], taken=True),
     )
 
-    assert isinstance(solve(path, {"x": float}, 5.0), Unsat)
+    assert isinstance(solve(path, {"x": float}, 10.0), Unsat)

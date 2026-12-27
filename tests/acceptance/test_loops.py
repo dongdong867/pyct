@@ -118,7 +118,7 @@ def test_walks_a_string_of_forty_letters() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-walks-a-measured-string-wherever-it-is-iterated  # noqa: E501
 def test_walks_a_string_wherever_it_is_iterated() -> None:
-    result = run_pyct(WALKS, '{"s": "xy", "t": "xy"}', "--budget", "10")
+    result = run_pyct(WALKS, '{"s": "xy", "t": "xy"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -145,7 +145,7 @@ def test_walks_a_string_wherever_it_is_iterated() -> None:
 
 # follow-loops-and-ranges-reaches-a-fork-before-a-loop
 def test_reaches_a_fork_before_a_loop() -> None:
-    result = run_pyct(BEFORE_A_LOOP, '{"x": 3, "y": 0}', "--budget", "10")
+    result = run_pyct(BEFORE_A_LOOP, '{"x": 3, "y": 0}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     big = [line for line in input_lines(result.stdout) if argument(line, "y") > 100]
@@ -155,7 +155,7 @@ def test_reaches_a_fork_before_a_loop() -> None:
 
 # follow-loops-and-ranges-flips-a-new-side-before-a-long-loop
 def test_flips_a_new_side_before_a_long_loop() -> None:
-    result = run_pyct(BEFORE_A_LOOP, '{"x": 200, "y": 0}', "--budget", "10")
+    result = run_pyct(BEFORE_A_LOOP, '{"x": 200, "y": 0}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -169,7 +169,7 @@ def test_flips_a_new_side_before_a_long_loop() -> None:
 
 # follow-loops-and-ranges-counts-through-a-loop
 def test_counts_through_a_loop_with_in_on_each_character() -> None:
-    result = run_pyct(VOWELS, '{"s": "xy"}', "--budget", "10")
+    result = run_pyct(VOWELS, '{"s": "xy"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -188,7 +188,7 @@ def test_counts_through_a_loop_with_in_on_each_character() -> None:
 
 # follow-loops-and-ranges-counts-through-a-loop
 def test_counts_through_a_loop() -> None:
-    result = run_pyct(COUNT_A, '{"s": "ab"}', "--budget", "10")
+    result = run_pyct(COUNT_A, '{"s": "ab"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     many = [line for line in input_lines(result.stdout) if text(line, "s").count("a") >= 3]
@@ -200,7 +200,7 @@ def test_counts_through_a_loop() -> None:
 def test_walks_the_empty_string() -> None:
     # the criterion names no budget, and the solver can always lengthen a walk, so the tree
     # never empties: a budget ends the run
-    result = run_pyct(FIND_X, '{"s": ""}', "--budget", "5")
+    result = run_pyct(FIND_X, '{"s": ""}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -240,7 +240,7 @@ def test_ends_a_loop_the_solver_can_always_lengthen() -> None:
 
 # follow-loops-and-ranges-finds-the-character-that-raises
 def test_finds_the_character_that_raises() -> None:
-    result = run_pyct(RAISES_ON_COMMA, '{"s": "ab"}', "--budget", "5")
+    result = run_pyct(RAISES_ON_COMMA, '{"s": "ab"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     raised = [line for line in input_lines(result.stdout)[1:] if "," in text(line, "s")]

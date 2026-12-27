@@ -17,7 +17,7 @@ BIG = "targets.rewrites.digits::big"
 F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
 AT = f"llm: summary for {F}:2:23"
 SEED = '{"s": "5"}'
-SHORT = ("--solver-timeout", "1")
+SHORT = ("--solver-timeout", "3")
 NUMBER = "n: int\nn > 10**30\ns = str(n)"
 
 

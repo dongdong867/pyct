@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from pyct.config.limits import Limits
+from pyct.config.solver_timeout import SolverTimeout
 from pyct.results.failure import FailureKind
 from pyct.results.record import Source
 from pyct.run import run as run_module
@@ -134,7 +136,10 @@ def test_an_item_of_a_list_in_a_field_is_read() -> None:
 
 # llm-rewrite-object-fields-calls-a-method-of-the-field-s-value
 def test_a_method_of_a_field_s_value_is_called() -> None:
-    ran = run_rewrites(PAY, order_seed(), FakeRewrites(['order.code.strip() == "1e-30"']))
+    # the asks about strip() take cvc5 longest here, over half a second on a loaded machine
+    limits = Limits(solver_timeout=SolverTimeout(10.0))
+
+    ran = run_rewrites(PAY, order_seed(), FakeRewrites(['order.code.strip() == "1e-30"']), limits)
 
     # the spaces strip() drops are left free, so the check finds 3 more inputs
     assert f"{PAY_AT}: took the wanted side on 4 inputs" in llm_said(ran.said)
@@ -196,9 +201,9 @@ def test_a_recorded_field_read_is_replayed_from_the_command_line(tmp_path: Path)
         "--llm-replay",
         str(replay),
         "--solver-timeout",
-        "1",
+        "3",
         "--budget",
-        "10",
+        "30",
         unset=KEY_VARIABLES,
         env=llm_env(tmp_path, closed_port()),
     )

@@ -2,7 +2,7 @@
 
 v2 is the real ``pyct run`` and legacy the stub engine, so each failure is exact. Most go
 through ``compare()``, as pyct's own tests go through ``run()``, because they need an entry
-the committed list does not hold, a side aimed at a fake, or a one-second grace.
+the committed list does not hold, a side aimed at a fake, or a short grace.
 """
 
 import shutil
@@ -106,18 +106,17 @@ def test_fails_a_quiet_success(stub_checkout: StubCheckout, tmp_path: Path) -> N
 
 def test_stops_a_side_that_runs_too_long(stub_checkout: StubCheckout) -> None:
     """compare-coverage-against-legacy-stops-a-side-that-runs-too-long"""
-    stub_checkout.script({ONE_CHECK: {"sleep": 30}})
-    run = a_run(
-        [ONE_CHECK_ENTRY, IMPLIED_ENTRY], roots(stub_checkout.path), limits=Limits(budget=1.0)
-    )
+    stub_checkout.script({ONE_CHECK: {"sleep": 60}})
+    entries = [ONE_CHECK_ENTRY, IMPLIED_ENTRY]
+    run = a_run(entries, roots(stub_checkout.path), limits=Limits(budget=1.0), grace=5.0)
 
     code, (stopped, after), stderr = compare_on(run, real_sides(stub_checkout))
 
-    # the budget is 1 s and the grace 1 s, so the side is stopped after 2 s
+    # the budget is 1 s and the grace 5 s, so the side is stopped after 6 s
     assert stopped["status"] == "legacy failed"
-    assert stopped["legacy"]["failure"] == "stopped after 2 s"
+    assert stopped["legacy"]["failure"] == "stopped after 6 s"
     assert after["target"] == IMPLIED_CHECK
-    assert "stopped after 2 s" in stderr
+    assert "stopped after 6 s" in stderr
     assert code == 1
 
 
@@ -144,7 +143,8 @@ def test_fails_a_side_that_loads_another_file(stub_checkout: StubCheckout, tmp_p
         Entry(set="v2", module="shutil", name="which", seed={"cmd": "x"}),
         Entry(set="v2", module="alias", name="named", seed={"x": 0}),
     ]
-    run = a_run(entries, roots(stub_checkout.path, v2=tmp_path))
+    # v2's run of shutil.which spends its whole budget
+    run = a_run(entries, roots(stub_checkout.path, v2=tmp_path), limits=Limits(budget=5.0))
 
     code, (shadowed, alias), _ = compare_on(run, real_sides(stub_checkout))
 

@@ -15,8 +15,8 @@ from dataclasses import dataclass
 # how many steps pass between two looks at the clock: a look costs a clock read, and a step
 # is a node, a line or an input, microseconds at most
 _EVERY = 256
-# the longest the analysis runs between two looks at the clock, which the tests hold it to: a
-# stop is seen at most this long after it comes
+# the longest stretch between two looks at the clock that the callers allow for, in seconds, taken
+# off the stop they set. The tests bound the steps between two looks, not the time they take
 LONGEST_STRETCH = 0.15
 
 

@@ -51,7 +51,7 @@ def test_keeps_another_thread_s_import_in_progress(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert ran.returncode == 0, ran.stderr

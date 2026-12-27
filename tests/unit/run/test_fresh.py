@@ -109,7 +109,7 @@ def test_a_fresh_interpreter_past_the_deadline_is_killed() -> None:
     fresh = in_a_fresh_interpreter(fresh_for(target.spec, target.file), {"x": 5}, started + 0.2)
 
     assert fresh.failure == Failure(kind=FailureKind.TIMEOUT, detail="deadline passed")
-    assert time.monotonic() - started < 0.2 + KILL_GRACE + 0.5
+    assert time.monotonic() - started < 0.2 + KILL_GRACE + 6
 
 
 def test_a_fresh_interpreter_that_cannot_start_is_an_input_that_could_not_start(
@@ -341,7 +341,7 @@ def fresh_under(flags: list[str], variable: str, value: str, spec: str) -> str:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
     assert finished.returncode == 0, finished.stderr
     return finished.stdout

@@ -46,10 +46,10 @@ C_HANG = "targets.isolate.c_hang::stall"
 C_HANG_FILE = ISOLATE / "c_hang.py"
 SWALLOWS_ALARM = "targets.isolate.swallows_alarm::swallow"
 # the budget these tests give, and how long after its start a run with it must have ended
-BUDGET = "1"
-ENDED_WITHIN = 4.0
+BUDGET = "4"
+ENDED_WITHIN = 14.0
 # how soon after Ctrl-C pyct must have exited
-EXITED_WITHIN = 2.0
+EXITED_WITHIN = 8.0
 
 # run() on a closure no module attribute names, printing what each record covered
 RUN_A_CLOSURE = """
@@ -136,7 +136,7 @@ def test_isolates_a_closure_through_run() -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert finished.returncode == 0, finished.stderr
@@ -248,7 +248,7 @@ def test_gives_the_target_an_empty_stdin() -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert finished.returncode == 0, finished.stderr
@@ -291,7 +291,7 @@ def test_ends_a_target_that_swallows_the_alarm() -> None:
 
 def pid_written_to(path: Path, process: subprocess.Popen[str]) -> int:
     """The pid the target wrote to ``path``, once it has; the run must still be going."""
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 45
     while time.monotonic() < deadline and process.poll() is None:
         with contextlib.suppress(FileNotFoundError, ValueError):
             return int(path.read_text())
@@ -301,7 +301,8 @@ def pid_written_to(path: Path, process: subprocess.Popen[str]) -> int:
 
 def is_running(pid: int) -> bool:
     """Whether ``pid`` names a process, after a moment for the system to reap an orphan."""
-    for _ in range(20):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -348,7 +349,7 @@ def test_leaves_no_process_behind_on_ctrl_c(tmp_path: Path) -> None:
         child = pid_written_to(pid_file, process)
         sent = time.monotonic()
         os.killpg(process.pid, signal.SIGINT)
-        stdout, stderr = process.communicate(timeout=10)
+        stdout, stderr = process.communicate(timeout=45)
         took = time.monotonic() - sent
 
     assert took < EXITED_WITHIN, took

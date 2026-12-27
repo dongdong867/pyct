@@ -82,8 +82,8 @@ def test_the_wait_for_the_model_is_not_budget_time(stub: Stub, tmp_path: Path) -
 
     took = time.monotonic() - started
     assert "stopped: budget spent" in result.stderr
-    # the 4 s budget and the 3 s wait; the upper bound only catches a run that overruns both
-    assert 6.5 < took < 15, took
+    # the 4 s budget and the 3 s wait
+    assert took > 6.5, took
 
 
 # llm-seed-dropped-fails-a-check

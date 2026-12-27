@@ -36,7 +36,7 @@ def test_a_sigterm_ends_the_entry_run_of_a_sweep_held_past_the_grace(tmp_path: P
         try:
             os.kill(parent_of(entry), signal.SIGSTOP)
             os.kill(process.pid, signal.SIGTERM)
-            process.wait(timeout=10)
+            process.wait(timeout=45)
 
             assert process.returncode == -signal.SIGTERM
             assert group_ended(entry)
@@ -61,7 +61,7 @@ def stalled_lister(pids: Path) -> Iterator[subprocess.Popen[bytes]]:
         start_new_session=True,
     )
     try:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 45
         while not (pids.exists() and pids.read_text().endswith("\n")):
             assert time.monotonic() < deadline, "the hanging import never started"
             time.sleep(0.05)
@@ -83,10 +83,10 @@ def test_a_sigterm_ends_the_lister_of_a_sweep_held_past_the_grace(tmp_path: Path
         # the lister, the process sweep started, which leads a group of its own, and its child
         lister, started = (int(pid) for pid in pids.read_text().split())
         # sweep names the lister's group right after it starts, which a loaded machine can delay
-        time.sleep(0.1)
+        time.sleep(0.5)
         os.kill(parent_of(lister), signal.SIGSTOP)
         os.kill(process.pid, signal.SIGTERM)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert process.returncode == -signal.SIGTERM
         assert group_ended(lister)

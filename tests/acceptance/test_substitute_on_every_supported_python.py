@@ -111,7 +111,7 @@ def run_on_an_unchecked_release(*argv: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
 

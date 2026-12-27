@@ -79,7 +79,7 @@ def test_tests_a_separator_split_as_decided(where: tuple[str, ...]) -> None:
 
 # record-decided-checks-on-a-split-s-pieces-decides-a-count-the-path-compared
 def test_decides_a_count_the_path_compared() -> None:
-    result = run_pyct(f"{RANGES}::counted_again", '{"s": "a,b"}', "--budget", "5")
+    result = run_pyct(f"{RANGES}::counted_again", '{"s": "a,b"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     counted = ranges_line("if len(parts) == 4:", "counted_again")
@@ -100,7 +100,7 @@ def test_decides_a_count_the_path_compared() -> None:
 
 # record-decided-checks-on-a-split-s-pieces-decides-a-join-after-the-count
 def test_decides_a_join_after_the_count() -> None:
-    result = run_pyct(f"{RANGES}::joined_after_the_count", '{"s": "a,b"}', "--budget", "5")
+    result = run_pyct(f"{RANGES}::joined_after_the_count", '{"s": "a,b"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     function = "joined_after_the_count"
@@ -237,7 +237,7 @@ def test_walks_a_split_with_no_piece_fork() -> None:
 
 # record-decided-checks-on-a-split-s-pieces-decides-an-index-past-a-limited-split
 def test_decides_an_index_past_a_limited_split() -> None:
-    result = run_pyct(f"{RANGES}::past_a_limit", '{"s": "a,b,c"}', "--budget", "5")
+    result = run_pyct(f"{RANGES}::past_a_limit", '{"s": "a,b,c"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     indexed = ranges_line('if parts[2] == "x":', "past_a_limit")

@@ -88,7 +88,7 @@ def _path(head: str, character: str, reads: Reads, taken: bool) -> tuple[Branch,
 
 def asked(head: str, character: str, reads: Reads, taken: bool) -> object:
     """The answer to the check on the character, on the given side, beside another check."""
-    return solve(_path(head, character, reads, taken), {"s": str}, 5.0)
+    return solve(_path(head, character, reads, taken), {"s": str}, 10.0)
 
 
 @pytest.mark.parametrize("reads", READS)

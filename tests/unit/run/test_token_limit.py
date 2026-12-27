@@ -30,7 +30,7 @@ from tests.acceptance.llm_summaries import (
 from tests.acceptance.lost_calls import POW, POW_WRONG, SHIFTED
 
 # limits under which a run would hold a moment every 5 inputs, up to the cap of 3 that ask
-LONG = Limits(budget=Budget(60), plateau=Plateau(40), solver_timeout=SolverTimeout(1.0))
+LONG = Limits(budget=Budget(60), plateau=Plateau(40), solver_timeout=SolverTimeout(3.0))
 LOOPS = "targets.rewrites.loops::loops"
 SEED = {"n": 3}
 

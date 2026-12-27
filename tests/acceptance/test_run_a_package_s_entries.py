@@ -71,8 +71,8 @@ def running(pid: int) -> bool:
 
 
 def gone(pids: Path) -> bool:
-    """Whether every process the pid file names has ended within a few seconds."""
-    deadline = time.monotonic() + 5
+    """Whether every process the pid file names has ended within 30 s."""
+    deadline = time.monotonic() + 30
     while any(running(int(pid)) for pid in pids.read_text().split()):
         if time.monotonic() > deadline:
             return False
@@ -306,7 +306,7 @@ def test_spends_the_total_budget() -> None:
     sleepy = f"{FIXTURES}.sleepy"
     began = time.monotonic()
     # the first entry's deadline fires, so coverage.py stays out
-    result = sweep(sleepy, "--budget", "10", "--total-budget", "3", measured=False)
+    result = sweep(sleepy, "--budget", "30", "--total-budget", "3", measured=False)
     took = time.monotonic() - began
 
     assert result.returncode == 0, result.stderr
@@ -320,7 +320,7 @@ def test_spends_the_total_budget() -> None:
     totals = summary(result.stdout)
     assert totals["stopped"] == "total budget spent"
     assert totals["limits"]["total_budget"] == 3.0
-    assert took < 6, took
+    assert took < 15, took
 
 
 # sweep-a-package-fails-a-run-with-no-summary
@@ -436,7 +436,7 @@ def interrupted_sweep(pids: Path) -> Iterator[subprocess.Popen[str]]:
         start_new_session=True,
     )
     try:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 45
         while not (pids.exists() and pids.read_text().endswith("\n")):
             assert time.monotonic() < deadline, "the sleeping entry never started"
             time.sleep(0.05)
@@ -455,7 +455,7 @@ def test_ends_on_ctrl_c(tmp_path: Path) -> None:
     with interrupted_sweep(pids) as process:
         # a Ctrl-C reaches the terminal's foreground group, the sweep's processes, and no other
         os.killpg(process.pid, signal.SIGINT)
-        stdout, stderr = process.communicate(timeout=20)
+        stdout, stderr = process.communicate(timeout=45)
 
         assert process.returncode == -signal.SIGINT, stderr
         assert stderr.splitlines()[-1] == "KeyboardInterrupt", stderr
@@ -471,7 +471,7 @@ def test_ends_on_a_sigterm_or_a_sighup(tmp_path: Path, number: int) -> None:
     pids = tmp_path / "pids"
     with interrupted_sweep(pids) as process:
         process.send_signal(number)
-        stdout, stderr = process.communicate(timeout=20)
+        stdout, stderr = process.communicate(timeout=45)
 
         assert process.returncode == -number, stderr
         lines = [json.loads(line) for line in stdout.splitlines()]

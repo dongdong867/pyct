@@ -269,7 +269,7 @@ def _answered_alike(path: tuple[Branch, ...]) -> tuple[Answer, Answer]:
         Branch(expression=_unshared(branch.expression), taken=branch.taken, site=branch.site)
         for branch in path
     )
-    return solve(path, {"s": str}, 5.0), solve(unshared, {"s": str}, 5.0)
+    return solve(path, {"s": str}, 10.0), solve(unshared, {"s": str}, 10.0)
 
 
 def _shared_path(rng: random.Random) -> tuple[Branch, ...]:

@@ -194,6 +194,6 @@ def test_still_raises_outside_the_package() -> None:
         capture_output=True,
         text=True,
         check=True,
-        timeout=30,
+        timeout=45,
     )
     assert plain.stdout == "yes\n"

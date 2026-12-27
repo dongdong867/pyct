@@ -37,6 +37,8 @@ DICTS = "targets.dicts.measured"
 LISTS_FILE = REPO_ROOT / "targets" / "lists" / "measured.py"
 STRS_FILE = REPO_ROOT / "targets" / "strs" / "measured.py"
 DICTS_FILE = REPO_ROOT / "targets" / "dicts" / "measured.py"
+# room for a loaded machine: each run here ends by itself, in under 2 s on a quiet one
+BUDGET = ("--budget", "30")
 
 
 def unsat(stderr: str) -> list[str]:
@@ -81,7 +83,7 @@ TESTED = {
 @pytest.mark.parametrize("target", list(TESTED))
 @pytest.mark.parametrize("where", [(), ("--in-process",)], ids=["own-process", "in-process"])
 def test_tests_a_changed_list_as_decided(target: str, where: tuple[str, ...]) -> None:
-    result = run_pyct(target, '{"items": []}', "--budget", "10", *where)
+    result = run_pyct(target, '{"items": []}', *BUDGET, *where)
 
     assert result.returncode == 0, result.stderr
     file = file_of(target)
@@ -105,11 +107,10 @@ TWICE = {
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-walks-a-value-again-with-no-unsat
-@pytest.mark.serial
 @pytest.mark.parametrize("target", list(TWICE))
 def test_walks_a_value_again_with_no_unsat(target: str) -> None:
     seed, name, walk, check = TWICE[target]
-    result = run_pyct(target, seed, "--budget", "5")
+    result = run_pyct(target, seed, *BUDGET)
 
     assert result.returncode == 0, result.stderr
     file = REPO_ROOT / file_of(target)
@@ -130,9 +131,8 @@ def test_walks_a_value_again_with_no_unsat(target: str) -> None:
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-walks-a-string-three-times-with-no-unsat
-@pytest.mark.serial
 def test_walks_a_string_three_times_with_no_unsat() -> None:
-    result = run_pyct("targets.loops.walks::walk_both", '{"s": "xy", "t": "xy"}', "--budget", "5")
+    result = run_pyct("targets.loops.walks::walk_both", '{"s": "xy", "t": "xy"}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     file = str(REPO_ROOT / "targets" / "loops" / "walks.py")
@@ -152,8 +152,8 @@ def test_walks_a_string_three_times_with_no_unsat() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-walks-past-what-a-change-added
 def test_walks_past_what_a_change_added() -> None:
-    listed = run_pyct(f"{LISTS}::append_walk", '{"xs": []}', "--budget", "5")
-    joined = run_pyct(f"{STRS}::concat_walk", '{"s": ""}', "--budget", "5")
+    listed = run_pyct(f"{LISTS}::append_walk", '{"xs": []}', *BUDGET)
+    joined = run_pyct(f"{STRS}::concat_walk", '{"s": ""}', *BUDGET)
 
     assert listed.returncode == 0, listed.stderr
     appended = ["+", "xs", ["[,]", 1]]
@@ -196,15 +196,14 @@ def appended(line: dict[str, object]) -> int:
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-indexes-a-list-a-change-measured
-@pytest.mark.serial
 def test_indexes_a_list_a_change_measured() -> None:
     gather = run_pyct(
-        "targets.lists.thousands::gather", '{"data": [1, 1, 1, 1, 1], "items": []}', "--budget", "5"
+        "targets.lists.thousands::gather", '{"data": [1, 1, 1, 1, 1], "items": []}', *BUDGET
     )
     ordered = run_pyct(
-        "targets.lists.changes::sorted_in_place", '{"items": [1, 2, 3, 4, 5, 6]}', "--budget", "5"
+        "targets.lists.changes::sorted_in_place", '{"items": [1, 2, 3, 4, 5, 6]}', *BUDGET
     )
-    tally = run_pyct("targets.lists.in_place::tally", '{"counts": [0, 0], "n": 3}', "--budget", "5")
+    tally = run_pyct("targets.lists.in_place::tally", '{"counts": [0, 0], "n": 3}', *BUDGET)
 
     for result in (gather, ordered, tally):
         assert result.returncode == 0, result.stderr
@@ -231,9 +230,8 @@ def test_indexes_a_list_a_change_measured() -> None:
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-reads-a-row-it-tested
-@pytest.mark.serial
 def test_reads_a_row_it_tested() -> None:
-    result = run_pyct("targets.lists.rows::check", '{"grid": [[]]}', "--budget", "5")
+    result = run_pyct("targets.lists.rows::check", '{"grid": [[]]}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     for line in input_lines(result.stdout):
@@ -246,9 +244,8 @@ def test_reads_a_row_it_tested() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-compares-a-measured-length
 #
-# Serial, and the plan check leaves out a last input the deadline cut short where it stopped:
-# a parallel run's load makes such a cut more likely.
-@pytest.mark.serial
+# The plan check leaves out a last input the deadline cut short where it stopped: a busy machine
+# makes such a cut more likely.
 @pytest.mark.parametrize(
     ("target", "seed", "tested"),
     [
@@ -258,7 +255,7 @@ def test_reads_a_row_it_tested() -> None:
     ],
 )
 def test_compares_a_measured_length(target: str, seed: str, tested: str) -> None:
-    result = run_pyct(target, seed, "--budget", "5")
+    result = run_pyct(target, seed, *BUDGET)
 
     assert result.returncode == 0, result.stderr
     file = file_of(target)
@@ -279,10 +276,9 @@ def test_compares_a_measured_length(target: str, seed: str, tested: str) -> None
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-asks-a-walked-dict-s-length-with-no-unsat
-@pytest.mark.serial
 def test_asks_a_walked_dict_s_length_with_no_unsat() -> None:
     target = "targets.dicts.walked_then_asked::check_long"
-    result = run_pyct(target, '{"d": {"alpha": 1}}', "--budget", "5")
+    result = run_pyct(target, '{"d": {"alpha": 1}}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     for line in input_lines(result.stdout):
@@ -295,7 +291,7 @@ def test_asks_a_walked_dict_s_length_with_no_unsat() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-tests-a-walked-dict-by-its-walk
 def test_tests_a_walked_dict_by_its_walk() -> None:
-    result = run_pyct(f"{DICTS}::walked_truth", '{"d": {}}', "--budget", "10")
+    result = run_pyct(f"{DICTS}::walked_truth", '{"d": {}}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     walk = line_of(DICTS_FILE, "for k in d:", "walked_truth")
@@ -313,7 +309,7 @@ def test_tests_a_walked_dict_by_its_walk() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-compares-plain-arithmetic-on-a-measured-length  # noqa: E501
 def test_compares_plain_arithmetic_on_a_measured_length() -> None:
-    result = run_pyct(f"{LISTS}::length_arithmetic", '{"xs": [1, 2, 3, 4]}', "--budget", "5")
+    result = run_pyct(f"{LISTS}::length_arithmetic", '{"xs": [1, 2, 3, 4]}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     tests = [
@@ -332,8 +328,8 @@ def test_compares_plain_arithmetic_on_a_measured_length() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-keeps-an-unproven-length-compare-a-fork
 def test_keeps_an_unproven_length_compare_a_fork() -> None:
-    dicts = run_pyct(f"{DICTS}::unproven", '{"d": {}, "e": {}}', "--budget", "5")
-    lists = run_pyct(f"{LISTS}::unproven", '{"xs": [], "n": 0}', "--budget", "5")
+    dicts = run_pyct(f"{DICTS}::unproven", '{"d": {}, "e": {}}', *BUDGET)
+    lists = run_pyct(f"{LISTS}::unproven", '{"xs": [], "n": 0}', *BUDGET)
 
     assert dicts.returncode == 0, dicts.stderr
     seed = first_line(dicts.stdout)
@@ -360,7 +356,7 @@ def test_keeps_an_unproven_length_compare_a_fork() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-keeps-a-fork-a-tracked-cut-leaves-open
 def test_keeps_a_fork_a_tracked_cut_leaves_open() -> None:
-    result = run_pyct(f"{LISTS}::cut_after_walk", '{"items": [1, 2], "i": 1}', "--budget", "10")
+    result = run_pyct(f"{LISTS}::cut_after_walk", '{"items": [1, 2], "i": 1}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     tested = line_of(LISTS_FILE, "if items:", "cut_after_walk")
@@ -382,7 +378,7 @@ def test_keeps_a_fork_a_tracked_cut_leaves_open() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-starts-a-renamed-row-with-no-range
 def test_starts_a_renamed_row_with_no_range() -> None:
-    result = run_pyct(f"{LISTS}::renamed_row", '{"grid": [[1], []], "i": 0}', "--budget", "10")
+    result = run_pyct(f"{LISTS}::renamed_row", '{"grid": [[1], []], "i": 0}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     tested = line_of(LISTS_FILE, "if row:", "renamed_row")
@@ -400,7 +396,7 @@ def test_starts_a_renamed_row_with_no_range() -> None:
 
 # record-decided-checks-on-lists-strings-and-second-walks-follows-a-join-after-a-walk
 def test_follows_a_join_after_a_walk() -> None:
-    result = run_pyct(f"{LISTS}::join_after_walk", '{"parts": ["x", "y"]}', "--budget", "5")
+    result = run_pyct(f"{LISTS}::join_after_walk", '{"parts": ["x", "y"]}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     joined = line_of(LISTS_FILE, 'if "-".join(parts) == "a-b":', "join_after_walk")
@@ -420,10 +416,9 @@ def test_follows_a_join_after_a_walk() -> None:
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-walks-a-long-changed-list
-@pytest.mark.serial
 def test_walks_a_long_changed_list() -> None:
     seed = json.dumps({"items": [], "data": [1] * 3000})
-    result = run_pyct(f"{LISTS}::long_changed", seed, "--budget", "10", timeout=60)
+    result = run_pyct(f"{LISTS}::long_changed", seed, *BUDGET, timeout=60)
 
     assert result.returncode == 0, result.stderr
     walk = line_of(LISTS_FILE, "for y in items:", "long_changed")
@@ -460,9 +455,8 @@ def test_leaves_the_solver_s_own_unsat(target: str, seed: str, base: list[str]) 
 
 
 # record-decided-checks-on-lists-strings-and-second-walks-decides-an-index-past-a-known-length
-@pytest.mark.serial
 def test_decides_an_index_past_a_known_length() -> None:
-    result = run_pyct(f"{LISTS}::sorted_past", '{"xs": [2, 1]}', "--budget", "5")
+    result = run_pyct(f"{LISTS}::sorted_past", '{"xs": [2, 1]}', *BUDGET)
 
     assert result.returncode == 0, result.stderr
     tested = line_of(LISTS_FILE, "if ys[5] > 3:", "sorted_past")

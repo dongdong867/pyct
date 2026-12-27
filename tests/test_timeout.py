@@ -44,10 +44,10 @@ def test_the_timeout_ends_a_test_stuck_on_coverages_lock(tmp_path: Path) -> None
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=50,
     )
 
     assert result.returncode == 1, result.stdout
     assert "+ Timeout +" in result.stdout + result.stderr
-    # two seconds of timeout, and the child's own start and stop
-    assert time.monotonic() - started < 20
+    # two seconds of timeout, and the child's own start and stop, where the test would sleep an hour
+    assert time.monotonic() - started < 45

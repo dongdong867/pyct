@@ -27,7 +27,7 @@ AT = f"llm: summary for {F}:2:7"
 DIGITS = "targets.rewrites.digits::big"
 DIGITS_F = str(REPO_ROOT / "targets" / "rewrites" / "digits.py")
 SEED = '{"s": "0"}'
-SHORT = ("--solver-timeout", "1")
+SHORT = ("--solver-timeout", "3")
 
 
 def rewritten(stdout: str) -> list[dict[str, object]]:
@@ -114,7 +114,8 @@ def test_the_summary_counts_the_seconds_waited_past_the_budget(stub: Stub, tmp_p
     assert len(rewritten(result.stdout)) == 1
     llm = summary["llm"]
     assert isinstance(llm, dict)
-    assert 12.0 <= llm["seconds"] < 20.0  # pyrefly: ignore[unsupported-operation]
+    # one wait of 12 s, not two: the rest is room for a busy machine
+    assert 12.0 <= llm["seconds"] < 24.0  # pyrefly: ignore[unsupported-operation]
 
 
 # llm-rewrite-input-says-rewrite, through a replay of a recorded run

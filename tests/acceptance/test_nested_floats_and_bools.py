@@ -28,7 +28,10 @@ SEARCHES = "targets.lists.float_searches"
 VALUES = "targets.dicts.float_and_bool_values"
 ITEMS = "targets.floats.items"
 ACCEPTED = REPO_ROOT / "tools" / "compare_coverage" / "accepted-per-merge.jsonl"
-QUICK = ("--budget", "4", "--solver-timeout", "2")
+# a run that covers every line ends by itself, long before this
+ROOM = ("--budget", "30")
+# a run left with a line it cannot reach may spend its whole budget
+QUICK = ("--budget", "12", "--solver-timeout", "5")
 _ITEM_TESTS = ("3.0", "0.75", "2.5", "floor", "true")
 
 
@@ -242,7 +245,7 @@ def test_a_read_beside_another_kind_says_what_it_read_and_flips(
     function: str, seed: object
 ) -> None:
     target = f"{NESTED}::{function}"
-    lines = lines_of(target, seed, *QUICK)
+    lines = lines_of(target, seed, *ROOM)
     assert missing_lines(target, lines) == set()
     assert all(not line["downgrades"] for line in lines), lines
 
@@ -283,7 +286,7 @@ def test_an_index_moves_to_an_item_of_another_kind(
     function: str, seed: object, answer: dict[str, int]
 ) -> None:
     target = f"{NESTED}::{function}"
-    lines = lines_of(target, seed, *QUICK)
+    lines = lines_of(target, seed, *ROOM)
     assert missing_lines(target, lines) == set(), lines
     assert any(args_of(line, "i") == answer["i"] for line in solved(lines))
 
@@ -318,12 +321,12 @@ def test_a_nan_in_a_row_an_index_picks_flips() -> None:
 )
 def test_a_list_of_mixed_rows_covers_what_its_ints_reach(function: str, seed: object) -> None:
     target = f"{NESTED}::{function}"
-    assert missing_lines(target, lines_of(target, seed, *QUICK)) == set()
+    assert missing_lines(target, lines_of(target, seed, *ROOM)) == set()
 
 
 def test_a_long_series_of_appends_reads_its_float() -> None:
     target = f"{NESTED}::long_appended_float"
-    result = run_pyct(target, "--args", json.dumps({"xs": [0.5]}), *QUICK)
+    result = run_pyct(target, "--args", json.dumps({"xs": [0.5]}), *ROOM)
     assert result.returncode == 0, result.stderr
     assert "RecursionError" not in result.stdout
     assert missing_lines(target, input_lines(result.stdout)) == set()

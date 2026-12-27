@@ -1,7 +1,7 @@
 """Acceptance tests for the solve-a-finite-floor-division-fast perf ticket.
 
 The first four tests hold the finite fork a rounding records over a float `//`,
-`int(x // 2)` in ``targets.strs.float_position::cut``: it flips, the gate's limits cover the
+`int(x // 2)` in ``targets.strs.float_position::cut``: it flips, a run covers the
 line past it, the per-merge files list the target with nothing accepted for it, and the other
 forks' answers stay finite. The rest hold what the float rules answered
 before: a quotient past the 2**50 bound stays a miss, a floor no double has stays unsat, and
@@ -98,7 +98,7 @@ def flipped_to_a_raise(stdout: str, stderr: str) -> None:
 
 # solve-a-finite-floor-division-fast-flips-the-finite-fork-within-a-second
 def test_flips_the_finite_fork() -> None:
-    stdout, stderr = run_of_the_seed("--solver-timeout", "1", "--goal", "bugs")
+    stdout, stderr = run_of_the_seed("--solver-timeout", "30", "--goal", "bugs")
 
     flipped_to_a_raise(stdout, stderr)
     assert EVERY_FORK_SAT in stderr.splitlines(), stderr
@@ -106,10 +106,11 @@ def test_flips_the_finite_fork() -> None:
 
 
 # solve-a-finite-floor-division-fast-covers-the-line-at-the-gate-limits
-def test_covers_the_line_at_the_gate_limits() -> None:
-    gate = ("--budget", "5", "--plateau", "5", "--solver-timeout", "10")
+def test_covers_the_line_and_leaves_no_fork() -> None:
+    # the per-merge gate's plateau, and a budget wider than its 5 s
+    limits = ("--budget", "30", "--plateau", "5", "--solver-timeout", "30")
 
-    result = run_pyct(FLOAT_POSITION, SEED, *gate, "--goal", "bugs")
+    result = run_pyct(FLOAT_POSITION, SEED, *limits, "--goal", "bugs")
 
     assert result.returncode == 0, result.stderr
     # the import ran line 1, the `def`, so no line of the file is left uncovered

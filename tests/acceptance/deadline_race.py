@@ -20,7 +20,7 @@ import signal
 import sys
 import time
 import types
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pyct.config.budget import Budget
 from pyct.config.limits import Limits
@@ -58,8 +58,31 @@ CASES = {
     "past-the-kill": Case("outlive", Isolation.AUTO, 0.05, 0.55, 0.002),
 }
 
+# how many steps each run moves the target's time until runs have ended both ways, so a slow
+# machine, whose instant is far from ``start``, finds it in few runs
+SEARCHING = 20
+
 # how many runs went through SIGALRM's own handler, in the counted case
 counted = [0]
+
+
+@dataclass
+class Aim:
+    """The target's time, which each run moves toward the instant the runs race."""
+
+    case: Case
+    at: float
+    ends: set[bool] = field(default_factory=set)
+
+    @property
+    def searching(self) -> bool:
+        """Whether the runs have ended only one way so far."""
+        return len(self.ends) < 2
+
+    def move(self, returned: bool) -> None:
+        step = SEARCHING * self.case.step if self.searching else self.case.step
+        self.ends.add(returned)
+        self.at += step if returned else -step
 
 
 def count(number: int, frame: types.FrameType | None) -> None:
@@ -77,26 +100,27 @@ def main(name: str, seconds: float) -> None:
     target = load_target(f"targets.isolate.spins::{case.target}")
     limits = Limits(budget=Budget(case.budget))
     tally = {"returned": 0, "timeout": 0, "bad": [], "handler_moved": 0}
-    at = case.start
+    aim = Aim(case, case.start)
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        spins.SECONDS = max(at + random.uniform(-case.step, case.step), 0.0)
+        spins.SECONDS = max(aim.at + random.uniform(-case.step, case.step), 0.0)
         result = run(target, {}, limits=limits, setup=Setup(isolation=case.isolation))
-        returned = _tally(result, tally)
-        at += case.step if returned else -case.step
+        aim.move(_tally(result, tally, aim.searching))
         tally["handler_moved"] += signal.getsignal(signal.SIGALRM) is not handler
     tally["counted"] = counted[0]
     print(json.dumps(tally))
 
 
-def _tally(result: RunResult, tally: dict) -> bool:
-    """Count the seed's ending, keep every record that ended otherwise, and say if it returned."""
+def _tally(result: RunResult, tally: dict, searching: bool) -> bool:
+    """Count the seed's ending, unless the race still searches for its instant, keep every record
+    that ended otherwise, and say if the seed returned."""
     for record in result.records:
         failure = record.failure
         if failure is not None and failure != TIMEOUT:
             tally["bad"].append(repr(failure))
     seed = result.records[0].failure
-    tally["returned" if seed is None else "timeout"] += 1
+    if not searching:
+        tally["returned" if seed is None else "timeout"] += 1
     return seed is None
 
 

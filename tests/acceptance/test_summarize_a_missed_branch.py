@@ -24,7 +24,7 @@ COUNTS = "targets.why.stuck::counts"
 STUCK = str(REPO_ROOT / "targets" / "why" / "stuck.py")
 MANY = 's == "zzzzzzzzzzzzzzzzzzzzzzzzzz"'
 # a plateau that ends the run soon after its first moment
-LIMITS = Limits(plateau=Plateau(10), solver_timeout=SolverTimeout(1.0))
+LIMITS = Limits(plateau=Plateau(10), solver_timeout=SolverTimeout(3.0))
 
 
 # llm-rewrite-no-fork-loop-sources-go-to-rewrites

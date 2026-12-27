@@ -88,7 +88,7 @@ def test_flips_a_cut_split_s_count() -> None:
 # split-a-string-cut-at-a-tracked-position-covers-get-build-version
 @pytest.mark.serial
 def test_covers_get_build_version() -> None:
-    result = run_pyct(f"{MSC}::get_build_version", '{"version": ""}', "--budget", "30", timeout=90)
+    result = run_pyct(f"{MSC}::get_build_version", '{"version": ""}', "--budget", "50", timeout=90)
 
     assert result.returncode == 0, result.stderr
     summary = summary_line(result.stdout)
@@ -240,10 +240,10 @@ def test_keeps_one_formula_splits() -> None:
 def test_bounds_the_forks_of_a_long_split() -> None:
     s = ",".join(["a"] * 501)
     started = time.monotonic()
-    result = run_pyct(f"{STEPS}::long_cut", json.dumps({"s": s, "i": 0}), "--budget", "10")
+    result = run_pyct(f"{STEPS}::long_cut", json.dumps({"s": s, "i": 0}), "--budget", "30")
     tracked = time.monotonic() - started
     started = time.monotonic()
-    plain = run_pyct(f"{STEPS}::long_plain_cut", json.dumps({"s": s}), "--budget", "10")
+    plain = run_pyct(f"{STEPS}::long_plain_cut", json.dumps({"s": s}), "--budget", "30")
     untracked = time.monotonic() - started
 
     assert result.returncode == 0, result.stderr

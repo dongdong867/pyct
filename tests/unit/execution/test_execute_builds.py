@@ -142,10 +142,10 @@ def test_an_object_that_cannot_be_built_ends_the_input_before_anything_runs() ->
 def test_the_deadline_in_a_constructor_is_a_timeout() -> None:
     started = time.monotonic()
 
-    result = executed(stalled, {"s": {"__class__": "Stalls", "seconds": 3.0}}, started + 0.5)
+    result = executed(stalled, {"s": {"__class__": "Stalls", "seconds": 30.0}}, started + 0.5)
 
     assert result.failure == Failure(kind=FailureKind.TIMEOUT, detail="deadline passed")
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 6
 
 
 def first_age(cs: list[Customer], d: dict[str, Customer]) -> str:

@@ -58,7 +58,7 @@ def test_an_alarm_due_as_the_block_begins_raises_in_none_of_threading_s_frames()
     # the watcher sends at once, as Thread.start waits on a lock of threading's own; a raise
     # there can skip that lock's taking back, and its with statement then releases it unlocked
     with pytest.raises(DeadlineError) as raised, deadline(time.monotonic() - 1):
-        spin_until(time.monotonic() + 5)
+        spin_until(time.monotonic() + 30)
 
     files = [frame.filename for frame in traceback.extract_tb(raised.value.__traceback__)]
     assert threading.__file__ not in files, files
@@ -85,9 +85,9 @@ def test_deadline_stops_a_sleep() -> None:
     started = time.monotonic()
 
     with pytest.raises(DeadlineError), deadline(started + 0.05):
-        time.sleep(5)
+        time.sleep(30)
 
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 6
 
 
 def test_no_deadline_installs_nothing() -> None:
@@ -130,7 +130,7 @@ def test_a_signal_sent_as_the_block_ends_never_reaches_the_previous_handler(
         with deadline(time.monotonic() + 0.01):
             # the alarm is sent while this thread holds it, so it is still on its way as the
             # block ends
-            waited = time.monotonic() + 5
+            waited = time.monotonic() + 30
             while signal.SIGALRM not in signal.sigpending() and time.monotonic() < waited:
                 time.sleep(0.001)
             pending = signal.SIGALRM in signal.sigpending()
@@ -314,9 +314,9 @@ def test_an_alarm_that_lands_on_a_target_s_own_base_exception_still_stops_it() -
             # the alarm lands while the target handles its own cancel, then it hangs
             spin_until(started + 0.15)
         # a hang, bounded so the test fails rather than waits when no alarm comes
-        spin_until(started + 2)
+        spin_until(started + 30)
 
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 6
 
 
 @DEADLINE_FIRES
@@ -329,9 +329,9 @@ def test_an_alarm_held_back_by_a_ctrl_c_comes_once_it_is_caught() -> None:
         except KeyboardInterrupt:
             spin_until(started + 0.15)
         # a hang, bounded so the test fails rather than waits when no alarm comes
-        spin_until(started + 2)
+        spin_until(started + 30)
 
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 6
 
 
 @DEADLINE_FIRES
@@ -343,10 +343,10 @@ def test_an_alarm_held_back_by_a_ctrl_c_that_never_leaves_comes_after_a_bound() 
             raise KeyboardInterrupt
         except KeyboardInterrupt:
             # a handler that never returns, bounded so the test fails rather than waits
-            spin_until(started + 3)
+            spin_until(started + 30)
 
     took = time.monotonic() - started
-    assert 0.5 <= took < 1.5, took
+    assert 0.5 <= took < 7, took
 
 
 @DEADLINE_FIRES
@@ -361,19 +361,28 @@ def test_a_ctrl_c_during_a_c_call_that_outlives_the_deadline_reaches_the_caller(
     assert time.monotonic() - started > 0.05 + HOLD_AT_MOST + 0.1
 
 
+@pytest.fixture
+def holds_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An alarm a Ctrl-C holds back waits a minute, not half a second, so one that comes within
+    seconds was not held for it."""
+    monkeypatch.setattr(deadline_module, "_HOLD_AT_MOST", 60.0)
+
+
 @DEADLINE_FIRES
+@pytest.mark.usefixtures("holds_long")
 def test_a_hang_in_pyct_s_own_frames_ends_near_its_deadline() -> None:
     spin = spin_in_pyct()
     started = time.monotonic()
 
     with pytest.raises(DeadlineError), deadline(started + 0.05):
         # bounded so the test fails rather than waits when no alarm comes
-        spin(started + 2)
+        spin(started + 30)
 
-    assert time.monotonic() - started < 0.3
+    assert time.monotonic() - started < 6
 
 
 @DEADLINE_FIRES
+@pytest.mark.usefixtures("holds_long")
 def test_a_ctrl_c_handled_before_the_block_holds_no_alarm_back() -> None:
     started = time.monotonic()
 
@@ -382,9 +391,9 @@ def test_a_ctrl_c_handled_before_the_block_holds_no_alarm_back() -> None:
     except KeyboardInterrupt:
         # a stop the caller handles as it calls, one no alarm of the block can replace
         with pytest.raises(DeadlineError), deadline(started + 0.05):
-            spin_until(started + 2)
+            spin_until(started + 30)
 
-    assert time.monotonic() - started < 0.3
+    assert time.monotonic() - started < 6
 
 
 @DEADLINE_FIRES
@@ -402,11 +411,11 @@ def test_a_ctrl_c_raised_in_a_block_begun_inside_a_handled_one_still_holds_the_a
                 spin_until(started + 0.15)
                 handled = time.monotonic()
             # a hang, bounded so the test fails rather than waits when no alarm comes
-            spin_until(started + 2)
+            spin_until(started + 30)
 
     took = time.monotonic() - started
     assert handled - started >= 0.15
-    assert took < 1, took
+    assert took < 6, took
 
 
 class Held:

@@ -16,8 +16,9 @@ import pytest
 
 from pyct.execution.execute import ExecutionContext, ExecutionResult, execute
 from pyct.results.failure import Failure, FailureKind
+from pyct.run import process as process_module
 from pyct.run.isolation import in_a_child
-from pyct.run.process import KILL_GRACE, InputStartError
+from pyct.run.process import InputStartError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -204,7 +205,11 @@ def spins_then_cleans_up(x: int) -> int:
 
 
 @pytest.mark.usefixtures("deadline_fires_in_a_child")
-def test_a_python_hang_ends_by_its_own_alarm_before_pyct_kills_it() -> None:
+def test_a_python_hang_ends_by_its_own_alarm_before_pyct_kills_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pyct's kill comes far later than the alarm, however late a busy machine runs the child
+    monkeypatch.setattr(process_module, "KILL_GRACE", 30.0)
     cleaned_up = spins_then_cleans_up.__code__.co_firstlineno + 5
     started = time.monotonic()
 
@@ -218,7 +223,7 @@ def test_a_python_hang_ends_by_its_own_alarm_before_pyct_kills_it() -> None:
     # the call wrote its own ending, finally block included, well before the kill was due
     assert result.failure == Failure(kind=FailureKind.TIMEOUT, detail="deadline passed")
     assert cleaned_up in result.lines
-    assert time.monotonic() - started < 0.2 + KILL_GRACE
+    assert time.monotonic() - started < 10
 
 
 # a caller whose target replaces os._exit, as a mock does; the caller says when it goes on
@@ -248,7 +253,7 @@ def test_a_target_that_replaces_exit_cannot_send_its_process_back_to_the_caller(
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     # only the caller's own process goes on; the input's process ended where pyct ended it.

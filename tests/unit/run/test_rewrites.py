@@ -44,7 +44,7 @@ from tests.acceptance.llm_rewrites import TOKENS, FakeRewrites, file_of, llm_sai
 TEXT = "targets.rewrites.text::exponent"
 COUNTED = "targets.rewrites.counted::exponent"
 # limits under which `loops` would be stuck after 5 inputs, again after 5 more, and stop soon after
-LONG = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SolverTimeout(1.0))
+LONG = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SolverTimeout(3.0))
 
 
 @pytest.fixture(autouse=True)

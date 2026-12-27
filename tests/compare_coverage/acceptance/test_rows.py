@@ -121,7 +121,7 @@ def test_shows_how_each_side_stopped(legacy_checkout: Path) -> None:
     """compare-coverage-against-legacy-shows-how-each-side-stopped"""
     target = "targets.trace.never_returns::spin"
 
-    result = run_checker("--legacy", str(legacy_checkout), "--target", target, "--budget", "2")
+    result = run_checker("--legacy", str(legacy_checkout), "--target", target, "--budget", "5")
 
     row = one_row(result.stdout, result.stderr)
     # each side in its own words: legacy's seed times out, and a loop with no fork leaves it

@@ -81,7 +81,7 @@ def assert_it_went_on(result: subprocess.CompletedProcess[str]) -> None:
 
 # move-on-from-a-fork-the-solver-cannot-answer-goes-on-after-a-timeout
 def test_goes_on_after_a_timeout() -> None:
-    result, elapsed = timed(ORDER, SEED, "--solver-timeout", "1")
+    result, elapsed = timed(ORDER, SEED, "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr
     assert_it_went_on(result)
@@ -115,18 +115,18 @@ def test_keeps_to_the_budget() -> None:
     assert (INNER, "timeout") in misses_of(result.stdout), result.stdout
     assert summary_line(result.stdout)["stopped"] == "budget spent", result.stdout
     # the solve got what was left of the budget, not the 30 seconds the flag allows
-    assert elapsed < 5, elapsed
+    assert elapsed < 10, elapsed
 
 
 # move-on-from-a-fork-the-solver-cannot-answer-goes-on-inside-a-budget
 def test_goes_on_inside_a_budget() -> None:
-    result, elapsed = timed(ORDER, SEED, "--budget", "30", "--solver-timeout", "1")
+    result, elapsed = timed(ORDER, SEED, "--budget", "30", "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr
     assert (INNER, "timeout") in misses_of(result.stdout), result.stdout
     assert_it_went_on(result)
     assert summary_line(result.stdout)["stopped"] == "no fork to flip", result.stdout
-    # the solve got the flag's second, not the 30 the budget had left
+    # the solve got the flag's 3 seconds, not the 30 the budget had left
     assert elapsed < 10, elapsed
 
 

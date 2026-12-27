@@ -234,7 +234,7 @@ def signaled(
             with pytest.raises(subprocess.TimeoutExpired):
                 sweep.wait(timeout=1)
         sweep.send_signal(numbers[-1])
-        ended = sweep.wait(timeout=20)
+        ended = sweep.wait(timeout=45)
     finally:
         sweep.kill()
         killed(pids)

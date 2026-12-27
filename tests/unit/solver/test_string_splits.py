@@ -234,6 +234,7 @@ def _split_head(expression: Expression) -> str:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_every_split_path_it_answers() -> None:
     rng = random.Random(0)
     paths = []
@@ -243,7 +244,7 @@ def test_cvc5_agrees_with_python_on_every_split_path_it_answers() -> None:
         if all(_has(condition, s) for condition, _ in conditions):
             paths.append(flipped_path(s, conditions, PYTHON_HEADS))
 
-    answers = [solve(path, {"s": str}, 2.0) for path in paths]
+    answers = [solve(path, {"s": str}, 4.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []
     answered = [

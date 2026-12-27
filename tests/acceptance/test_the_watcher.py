@@ -41,12 +41,12 @@ FORKS_WORKERS = "targets.load.forks_workers::f"
 REAPS_ALL_AT_IMPORT = "targets.load.reaps_all_at_import::f"
 IGNORES_SIGCHLD = "targets.load.ignores_sigchld::f"
 # how soon a run whose target catches the stop must have ended: the stop's grace, and a margin
-SWALLOWED_ENDED_WITHIN = STOP_GRACE + 1.5
+SWALLOWED_ENDED_WITHIN = STOP_GRACE + 7
 # how soon after the signal every process in the run's group must have ended
-ENDED_WITHIN = 1.5
+ENDED_WITHIN = 7
 
 
-def group_ended(group: int, within: float = 1.0) -> bool:
+def group_ended(group: int, within: float = 15.0) -> bool:
     """Whether no process of ``group`` is left ``within`` seconds, as the system reaps them.
 
     That is every process of the run but the guard, which runs in a group
@@ -77,7 +77,7 @@ def test_a_sigterm_ends_the_run_and_its_input(tmp_path: Path) -> None:
         child = pid_written_to(pid_file, process)
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
@@ -92,7 +92,7 @@ def test_a_sigkill_to_pyct_ends_the_run_and_its_input(tmp_path: Path) -> None:
     with pyct_in_a_session(C_HANG, pid_file) as process:
         child = pid_written_to(pid_file, process)
         os.kill(process.pid, signal.SIGKILL)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert not is_running(child)
         assert group_ended(process.pid)
@@ -119,11 +119,11 @@ def test_a_sigterm_ends_the_input_of_a_pyct_process_held_past_the_grace(
         child = pid_written_to(pid_file, process)
         # pyct's process names its input on the page right after the fork, which a loaded
         # machine can delay past the input's own write
-        time.sleep(0.1)
+        time.sleep(0.5)
         os.kill(parent_of(child), signal.SIGSTOP)
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
@@ -141,10 +141,10 @@ def test_a_sigkill_to_pyct_ends_the_input_of_a_pyct_process_held_past_the_grace(
         child = pid_written_to(pid_file, process)
         # pyct's process names its input on the page right after the fork, which a loaded
         # machine can delay past the input's own write
-        time.sleep(0.1)
+        time.sleep(0.5)
         os.kill(parent_of(child), signal.SIGSTOP)
         os.kill(process.pid, signal.SIGKILL)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert group_ended(process.pid, within=SWALLOWED_ENDED_WITHIN)
         assert not is_running(child)
@@ -160,12 +160,14 @@ def notes_in(path: Path) -> int:
 
 @contextmanager
 def slow_run_in_a_session(notes: Path, out: Path) -> Generator[subprocess.Popen[bytes]]:
-    """``pyct run`` on a target whose inputs are slow, stdout to a file, in a session of its own."""
+    """``pyct run`` on a target whose inputs are slow, stdout to a file, in a session of its own.
+
+    It runs for bugs, so it goes on past full coverage, to one input for each value of x."""
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env["PYCT_TEST_INPUTS"] = str(notes)
     with out.open("w") as stdout:
         process = subprocess.Popen(
-            [sys.executable, "-P", "-m", "pyct", "run", SLOW_INPUTS, '{"x": -1}'],
+            [sys.executable, "-P", "-m", "pyct", "run", SLOW_INPUTS, '{"x": -1}', "--goal", "bugs"],
             cwd=REPO_ROOT,
             env=env,
             stdout=stdout,
@@ -183,13 +185,15 @@ def slow_run_in_a_session(notes: Path, out: Path) -> Generator[subprocess.Popen[
 def test_a_sigkill_to_pyct_starts_no_further_input(tmp_path: Path) -> None:
     notes = tmp_path / "inputs"
     with slow_run_in_a_session(notes, tmp_path / "out") as process:
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 45
         while notes_in(notes) < 3 and time.monotonic() < deadline:
             time.sleep(0.02)
         os.kill(process.pid, signal.SIGKILL)
         started = notes_in(notes)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
+        assert process.returncode == -signal.SIGKILL
+        assert started >= 3
         assert group_ended(process.pid)
         # an input starting as the kill landed may note itself; none after it
         assert notes_in(notes) <= started + 1
@@ -204,7 +208,7 @@ def test_a_sigint_to_pyct_alone_ends_an_import_as_a_ctrl_c_does(tmp_path: Path) 
         importing = pid_written_to(pid_file, process)
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGINT)
-        _, stderr = process.communicate(timeout=10)
+        _, stderr = process.communicate(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGINT, stderr
@@ -220,7 +224,7 @@ def test_a_ctrl_c_during_an_import_ends_pyct_once(tmp_path: Path) -> None:
     with pyct_in_a_session(SLOW_IMPORT, pid_file) as process:
         pid_written_to(pid_file, process)
         os.killpg(process.pid, signal.SIGINT)
-        _, stderr = process.communicate(timeout=10)
+        _, stderr = process.communicate(timeout=45)
 
         assert process.returncode == -signal.SIGINT, stderr
         assert stderr.count("Traceback (most recent call last)") == 1, stderr
@@ -263,7 +267,7 @@ def run_in(
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
 
@@ -320,7 +324,7 @@ def test_a_sigterm_ends_a_run_whose_target_catches_the_stop(
         pid_written_to(pid_file, process)
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
@@ -333,7 +337,7 @@ def test_a_sigkill_to_pyct_ends_an_import_that_catches_the_stop(tmp_path: Path) 
     with pyct_in_a_session(SWALLOWS_AT_IMPORT, pid_file) as process:
         importing = pid_written_to(pid_file, process)
         os.kill(process.pid, signal.SIGKILL)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert group_ended(process.pid, within=SWALLOWED_ENDED_WITHIN)
         assert not is_running(importing)
@@ -366,7 +370,7 @@ def test_a_sigkill_to_pyct_ends_a_fresh_pyct_process_and_its_input(tmp_path: Pat
     with pyct_in_a_session(C_HANG, pid_file, env=env) as process:
         child = pid_written_to(pid_file, process)
         os.kill(process.pid, signal.SIGKILL)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert not is_running(child)
         assert group_ended(process.pid)
@@ -386,7 +390,7 @@ def test_a_sigterm_ends_pyct_s_process_in_c_code(argv: tuple[str, ...], tmp_path
         pid_written_to(pid_file, process)
         sent = time.monotonic()
         os.kill(process.pid, signal.SIGTERM)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
@@ -400,7 +404,7 @@ def test_a_sigkill_to_pyct_ends_its_process_in_c_code(tmp_path: Path) -> None:
     with pyct_in_a_session(HANGS_IN_C_AT_IMPORT, pid_file) as process:
         importing = pid_written_to(pid_file, process)
         os.kill(process.pid, signal.SIGKILL)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
 
         assert group_ended(process.pid, within=SWALLOWED_ENDED_WITHIN)
         assert not is_running(importing)
@@ -412,7 +416,7 @@ def test_a_stop_the_import_catches_and_returns_from_still_ends_the_run(tmp_path:
     with pyct_in_a_session(CATCHES_ONE_STOP, pid_file) as process:
         pid_written_to(pid_file, process)
         os.kill(process.pid, signal.SIGTERM)
-        stdout, _ = process.communicate(timeout=10)
+        stdout, _ = process.communicate(timeout=45)
 
         assert process.returncode == -signal.SIGTERM
         assert stdout == ""
@@ -433,7 +437,7 @@ def test_a_ctrl_c_during_the_grace_leaves_the_guard_to_end_the_run(
         os.kill(process.pid, signal.SIGTERM)
         time.sleep(0.3)
         os.killpg(process.pid, signal.SIGINT)
-        process.wait(timeout=10)
+        process.wait(timeout=45)
         took = time.monotonic() - sent
 
         assert process.returncode == -signal.SIGTERM
@@ -442,7 +446,7 @@ def test_a_ctrl_c_during_the_grace_leaves_the_guard_to_end_the_run(
 
 
 def run_briefly(*argv: str) -> subprocess.CompletedProcess[str]:
-    """``pyct run *argv`` with 10 seconds to end in, so a hang fails the test soon."""
+    """``pyct run *argv`` with 45 seconds to end in, so a hang fails the test."""
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     return subprocess.run(
         [sys.executable, "-P", "-m", "pyct", "run", *argv],
@@ -451,7 +455,7 @@ def run_briefly(*argv: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=45,
     )
 
 

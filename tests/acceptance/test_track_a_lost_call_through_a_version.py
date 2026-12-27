@@ -173,7 +173,7 @@ def test_a_refused_version_is_not_asked_for_again(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(Summaries, "between", counted)
 
     # When pyct runs `shifted` from two seeds
-    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 9}], provider, Limits(budget=Budget(5)))
+    done = run_summaries(SHIFTED, [{"n": 3}, {"n": 9}], provider, Limits(budget=Budget(30)))
 
     # Then pyct asked once, and its later turns asked no more
     assert len(turns) >= 2

@@ -56,7 +56,7 @@ def test_a_second_run_with_no_change_runs_no_legacy_side(stub_checkout: StubChec
     failed = {"success": False, "stopped": "timeout", "error": "child closed pipe"}
     stub_checkout.script({FOUR[0]: failed})
     stub_checkout.commit()
-    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR[:2]), "--budget", "5")
+    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR[:2]), "--budget", "30")
 
     first = run_checker(*argv)
     second = run_checker(*argv)
@@ -102,7 +102,7 @@ def test_rows_run_at_once_print_in_list_order_with_the_serial_answers(
     # the first row takes longest, so it ends last when the rows run at once
     sleeps = dict(zip(FOUR, (SLEEP, 0, 0, 0), strict=True))
     stub_checkout.script({target: {"sleep": sleep} for target, sleep in sleeps.items()})
-    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR), "--budget", "5")
+    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR), "--budget", "30")
 
     serial = run_checker(*argv, "--jobs", "1")
     together = run_checker(*argv, "--jobs", "4")
@@ -118,7 +118,7 @@ def test_four_jobs_run_four_rows_at_once(stub_checkout: StubCheckout) -> None:
     """speed-up-the-compare-run-runs-rows-at-once"""
     # each legacy side answers only once all four have started: with fewer at once, none would
     stub_checkout.script({target: {"calls": len(FOUR)} for target in FOUR})
-    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR), "--budget", "5")
+    argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR), "--budget", "30")
 
     result = run_checker(*argv, "--jobs", "4")
 
@@ -143,7 +143,7 @@ def test_ctrl_c_stops_every_row_running_at_once(
         try:
             calls = wait_for_calls(stub_checkout, 2)
             checker.send_signal(signal.SIGINT)
-            _, stderr = checker.communicate(timeout=20)
+            _, stderr = checker.communicate(timeout=45)
         finally:
             checker.kill()
 
@@ -171,7 +171,7 @@ def test_a_run_after_a_stopped_one_runs_its_sides(stub_checkout: StubCheckout, j
 def wait_for_calls(stub_checkout: StubCheckout, count: int) -> list[dict[str, object]]:
     """The stub's calls, once it has recorded ``count`` whole lines."""
     calls = stub_checkout.path / "calls.jsonl"
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 45
     while not calls.exists() or calls.read_text().count("\n") < count:
         assert time.monotonic() < deadline, "the stub engine was not called for every row"
         time.sleep(0.1)
@@ -181,12 +181,13 @@ def wait_for_calls(stub_checkout: StubCheckout, count: int) -> list[dict[str, ob
 def gone(pid: object) -> bool:
     """True once ``pid`` no longer runs."""
     assert isinstance(pid, int)
-    for _ in range(50):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
             return True
-        time.sleep(0.1)
+        time.sleep(0.05)
     return False
 
 

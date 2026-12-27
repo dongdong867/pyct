@@ -166,7 +166,7 @@ def cut_counts(expression: object) -> list[int]:
 def test_cuts_a_long_expression() -> None:
     # the criterion names no budget, and a range over the length is followed, so the solver can
     # always lengthen the loop and the tree never empties: a budget ends the run
-    result = run_pyct(REBUILT, '{"s": "aaaaaaaaaaaaaaaaaa"}', "--budget", "10")
+    result = run_pyct(REBUILT, '{"s": "aaaaaaaaaaaaaaaaaa"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)

@@ -7,6 +7,8 @@ import random
 import struct
 from collections.abc import Callable
 
+import pytest
+
 from pyct.core.foundation.branch import Branch, Expression
 from pyct.solver.answer import Error, Sat, Unsat
 from pyct.solver.cvc5 import solve
@@ -168,11 +170,12 @@ def _disagrees(path: tuple[Branch, ...], answer: object) -> bool:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_every_float_path_it_answers() -> None:
     rng = random.Random(0)
     paths = [_flipped_path(rng) for _ in range(60)]
 
-    answers = [solve(path, {"x": float}, 2.0) for path in paths]
+    answers = [solve(path, {"x": float}, 4.0) for path in paths]
 
     # an error is cvc5 failing to answer at all, which is never agreement
     assert [answer for answer in answers if isinstance(answer, Error)] == []

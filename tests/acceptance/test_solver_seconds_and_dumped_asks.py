@@ -20,7 +20,7 @@ NESTED_FILE = str(REPO_ROOT / "targets" / "asks" / "sat_then_unsat.py")
 # line 2 `if x != x:`, which a finite x never takes: the first program, holding x finite, is
 # unsat, and a later one of the same ask answers NaN
 ODD = "targets.asks.not_a_number::odd"
-# line 3 `if t <= s:` under `s < t`, which cvc5 answers unknown at a 1 s limit
+# line 3 `if t <= s:` under `s < t`, which cvc5 answers unknown at a 3 s limit
 ORDER = "targets.flip.order::order"
 SECONDS = re.compile(r"\d+\.\d{3}")
 
@@ -112,7 +112,7 @@ def test_dump_names_cvc5_s_own_word_and_pyct_s_reading_when_they_differ(tmp_path
     directory = tmp_path / "D"
 
     result = run_pyct(
-        ORDER, '{"s": "a", "t": "b"}', "--solver-timeout", "1", "--dump-formulas", str(directory)
+        ORDER, '{"s": "a", "t": "b"}', "--solver-timeout", "3", "--dump-formulas", str(directory)
     )
 
     assert result.returncode == 0, result.stderr
