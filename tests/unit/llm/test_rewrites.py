@@ -22,6 +22,7 @@ from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
 from pyct.rewrite.condition import FORM, IMPOSSIBLE_FORM
 from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
+from pyct.rewrite.request import HOLDS_OBJECT
 from tests.acceptance.llm_stub import NO_RECORDING
 
 REQUEST = RewriteRequest(
@@ -84,14 +85,29 @@ def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> No
     assert "third form" not in text
 
 
-def test_a_request_says_only_a_new_number_changes_a_value_s_type_and_none_gives_none() -> None:
-    text = request_text(REQUEST)
+@pytest.mark.parametrize(
+    "request_made",
+    [
+        REQUEST,
+        dataclasses.replace(REQUEST, answer="no fork"),
+        dataclasses.replace(REQUEST, args=(("self", "<Till object>"), ("s", '"-1"'))),
+        dataclasses.replace(REQUEST, args=(("s", '"-1"'), ("o", HOLDS_OBJECT)), holders=("o",)),
+    ],
+    ids=["given up", "no fork", "self", "holder"],
+)
+def test_a_request_says_below_its_input_how_the_input_s_types_can_change(
+    request_made: RewriteRequest,
+) -> None:
+    text = request_text(request_made)
 
-    assert (
-        "A parameter keeps its value's type, unless you build it from a new number, which gives an"
-        " int, float, str or bool. No answer turns a parameter into None." in text
+    said = (
+        "Each parameter in the input above keeps its value's type, unless you build it from a new"
+        " number, which gives an int, float, str or bool. No answer turns one of these parameters"
+        " into None. A value the code computes, such as one it passes to another function, can"
+        " still be None or of another type."
     )
-    assert "never the value's type" not in text
+    name, value = request_made.args[-1]
+    assert 0 < text.index(f"\n{name} = {value}") < text.index(said)
 
 
 # llm-rewrite-when-the-solver-gives-up

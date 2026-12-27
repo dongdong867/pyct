@@ -30,10 +30,13 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
-# what a request says an answer can change of a value's type
+# what a request says, below its input, an answer can change of a value's type. The request may
+# show the code of a function the target calls, whose own parameters this says nothing of
 TYPE_CHANGES = (
-    "A parameter keeps its value's type, unless you build it from a new number, which gives an"
-    " int, float, str or bool. No answer turns a parameter into None."
+    "Each parameter in the input above keeps its value's type, unless you build it from a new"
+    " number, which gives an int, float, str or bool. No answer turns one of these parameters into"
+    " None. A value the code computes, such as one it passes to another function, can still be"
+    " None or of another type."
 )
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
