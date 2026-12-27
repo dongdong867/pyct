@@ -186,7 +186,7 @@ class Replying(Fake):
 def test_a_reply_of_impossible_after_a_failed_try_ends_the_tries_and_runs_nothing() -> None:
     fake = Replying(replies=("it is impossible to say", "Impossible."), left=0)
 
-    assert tried(fake) == Tried(False, True, ended=tries.SAID_IMPOSSIBLE, spent=True)
+    assert tried(fake) == Tried(False, True, impossible=True, spent=True)
     assert fake.asked == 2
     assert fake.notes == [
         RewriteFailed(SITE, 1, "the reply holds no expression"),
