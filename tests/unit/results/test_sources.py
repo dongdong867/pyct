@@ -2,7 +2,6 @@
 
 import sys
 import textwrap
-import time
 import types
 from collections.abc import Mapping
 from pathlib import Path
@@ -361,16 +360,16 @@ def test_a_comprehension_s_name_is_its_own_only_for_its_test(tmp_path: Path) -> 
     assert sources(file, "shadowed", (5, 29), downgrades) == (lost(file, "y", "foo", 5, 29),)
 
 
-def test_a_long_chain_of_names_is_read_in_time_as_long(tmp_path: Path) -> None:
-    # 6,000 names, each made from the one before: read a round at a time, the names that come
-    # from the parameter took tens of seconds
-    body = "".join(f"    v{k} = v{k - 1} + 1\n" for k in range(1, 6000))
-    file = module(tmp_path, f"def chain(v0):\n{body}    if v5999 > 3:\n        return 1\n")
+def test_a_long_chain_of_names_is_read_back_to_its_start(tmp_path: Path) -> None:
+    # 20,000 names, each made from the one before: read a round at a time, the names that come
+    # from the parameter took tens of seconds for 6,000, and it grows with their square, so the
+    # test's own limit would end it
+    body = "".join(f"    v{k} = v{k - 1} + 1\n" for k in range(1, 20_000))
+    file = module(tmp_path, f"def chain(v0):\n{body}    if v19999 > 3:\n        return 1\n")
 
-    started = time.perf_counter()
-    Origins(file, {}, step=lambda: None).of(code_named(file, "chain"), 6001, 7)
+    found = sources(file, "chain", (20_001, 7), {(2, 9): ("__add__",)})
 
-    assert time.perf_counter() - started < 3.0
+    assert found == (lost(file, "v0", "__add__", 2, 9),)
 
 
 INNER_NAMED = """\

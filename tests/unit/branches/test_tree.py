@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from pyct.branches.tree import ForkKey, Tree
@@ -258,19 +256,21 @@ def test_the_forks_of_a_later_path_join_the_pool() -> None:
     assert picked.aim == Aim(site=fork(4, taken=True).site, position=1)
 
 
-def test_a_long_path_is_added_in_linear_time() -> None:
-    """Why a timing test: recording a path must cost the path's length, not its square.
+def test_a_path_of_a_hundred_thousand_forks_at_one_site_is_added_whole() -> None:
+    """Recording a path must cost the path's length, not its square.
 
     A loop leaves one fork per pass, so a looping target's seed hands the
-    tree thousands of forks at one site. A key that copies the prefix turns
-    that into minutes, and the run outlives its budget before it can say so.
+    tree thousands of forks at one site. A key that copies the prefix would
+    copy and hash 5 billion forks here, and the test's own limit would end it.
     """
-    path = tuple(fork(2, taken=True) for _ in range(3_000))
+    path = tuple(fork(2, taken=True) for _ in range(100_000))
+    tree = Tree()
 
-    started = time.perf_counter()
-    Tree().add(path)
+    tree.add(path)
 
-    assert time.perf_counter() - started < 1.0
+    picked = tree.next()
+    assert picked is not None
+    assert picked.aim.position == 99_999 and len(picked.prefix) == 100_000
 
 
 def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:

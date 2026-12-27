@@ -42,7 +42,7 @@ FOUR = (
     "targets.flip.two_args::pick",
 )
 
-# how long each of FOUR's legacy sides sleeps when a test needs rows that take a while
+# how long the first of FOUR's legacy sides sleeps when a test needs a row that takes a while
 SLEEP = 4
 
 
@@ -114,18 +114,17 @@ def test_rows_run_at_once_print_in_list_order_with_the_serial_answers(
     assert together.returncode == serial.returncode
 
 
-def test_rows_run_at_once_take_less_than_their_sum(stub_checkout: StubCheckout) -> None:
+def test_four_jobs_run_four_rows_at_once(stub_checkout: StubCheckout) -> None:
     """speed-up-the-compare-run-runs-rows-at-once"""
-    stub_checkout.script({target: {"sleep": SLEEP} for target in FOUR})
+    # each legacy side answers only once all four have started: with fewer at once, none would
+    stub_checkout.script({target: {"calls": len(FOUR)} for target in FOUR})
     argv = ("--legacy", str(stub_checkout.path), *targets(*FOUR), "--budget", "5")
 
-    started = time.monotonic()
     result = run_checker(*argv, "--jobs", "4")
-    took = time.monotonic() - started
 
-    assert len(rows(result.stdout, result.stderr)) == len(FOUR)
-    # one at a time, the legacy sides alone would sleep this long
-    assert took < SLEEP * len(FOUR), took
+    found = rows(result.stdout, result.stderr)
+    assert [row["legacy"]["failure"] for row in found] == [None] * len(FOUR), found
+    assert len(stub_checkout.calls()) == len(FOUR)
 
 
 def test_ctrl_c_stops_every_row_running_at_once(

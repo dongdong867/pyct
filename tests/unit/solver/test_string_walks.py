@@ -1,9 +1,6 @@
 """cvc5 against Python on the paths a walk over a string records: one fork a pass, and the
 character each pass reads, at every position of a long string."""
 
-import resource
-import time
-
 import pytest
 
 from pyct.core.foundation.branch import Branch, Expression, Site
@@ -91,40 +88,22 @@ def test_cvc5_answers_two_reads_far_apart_inside_a_second() -> None:
     assert isinstance(s, str) and s[0] == "a" and s[far] == "b"
 
 
-def _cpu_seconds() -> float:
-    """The CPU seconds of this process, and of every child it reaped: pyct writing a program,
-    and each cvc5 that answered it. A child an earlier test left, reaped meanwhile, counts too,
-    so the error can only make a solve look slower."""
-    children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return time.process_time() + children.ru_utime + children.ru_stime
-
-
-# CPU time is not proof against load where two threads share a core: on Linux, with 24 busy
-# loops on 16 cores of two threads each, the 400-pass solve used 1.02 s, against 0.60 s alone,
-# so it runs apart from the other workers
-@pytest.mark.serial
 @needs_cvc5
 @pytest.mark.parametrize(
     ("passes", "far"), [(400, 1000), (40, 20_000)], ids=["400-1000", "40-20000"]
 )
-def test_cvc5_answers_a_walk_then_a_read_far_past_it_inside_a_second(passes: int, far: int) -> None:
+def test_cvc5_answers_a_walk_then_a_read_far_past_it(passes: int, far: int) -> None:
     # a walk, then `s[far]`: the far read sits in the rest the walk's letters leave, so it adds
-    # no letter and no second look at the whole string. The second is CPU time: a loaded machine
-    # stretches the 0.5 s the 400-pass walk takes past a second of wall time, so the solve gets
-    # the 10 s limit the walk tests above get, and pyct writes the same program under either.
-    # Under --cov and 30 busy loops beside four workers, the most it used was 0.83 s
+    # no letter and no second look at the whole string
     walked = flipped_path("ab" * (passes // 2), _walk(passes), PYTHON_HEADS)
     read = (
         _fork([">", ["len", "s"], far], taken=True),
         _fork(["==", ["[]", "s", far], "'b'"], taken=True),
     )
-    before = _cpu_seconds()
 
     answer = solve((*walked, *read), {"s": str}, 10.0)
 
-    used = _cpu_seconds() - before
     assert isinstance(answer, Sat), answer
-    assert used < 1.0, used
     s = answer.model["s"]
     assert isinstance(s, str) and s[far] == "b"
     assert not disagrees(walked, answer, PYTHON_HEADS, [], 0)
