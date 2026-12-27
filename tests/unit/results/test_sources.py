@@ -63,6 +63,25 @@ def counts(s):
 """
 
 
+FILLED = """\
+def filled(items):
+    appended(0, items)
+    if items[0]:
+        return 1
+    return 0
+"""
+
+
+def test_a_changed_argument_after_a_constant_is_found_at_its_place(tmp_path: Path) -> None:
+    file = module(tmp_path, FILLED)
+    changed = {(2, 4): {"appended": frozenset({2})}}
+    origins = Origins(file, {}, step=lambda: None, changed=changed)
+
+    found = origins.of(code_named(file, "filled"), 3, 7)
+
+    assert found == (Source(SourceKind.CHANGED, "items", Site(file, 2, 4), "appended"),)
+
+
 def test_a_name_a_for_loop_changes_comes_from_that_loop(tmp_path: Path) -> None:
     file = module(tmp_path, COUNTS)
 
