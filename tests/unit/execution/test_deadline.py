@@ -2,7 +2,8 @@
 
 Its SIGALRM comes from a watcher thread, and the process's own handler comes
 back after each block. The input's own process, which owns SIGALRM, is tested
-where it is settled, in ``tests/unit/run/test_child.py``.
+where it is settled, in ``tests/unit/run/test_child.py``, and its kernel timer
+in ``test_deadline_lost_alarm.py``.
 """
 
 import asyncio
