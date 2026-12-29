@@ -220,7 +220,7 @@ def appended(first: int, items: list[object]) -> None:
     list.append(items, first)
 
 
-def appending(first: int, items: list[object]) -> None:
+def appending(first: int, items: list[Any]) -> None:
     # the item written back is read through the tracked list, so it carries a term
     items[0] = items[0]
     items.append(first)
@@ -257,3 +257,69 @@ def test_a_version_gets_each_keyword_argument_by_its_name() -> None:
     assert type(t) is ConcolicStr
     assert str(t) == "bc"
     assert [item for item in sink if type(item) is VersionDrop] == []
+
+
+def found(s: str) -> str | None:
+    """A Python function outside the target's package, which answers None for a blank str."""
+    return str.strip(s) or None
+
+
+def test_a_version_stays_in_use_past_an_answer_of_none() -> None:
+    with using(f"{found.__module__}.found", stripped) as sink:
+        blank = ConcolicStr.made("  ", "s", sink)
+        nothing = answer(called(found)(given(blank)), "found")
+        padded = ConcolicStr.made(" a", "s", sink)
+        t = answer(called(found)(given(padded)), "found")
+
+    # the None is the real answer and a loss; the next call is still the version's
+    assert nothing is None
+    assert [each.name for each in downgrades(sink)] == ["found"]
+    assert [item for item in sink if type(item) is VersionDrop] == []
+    assert type(t) is ConcolicStr
+    assert (str(t), t.expression) == ("a", ["strip", "s"])
+
+
+def around(s: str, items: list[int]) -> str:
+    """A function outside the target's package that calls one answering None on the value, adds
+    to its list past pyct, and loses the value itself."""
+    answer(called(found)(given(s[:0])), "found")
+    list.append(items, 0)
+    return str.strip(s)
+
+
+def test_a_call_around_one_that_answered_none_keeps_its_version_run_and_change() -> None:
+    def version(s: str, items: list[int]) -> str:
+        appending(0, items)
+        return s.strip()
+
+    name = f"{around.__module__}.around"
+    with using(name, version) as sink:
+        padded = ConcolicStr.made(" a", "s", sink)
+        items = ConcolicList.made([3], "items", sink)
+        t = answer(called(around)(given(padded), given(items)), "around")
+
+    # the outer call is judged as with no inner loss: its version answers, its run is recorded
+    assert [each.not_plain for each in downgrades(sink)] == [True]
+    assert type(t) is ConcolicStr
+    assert [each.name for each in sink if type(each) is LossRun and each.unfit is None] == [
+        "around"
+    ]
+    assert [item for item in sink if type(item) is VersionDrop] == []
+    assert list(items) == [3, 0]
+
+
+def test_a_call_in_a_version_s_own_code_leaves_no_run_to_skip() -> None:
+    def version(s: str) -> str:
+        answer(called([].append)(given(s)), "[].append")
+        return s.strip()
+
+    with using(f"{found.__module__}.found", version) as sink:
+        padded = ConcolicStr.made(" a", "s", sink)
+        answer(called(found)(given(padded)), "found")
+        unfit = [item for item in sink if type(item) is LossRun and item.unfit is not None]
+
+        # the same call from the target still records that its answer is not plain data
+        answer(called([].append)(given(padded)), "[].append")
+
+    assert unfit == []
+    assert [item.name for item in sink if type(item) is LossRun and item.unfit] == ["[].append"]

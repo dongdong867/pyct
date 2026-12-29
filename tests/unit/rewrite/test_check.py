@@ -109,7 +109,7 @@ def test_a_check_input_runs_also_when_the_rewrite_is_not_kept() -> None:
     found = asking(fake, kept).tries(fake)
 
     # Then nothing is kept, and each check input ran on the real code
-    assert found == Tried(False, True)
+    assert found == Tried(False, True, all_failed=True)
     assert CONDITION not in kept.rewrites
     assert [seed.args["s"] for seed in fake.inputs] == ["1e-30", "1E-30"] * 4
 
@@ -142,7 +142,7 @@ def test_a_timeout_for_another_input_keeps_nothing(answer: Answer) -> None:
     found = asking(fake, kept).tries(fake)
 
     # Then nothing is kept
-    assert found == Tried(False, True)
+    assert found == Tried(False, True, all_failed=True)
     assert CONDITION not in kept.rewrites
 
 

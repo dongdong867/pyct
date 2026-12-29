@@ -283,7 +283,7 @@ def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:
     """The call a drop names by its run's position among the input's recorded runs of its site,
     as Python writes it, such as ``bin(12)``; ``bin(...)`` when the input recorded no run
     there."""
-    runs = [each for each in record.losses if each.site == drop.site]
+    runs = [each for each in record.losses if each.site == drop.site and each.unfit is None]
     if drop.run is None or not 0 <= drop.run < len(runs):
         return f"{called}(...)"
     return written_call(called, runs[drop.run].going_in)

@@ -38,6 +38,9 @@ which records no downgrade, and whether the version stood for the call. The run 
 dropped on is recorded also past the first `MOST_RUNS`, and the drop follows it in the sink, with
 the run's position among the input's recorded runs of the site. While a version runs, no run is
 recorded.
+
+A watched call whose answer is not plain data, as None or an object, goes to no version: its
+run says only what the answer was (`unfit_call`).
 """
 
 from __future__ import annotations
@@ -57,7 +60,7 @@ from pyct.core.entry.going_in import (
     operand_values,
     written,
 )
-from pyct.core.entry.in_use import ANSWER, VERSIONS_IN_USE
+from pyct.core.entry.in_use import ANSWER, VERSIONS_IN_USE, answer_kind
 from pyct.core.entry.plain_json import answer_text
 from pyct.core.entry.recorded import MOST_RUNS, MOST_TEXT, MOST_VALUE, RUN_COUNT, VALUE_COUNT
 from pyct.core.foundation.branch import (
@@ -91,7 +94,7 @@ class _Losses:
     watched call started, by its frame's code and instruction, and whether its call uses the
     versions in use, never unless it runs alone."""
 
-    __slots__ = ("calls", "codes", "kept", "names", "sink", "text", "tried", "versions")
+    __slots__ = ("calls", "codes", "kept", "names", "sink", "text", "tried", "unfit", "versions")
 
     def __init__(self) -> None:
         self.sink: BranchSink | None = None
@@ -106,6 +109,8 @@ class _Losses:
         self.calls: dict[tuple[int, int], int] = {}
         # each code a watched call's start is counted by, held so its id stays its own
         self.codes: list[types.CodeType] = []
+        # each site and callee whose unfit answer is recorded
+        self.unfit: set[tuple[Site, Callee | None]] = set()
 
 
 _LOSSES = _Losses()
@@ -283,6 +288,23 @@ def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
     return None
 
 
+def unfit_call(lost: Downgrade, callee: object, answer: object) -> None:
+    """Record that a watched call of ``callee`` answered something other than plain data, which
+    no rewrite stands for: a run with what the answer was and no values, once a site and callee
+    in the live input, and outside the count of the site's runs. None while a version runs, whose
+    calls the target does not make."""
+    sink = _LOSSES.sink
+    if sink is None or in_use.USING.forming:
+        return
+    with contextlib.suppress(Exception):
+        found = callee_of(callee)
+        if (lost.site, found) in _LOSSES.unfit:
+            return
+        _LOSSES.unfit.add((lost.site, found))
+        words = "None" if answer is None else answer_kind(answer)
+        sink.append(LossRun(lost.site, lost.name, LossKind.CALL, (), (), found, words))
+
+
 def call_lost(
     lost: Downgrade,
     values: list[GoingIn] | None,
@@ -293,17 +315,21 @@ def call_lost(
     """A watched call's loss: the arguments the watch wrote, its answer, its callee, and its
     ``arguments`` besides. What the target gets, and whether a version stood for the call. Past
     the call's first starts the watch writes none, and its run, recorded only when a version is
-    dropped on it, is written from the arguments as it was given them. When the receiver or a
-    changed list or dict is not kept, the run has no values, which says the function was called
-    and is not asked about. A call that changed one records its run whatever its answer."""
+    dropped on it, is written from the arguments as it was given them. When the receiver is not
+    kept, or an argument or a changed list or dict of a call that changed one, the run has no
+    values, which says the function was called and is not asked about. A call that changed one
+    records its run whatever its answer."""
     held = arguments or Arguments()
     given = held.given
-    known = held.changed or values is not None or given is not None
+    # a changed list or dict with nothing written and nothing unkept is past the first starts
+    known = values is not None or given is not None or bool(held.changed and held.unkept)
     if _LOSSES.sink is None or not (known or _unkept(lost, callee)):
         return answer, False
 
     def run(found: Callee | None) -> LossRun | None:
-        kept = values if values is not None else all_written(given or [])
+        kept = values
+        if kept is None and given is not None:
+            kept = all_written(given)
         # values that were not kept, none or a part of the call's, have no keyword to take
         if kept:
             kept = by_keyword(kept, held.keywords)

@@ -17,7 +17,7 @@ from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Condition
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.llm_asks import AskCost, Unanswered
-from pyct.results.record import InputRecord, MissWhy, Stop
+from pyct.results.record import DowngradeCount, InputRecord, MissWhy, Stop
 from pyct.rewrite.ask import GivenUp, Unread
 from pyct.rewrite.condition import HELD_COL, HELD_LINE
 from pyct.rewrite.kept import Kept
@@ -184,7 +184,7 @@ def test_a_term_on_one_built_parameter_is_enough() -> None:
 def test_a_build_with_no_term_fails_each_try_on_its_first_solver_ask(given: GivenUp) -> None:
     fake = Fake(build_run=NO_TERM)
 
-    assert tried(fake, given) == Tried(False, True)
+    assert tried(fake, given) == Tried(False, True, all_failed=True)
 
     failed = [note for note in fake.notes if isinstance(note, RewriteFailed)]
     assert [note.reason for note in failed] == [FOLLOWS_NOTHING] * ASKS
@@ -204,3 +204,15 @@ def test_a_build_that_cannot_fork_ends_the_tries() -> None:
     assert tried(fake) == Tried(False, True, ended="cannot fork")
     assert fake.notes[-1] == RewriteSkipped(SITE, "cannot fork")
     assert fake.seeds == []
+
+
+def test_a_note_in_the_build_s_own_code_does_not_fail_the_try() -> None:
+    rewrite = coded()
+    site = Site(rewrite.build.co_filename, rewrite.lines["s"].start, 0)
+    note = DowngradeCount("[].append", 1, site, not_plain=True)
+    result = ExecutionResult(frozenset(), (), downgrades=(note,))
+    fake = Fake(build_run=built({"s": "31"}, result))
+
+    made = NumberTry(rewrite, GIVEN, fake)({"n": 31})
+
+    assert isinstance(made, Seed)

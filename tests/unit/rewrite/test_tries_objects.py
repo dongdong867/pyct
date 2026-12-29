@@ -90,7 +90,7 @@ def test_a_field_the_reader_reads_nothing_of_fails_the_try_with_its_reason() -> 
 
     found = Asking(fake, given, ABOUT, ("o",), Kept()).tries(fake)
 
-    assert found == Tried(False, True)
+    assert found == Tried(False, True, all_failed=True)
     assert failed(fake) == [reason] * 4
 
 

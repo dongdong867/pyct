@@ -135,6 +135,18 @@ def _tries(
     return source, handlers, covered, [Walked(forks=(), failed=False, lines=covered)]
 
 
+def _caught(
+    blocks: int, _file: str = ""
+) -> tuple[str, frozenset[int], frozenset[int], list[Walked]]:
+    tries = _tries(blocks)[0].removesuffix("    return y\n")
+    guard = "    with lock:\n        if x or y:\n            return y\n"
+    ifs = "".join(f"    if y > {k}:\n        y += {k}\n" for k in range(blocks))
+    source = f"{tries}{guard}{ifs}    return 0\n"
+    covered = frozenset(range(2, 4 * blocks + 6))
+    after = frozenset(range(4 * blocks + 6, 6 * blocks + 7))
+    return source, after, covered, [Walked(forks=(), failed=False, lines=covered)]
+
+
 def _paths(tests: int, _file: str = "") -> tuple[str, frozenset[int], frozenset[int], list[Walked]]:
     ifs = "".join(f"    if x == {k}:\n        y += {k}\n" for k in range(tests))
     after = "".join(f"    y += {k}\n" for k in range(20))
@@ -277,6 +289,8 @@ SHAPES = {
     # read-an-is-test-against-a-name-per-pass-stops-reading-forks-at-the-analysis-stop
     "noted_identities": (_noted_identities, 100_000),
     "spread_inputs": (_spread_inputs, 500),
+    # each line past a guard asks which tests the caught errors came after
+    "caught": (_caught, 500),
 }
 
 

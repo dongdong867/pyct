@@ -214,6 +214,16 @@ def test_no_try_starts_once_the_run_stops_going() -> None:
     assert fake.asked == 0
 
 
+def test_the_tries_say_all_failed_only_when_every_one_of_the_4_did() -> None:
+    every = Fake(reply="no rewrite", left=0)
+    # the run stops going before the fourth ask
+    stopped = Fake(reply="no rewrite", goes=[True] * 3 + [False])
+
+    assert tried(every) == Tried(False, True, all_failed=True, spent=True)
+    assert tried(stopped) == Tried(False, True)
+    assert (every.asked, stopped.asked) == (4, 3)
+
+
 def test_a_rewrite_that_cannot_run_ends_the_tries_and_says_so() -> None:
     fake = Fake(ran="cannot fork")
 
@@ -313,6 +323,7 @@ def test_a_first_ask_carries_no_earlier_try() -> None:
 
     tried(fake)
 
+    assert fake.requests[0] == Asking(fake, GIVEN, ABOUT, ("s",), Kept()).first_request
     assert fake.requests[0].tries == ()
 
 

@@ -60,13 +60,15 @@ class DowngradeCount:
 
     ``site`` is where the calls were made, found as a fork's site is. ``changed`` holds the
     places of the arguments a watched call changed (``Downgrade.changed``), empty for any other
-    downgrade.
+    downgrade. ``not_plain`` says every call counted answered something other than plain data
+    (``Downgrade.not_plain``).
     """
 
     name: str
     count: int
     site: Site
     changed: tuple[int, ...] = ()
+    not_plain: bool = False
 
 
 @dataclass(frozen=True)
@@ -368,11 +370,13 @@ def _from_a_pass(record: InputRecord) -> bool:
 
 def _losses(
     records: Sequence[InputRecord], pace: Pace
-) -> tuple[dict[Site, tuple[str, ...]], dict[Site, dict[str, frozenset[int]]]]:
+) -> tuple[dict[Site, dict[str, bool]], dict[Site, dict[str, frozenset[int]]]]:
     """The names of the downgrades the inputs recorded at each site that changed no argument, in
-    the order first recorded, and, by site, the places each call that changed arguments changed
-    in any input (``DowngradeCount.changed``), by its name. Each entry is a step of ``pace``."""
-    names: dict[Site, dict[str, None]] = {}
+    the order first recorded, each with whether every one of that name there was not plain
+    (``DowngradeCount.not_plain``), and, by site, the places each call that changed arguments
+    changed in any input (``DowngradeCount.changed``), by its name. Each entry is a step of
+    ``pace``."""
+    names: dict[Site, dict[str, bool]] = {}
     changed: dict[Site, dict[str, frozenset[int]]] = {}
     for record in records:
         for entry in pace.each(record.downgrades):
@@ -380,8 +384,9 @@ def _losses(
                 calls = changed.setdefault(entry.site, {})
                 calls[entry.name] = calls.get(entry.name, frozenset()) | set(entry.changed)
             else:
-                names.setdefault(entry.site, {})[entry.name] = None
-    return {site: tuple(held) for site, held in names.items()}, changed
+                held = names.setdefault(entry.site, {})
+                held[entry.name] = held.get(entry.name, True) and entry.not_plain
+    return names, changed
 
 
 def _tries(

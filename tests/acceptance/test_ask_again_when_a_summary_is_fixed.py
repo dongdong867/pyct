@@ -41,6 +41,8 @@ SEED = '{"s": "0", "n": 0}'
 # the condition's own ask runs out of 10 s too, and the other asks take about 0.01 s
 FLAGS = ("--llm", "summaries", "--solver-timeout", "3")
 ONE = 's == "1e-30"'
+# a reply that holds no expression, so its try fails with nothing run
+FAILS = "this is not code"
 ONLY = "took the wanted side on the only input it holds for"
 
 
@@ -119,6 +121,46 @@ def test_a_replay_of_two_fixed_answers_says_and_counts_the_same(stub: Stub, tmp_
     assert kept_answers(replayed.stdout) == {"symbolic": 0, "fixed": 1}
     # and no request leaves
     assert len(stub.received) == 2
+
+
+def test_a_fixed_answer_after_a_failed_try_is_asked_about_once_more_with_both_listed(
+    stub: Stub, tmp_path: Path
+) -> None:
+    # Given a reply that fails, one that allows one input, and one that fails
+    stub.replies = (FAILS, ONE, FAILS)
+
+    # When pyct runs the target with the condition tool
+    ran = llm_run(stub.port, tmp_path, SEED, *FLAGS, target=COUNTED)
+
+    # Then the third request, the last, lists the failed try and the fixed answer
+    assert ran.returncode == 0, ran.stderr
+    third = requests(stub)[-1]
+    assert len(stub.received) == 3
+    assert f"{FAILS}  ->  " in third
+    assert json.dumps(f"{ONE}  ->  it holds for one input only")[1:-1] in third
+    # and the condition ends on the fixed answer
+    assert kept_answers(ran.stdout) == {"symbolic": 0, "fixed": 1}
+    assert f"{AT}: {FIXED_SAID}" in llm_lines(ran.stderr)
+
+
+def test_a_question_skipped_as_the_same_is_neither_counted_nor_said(
+    stub: Stub, tmp_path: Path
+) -> None:
+    # Given a stub whose every reply fails, and a target whose loop makes a second moment come
+    stub.reply = FAILS
+    flags = (*FLAGS, "--plateau", "20", "--budget", "none")
+
+    # When pyct runs it with the condition tool
+    ran = llm_run(stub.port, tmp_path, SEED, *flags, target="targets.rewrites.loops::loops")
+
+    # Then the condition is asked about 4 times, and stderr says no more of it than those tries
+    assert ran.returncode == 0, ran.stderr
+    assert len(stub.received) == 4
+    said = [line for line in llm_lines(ran.stderr) if "loops.py:5:7" in line]
+    assert len(said) == 4
+    assert all(f", try {n}: " in line for n, line in enumerate(said, 1))
+    # and neither its failed tries nor the skipped question count as kept
+    assert kept_answers(ran.stdout) == {"symbolic": 0, "fixed": 0}
 
 
 # two conditions the solver gives up on, one on each parameter

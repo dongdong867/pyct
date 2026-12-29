@@ -21,3 +21,9 @@ def loop_forever(x: int) -> int:
         # plain from here on, so the loop's test forks once
         x = 6
     return 0
+
+
+def falls(s, a=False, b=False):
+    if a or b:
+        s = "z"
+    return s

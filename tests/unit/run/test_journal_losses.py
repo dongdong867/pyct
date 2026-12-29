@@ -19,6 +19,7 @@ from pyct.core.foundation.branch import (
     Site,
     VersionDrop,
 )
+from pyct.results.record import DowngradeCount
 from pyct.run.isolation import Inputs, Isolation
 from pyct.run.journal import DROP, HEAD, LOSS, RECORDS, RUN_ROOM, JournalWriter
 from pyct.run.journal_losses import loss_payload
@@ -60,6 +61,15 @@ def test_a_loss_run_reads_back_as_it_was_written_among_the_other_facts() -> None
     assert reading.losses == (RUN, CALLED, in_c)
     assert reading.lines == frozenset({2, 3})
     assert (reading.problem, reading.bound) == (None, None)
+
+
+def test_a_run_whose_answer_is_unfit_reads_back_with_what_it_was() -> None:
+    unfit = LossRun(SITE, "re.match", LossKind.CALL, (), (), Callee("re", "match"), "None")
+    buffer = bytearray(RECORDS + 8192 + ROOM)
+
+    JournalWriter(buffer, runs=ROOM).loss(unfit)
+
+    assert read(buffer).losses == (unfit,)
 
 
 def test_a_keyword_argument_s_name_crosses_the_journal() -> None:
@@ -227,3 +237,17 @@ def test_an_input_of_a_run_that_records_no_loss_runs_has_none(isolation: Isolati
 
     assert result.losses == ()
     assert [each.name for each in result.downgrades] == ["__pow__"]
+
+
+def test_an_entry_that_stops_being_not_plain_is_read_as_the_one_entry() -> None:
+    buffer = bytearray(RECORDS + 8192)
+    writer = JournalWriter(buffer)
+
+    writer.downgrade("f", SITE, 1, not_plain=True)
+    writer.downgrade("f", SITE, 2, not_plain=True)
+    first = read(buffer).downgrades
+    writer.downgrade("f", SITE, 3, not_plain=False)
+    writer.downgrade("f", SITE, 4, not_plain=False)
+
+    assert first == (DowngradeCount("f", 2, SITE, not_plain=True),)
+    assert read(buffer).downgrades == (DowngradeCount("f", 4, SITE),)

@@ -8,6 +8,8 @@ stderr trace, as a person or sweep would read them after a run.
 import shutil
 from pathlib import Path
 
+import pytest
+
 from tests.acceptance.harness import (
     REPO_ROOT,
     first_line,
@@ -36,6 +38,8 @@ HANDLER, HANDLER_FILE = spec("handler", "parse")
 ENDS, ENDS_FILE = spec("ends", "ends")
 SITES, SITES_FILE = spec("sites", "sites")
 TWO_GUARDS, TWO_GUARDS_FILE = spec("two_guards", "two")
+FALLS, FALLS_FILE = spec("joins", "falls")
+REGEX, REGEX_FILE = spec("regex", "matches")
 
 NO_TRIES = {
     "not_tried": 0,
@@ -82,6 +86,19 @@ def test_names_the_side_no_input_took() -> None:
         "condition": condition(UNTAKEN_FILE, 3, 7, True),
         "tries": {**NO_TRIES, "unsat": 1},
     } in why_uncovered(result.stdout)
+
+
+# see-why-a-line-was-missed-names-the-side-no-input-took
+def test_a_body_that_falls_through_names_the_side_no_input_took() -> None:
+    # None is never tracked, so `a or b` records no fork
+    result = run_pyct(FALLS, '{"s": "q", "a": null, "b": null}')
+
+    assert result.returncode == 0, result.stderr
+    entry = entry_for(result.stdout, 28)
+    assert entry["reason"] == "no fork", entry
+    assert entry["condition"] == condition(FALLS_FILE, 27, 7, True)
+    why = f"why 28 in {FALLS_FILE}: {FALLS_FILE}:27:7 never true, no fork"
+    assert any(line.startswith(why) for line in result.stderr.splitlines()), result.stderr
 
 
 # see-why-a-line-was-missed-says-a-fork-was-not-tried
@@ -167,6 +184,22 @@ def test_says_a_plain_condition_recorded_no_fork() -> None:
         f" x lost in __rshift__ at {PLAIN_FILE}:2:8"
     )
     assert why in result.stderr.splitlines()
+
+
+# record-a-loss-when-a-watched-call-answers-an-object: a regex that does not match, which
+# answers None, and one that matches, whose match object keeps the str inside it
+@pytest.mark.parametrize(("seed", "missed", "side"), [("x", 8, False), ("ab", 7, True)])
+def test_names_the_regex_call_that_lost_the_value(seed: str, missed: int, side: bool) -> None:
+    result = run_pyct(REGEX, f'{{"s": "{seed}"}}')
+
+    assert result.returncode == 0, result.stderr
+    assert one_line(result.stdout)["downgrades"] == [
+        {"name": "re.match", "count": 1, "file": REGEX_FILE, "line": 5, "col": 8}
+    ]
+    entry = entry_for(result.stdout, missed)
+    assert entry["reason"] == "no fork"
+    assert entry["condition"] == condition(REGEX_FILE, 6, 7, side)
+    assert entry["sources"] == [lost_at(REGEX_FILE, "s", "re.match", 5, 8)]
 
 
 # see-why-a-line-was-missed-blames-the-first-untaken-side-on-the-way

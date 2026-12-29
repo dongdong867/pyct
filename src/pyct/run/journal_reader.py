@@ -22,6 +22,7 @@ says (see ``journal``).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import struct
 from collections.abc import Buffer, Sequence
@@ -54,6 +55,7 @@ from pyct.run.journal import (
     HEAD,
     LINE,
     LOSS,
+    NOT_PLAIN,
     NOTE_AT,
     NOTE_SIZE,
     NUMBER,
@@ -317,8 +319,10 @@ class _Facts:
         """
         count, line, col = COUNTED.unpack_from(payload)
         name, file, *places = payload[COUNTED.size :].decode(errors="surrogatepass").split("\0")
-        changed = tuple(int(place) for place in places[0].split(",")) if places else ()
-        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col), changed)
+        not_plain = places == [NOT_PLAIN]
+        held = places and not not_plain
+        changed = tuple(int(place) for place in places[0].split(",")) if held else ()
+        entry = DowngradeCount(name, count, Site(file=file, line=line, col=col), changed, not_plain)
         last = self.downgrades[-1] if self.downgrades else None
         counted = (name, entry.site, changed)
         if carries_on and last is not None and (last.name, last.site, last.changed) == counted:
@@ -333,7 +337,7 @@ class _Facts:
             return
         (count,) = WORD.unpack_from(view, self.counted_at + HEAD.size)
         last = self.downgrades[-1]
-        self.downgrades[-1] = DowngradeCount(last.name, count, last.site, last.changed)
+        self.downgrades[-1] = dataclasses.replace(last, count=count)
 
     def _fork(self, value: object) -> Branch:
         match value:
