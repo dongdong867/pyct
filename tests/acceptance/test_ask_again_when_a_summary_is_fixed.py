@@ -1,5 +1,6 @@
 """Acceptance tests for never-ask-a-summary-for-a-fixed-value: an answer that holds for one input
-only is followed by one more ask, which says so.
+only is followed by one more ask, which says so, and a condition that ends on one is said and
+counted apart from one that ends on a symbolic answer.
 
 The runs of ``pyct run`` have their base URLs at a stub on localhost, and the others a fake
 provider, so no request leaves the machine.
@@ -12,14 +13,24 @@ from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.llm.rewrites import ONE_INPUT_ALLOWED
 from pyct.results.record import SolverCounts
-from tests.acceptance.harness import REPO_ROOT, input_lines, summary_line
+from tests.acceptance.harness import REPO_ROOT, input_lines, run_pyct, summary_line
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
+    FIXED_STANDS,
     FakeRewrites,
     llm_said,
     one_thread,  # noqa: F401
     run_rewrites,
 )
-from tests.acceptance.llm_stub import Stub, llm_lines, llm_run
+from tests.acceptance.llm_stub import (
+    KEY_VARIABLES,
+    Stub,
+    closed_port,
+    llm_env,
+    llm_lines,
+    llm_run,
+    recordings,
+)
 
 # `exponent(s, n)`: `if float(s) == 1e-30:` on line 2, then `if n > 0:` on line 3 guards
 # `return 2` on line 4
@@ -36,6 +47,13 @@ ONLY = "took the wanted side on the only input it holds for"
 def requests(stub: Stub) -> list[str]:
     """The text of each request the stub got, as JSON writes it."""
     return [json.dumps(received.body) for received in stub.received]
+
+
+def kept_answers(stdout: str) -> object:
+    """The summary line's counts of symbolic and fixed answers."""
+    llm = summary_line(stdout)["llm"]
+    assert isinstance(llm, dict)
+    return llm["summaries"]
 
 
 def test_a_fixed_answer_then_one_that_allows_many_keeps_the_second(
@@ -60,6 +78,7 @@ def test_a_fixed_answer_then_one_that_allows_many_keeps_the_second(
         f"{AT}: {many}",
         f"{AT}: took the wanted side on 4 inputs",
     ]
+    assert kept_answers(ran.stdout) == {"symbolic": 1, "fixed": 0}
     assert 4 in summary_line(ran.stdout)["covered"][COUNTED_F]  # pyrefly: ignore[bad-index]
 
 
@@ -75,10 +94,63 @@ def test_two_fixed_answers_end_the_tries_with_the_line_covered(stub: Stub, tmp_p
     assert len(stub.received) == 2
     # and the input of each answer ran, and the kept one stands in for line 2 to reach line 4
     said = [line for line in llm_lines(ran.stderr) if line.startswith(AT)]
-    assert said == [f"{AT}: {ONE}", f"{AT}: {ONLY}"] * 2
+    assert said == [*[f"{AT}: {ONE}", f"{AT}: {ONLY}"] * 2, f"{AT}: {FIXED_SAID}"]
+    assert kept_answers(ran.stdout) == {"symbolic": 0, "fixed": 1}
     found = [line["args"] for line in input_lines(ran.stdout) if line["source"] == "summary"]
     assert found[:2] == [{"s": "1e-30", "n": 0}] * 2
     assert 4 in summary_line(ran.stdout)["covered"][COUNTED_F]  # pyrefly: ignore[bad-index]
+
+
+def test_a_replay_of_two_fixed_answers_says_and_counts_the_same(stub: Stub, tmp_path: Path) -> None:
+    # Given the recording of a run whose every reply allows one input
+    stub.reply = ONE
+    ran = llm_run(stub.port, tmp_path, SEED, *FLAGS, target=COUNTED)
+    [recording] = recordings(tmp_path)
+
+    # When pyct replays it, with a port nothing listens on
+    replay = (*FLAGS, "--llm-replay", str(recording))
+    replayed = llm_run(closed_port(), tmp_path, SEED, *replay, target=COUNTED)
+
+    # Then it says the same of the tools and the condition, all but the closing two lines, which
+    # count the asks and name the new recording, and counts the same
+    assert replayed.returncode == 0, replayed.stderr
+    assert llm_lines(replayed.stderr)[:-2] == llm_lines(ran.stderr)[:-2]
+    assert f"{AT}: {FIXED_SAID}" in llm_lines(replayed.stderr)
+    assert kept_answers(replayed.stdout) == {"symbolic": 0, "fixed": 1}
+    # and no request leaves
+    assert len(stub.received) == 2
+
+
+# two conditions the solver gives up on, one on each parameter
+TWO = """def two(s, t):
+    if float(s) == 1e-30:
+        return 1
+    if float(t) == 2e-30:
+        return 2
+    return 0
+"""
+
+
+def test_a_symbolic_and_a_fixed_answer_are_counted_apart(stub: Stub, tmp_path: Path) -> None:
+    # Given a reply for line 2 that allows one input, then impossible, and one for line 4 that
+    # allows many
+    (tmp_path / "two_floats.py").write_text(TWO)
+    stub.replies = (ONE, FIXED_STANDS, 't.strip() == "2e-30"')
+
+    # When pyct runs the target with the condition tool
+    ran = run_pyct(
+        "two_floats::two",
+        *('{"s": "0", "t": "0"}', *FLAGS),
+        cwd=tmp_path,
+        unset=KEY_VARIABLES,
+        env=llm_env(tmp_path / "cache", stub.port),
+    )
+
+    # Then the summary line counts one of each, and stderr names line 2 alone as fixed
+    assert ran.returncode == 0, ran.stderr
+    assert kept_answers(ran.stdout) == {"symbolic": 1, "fixed": 1}
+    [fixed] = [line for line in llm_lines(ran.stderr) if FIXED_SAID in line]
+    assert fixed.endswith(f"two_floats.py:2:7: {FIXED_SAID}")
 
 
 # `counts(s)`: a loop counts the "z"s of `s` into `t`, and `if t > 25:` on line 13, which records
@@ -90,7 +162,7 @@ Z26 = "z" * 26
 
 def test_a_fixed_answer_at_a_condition_with_no_fork_is_asked_about_once_more() -> None:
     # Given a condition with no fork, and a first answer that allows one input
-    provider = FakeRewrites([f's == "{Z26}"', "impossible"])
+    provider = FakeRewrites([f's == "{Z26}"', FIXED_STANDS])
 
     # When a run is stuck on it
     ran = run_rewrites(COUNTS, {"s": "a"}, provider, Limits(plateau=Plateau(10)))
@@ -100,6 +172,10 @@ def test_a_fixed_answer_at_a_condition_with_no_fork_is_asked_about_once_more() -
     assert tally is not None
     assert tally.counts == SolverCounts(sat=1, unsat=1, unknown=0, timeout=0)
     assert [len(request.tries) for request in provider.requests] == [0, 1]
-    assert llm_said(ran.said) == [f'{STUCK_AT}: s == "{Z26}"', f"{STUCK_AT}: {ONLY}"]
+    assert llm_said(ran.said) == [
+        f'{STUCK_AT}: s == "{Z26}"',
+        f"{STUCK_AT}: {ONLY}",
+        f"{STUCK_AT}: {FIXED_SAID}",
+    ]
     [found] = [record for record in ran.records if 14 in record.covered_lines]
     assert found.args == {"s": Z26}

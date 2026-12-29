@@ -219,7 +219,8 @@ def _repeats(seed: Seed, inputs: Sequence[Seed], making: Making) -> bool:
 def _followed(seeds: Sequence[Seed], making: Making) -> tuple[str, ...]:
     """The built parameters with one term on every number the solver gave, each of whose values
     core can write. A term that differs between two numbers holds a value pyct lost, so it says
-    nothing of a third."""
+    nothing of a third. One that is the same on every number seen may still have lost a part that
+    shows on a later number, as ``"abc"[:n // 100]`` does."""
     first = seeds[0].terms
     return tuple(
         param

@@ -20,6 +20,7 @@ from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
     FIXED_STANDS,
     SHORT,
     TOKENS,
@@ -42,6 +43,7 @@ def test_a_rewrite_s_input_that_takes_the_side_covers_the_line() -> None:
     assert llm_said(ran.said) == [
         f"llm: summary for {F}:2:7: {WANTED}",
         f"llm: summary for {F}:2:7: took the wanted side on the only input it holds for",
+        f"llm: summary for {F}:2:7: {FIXED_SAID}",
     ]
     [found] = [record for record in ran.result.records if record.args == {"s": "1e-30"}]
     assert 3 in found.covered_lines
@@ -60,6 +62,7 @@ def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
     assert llm_said(ran.said) == [
         f"{at}: {ONE_VALUE}",
         f"{at}: took the wanted side on the only input it holds for",
+        f"{at}: {FIXED_SAID}",
     ]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
     assert line_3.source is Source.SUMMARY

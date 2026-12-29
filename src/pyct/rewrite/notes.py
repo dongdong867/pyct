@@ -46,6 +46,14 @@ class RewriteImpossible:
 
 
 @dataclass(frozen=True)
+class RewriteFixed:
+    """The tries for the condition at ``site`` ended with a kept rewrite that the solver showed to
+    hold for one input only."""
+
+    site: Site
+
+
+@dataclass(frozen=True)
 class RewriteSkipped:
     """No rewrite runs for the condition at ``site`` at this moment, and why: pyct's process could
     not fork a child for it."""
@@ -78,6 +86,7 @@ type RewriteNote = (
     | RewriteTook
     | RewriteFailed
     | RewriteImpossible
+    | RewriteFixed
     | RewriteSkipped
     | RewriteGivenUp
     | RewriteDropped

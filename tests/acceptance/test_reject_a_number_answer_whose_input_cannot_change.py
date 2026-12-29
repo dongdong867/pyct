@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from tests.acceptance.harness import REPO_ROOT, input_lines
-from tests.acceptance.llm_rewrites import FIXED_STANDS
+from tests.acceptance.llm_rewrites import FIXED_SAID, FIXED_STANDS
 from tests.acceptance.llm_stub import Stub, llm_lines, llm_run
 
 REWRITES = REPO_ROOT / "targets" / "rewrites"
@@ -67,4 +67,5 @@ def test_an_answer_whose_condition_allows_one_number_is_kept(stub: Stub, tmp_pat
     assert said(result.stderr, EXPONENT_AT) == [
         f'{EXPONENT_AT}: n == 1, with s = str(n) + "e-30"',
         f"{EXPONENT_AT}: took the wanted side on the only input it holds for",
+        f"{EXPONENT_AT}: {FIXED_SAID}",
     ]

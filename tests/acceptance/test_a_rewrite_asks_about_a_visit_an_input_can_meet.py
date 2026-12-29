@@ -11,6 +11,7 @@ import dataclasses
 from pyct.config.budget import Budget
 from pyct.results.record import Source
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
     FIXED_STANDS,
     SHORT,
     FakeRewrites,
@@ -67,6 +68,7 @@ def test_a_rewrite_solved_alone_covers_a_line_only_the_second_visit_reaches() ->
     assert llm_said(ran.said) == [
         f"{AT_PICK}: {WANTED}",
         f"{AT_PICK}: took the wanted side on the only input it holds for",
+        f"{AT_PICK}: {FIXED_SAID}",
     ]
     found = [record for record in ran.records if 4 in record.covered_lines]
     assert found[0].source is Source.SUMMARY

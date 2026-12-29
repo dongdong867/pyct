@@ -15,6 +15,7 @@ from pyct.rewrite.check import Checked
 from pyct.rewrite.notes import (
     RewriteDropped,
     RewriteFailed,
+    RewriteFixed,
     RewriteGivenUp,
     RewriteImpossible,
     RewriteNote,
@@ -251,6 +252,8 @@ def _rewrite_text(note: RewriteNote) -> str:
         case RewriteImpossible(_, side):
             said = f"the model says it cannot make this condition {'true' if side else 'false'}"
             return f"{at}: {said}, so it is not asked about that again"
+        case RewriteFixed():
+            return f"{at}: ended on a fixed input, not a symbolic summary"
         case RewriteSkipped(_, reason):
             return f"{at} skipped: {reason}"
         case RewriteGivenUp(_, reason):

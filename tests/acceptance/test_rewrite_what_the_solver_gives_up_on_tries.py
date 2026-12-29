@@ -18,6 +18,7 @@ from pyct.rewrite.kept import Kept
 from pyct.run import loop as loop_module
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
     FIXED_STANDS,
     FakeRewrites,
     file_of,
@@ -49,7 +50,10 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_with_it() -> None:
     [earlier] = provider.requests[1].tries
     assert earlier.rewrite == 's == "1e-29"'
     assert '{"s": "1e-29"}' in earlier.reason
-    assert llm_said(ran.said)[-1] == f"{AT}: took the wanted side on the only input it holds for"
+    assert llm_said(ran.said)[-2:] == [
+        f"{AT}: took the wanted side on the only input it holds for",
+        f"{AT}: {FIXED_SAID}",
+    ]
 
 
 # llm-rewrite-retried-sends-the-solver-s-answer

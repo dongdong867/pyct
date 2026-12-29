@@ -20,7 +20,7 @@ from pyct.core.foundation.branch import (
 from pyct.results.coverage import Coverage, Reach
 from pyct.results.failure import Failure
 from pyct.results.graphs import LONGEST_STRETCH, OutOfTimeError, Pace
-from pyct.results.llm_asks import VersionSummary
+from pyct.results.llm_asks import KeptAnswers, VersionSummary
 from pyct.results.why import Run, Tries, Walked, WhyEntry, explain
 
 # how long past a run's deadline pyct goes on working out why lines were missed
@@ -242,7 +242,8 @@ class RunResult:
     ``deadline`` is the monotonic instant the run's budget ends, None with no budget.
     ``goal`` is what the run was for.
     ``summaries`` is each loss site the summaries tool sent an ask for, in code order.
-    ``rewrite_solves`` is the solves the rewrites tool's tries made, None when none made one.
+    ``rewrite_solves`` is the solves the rewrites tool's tries made, None when none made one,
+    and ``kept_answers`` how many conditions its tries ended with a kept answer for.
     """
 
     entry: str
@@ -256,6 +257,7 @@ class RunResult:
     goal: Goal = Goal.COVERAGE
     summaries: tuple[VersionSummary, ...] = ()
     rewrite_solves: SolverTally | None = None
+    kept_answers: KeptAnswers = KeptAnswers()
 
     @property
     def inputs(self) -> int:

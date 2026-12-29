@@ -7,7 +7,7 @@ import json
 from pyct.core.foundation.branch import Site
 from pyct.results.coverage import Coverage
 from pyct.results.jsonl import render_summary
-from pyct.results.llm_asks import LlmUse, SummaryState, VersionSummary
+from pyct.results.llm_asks import KeptAnswers, LlmUse, SummaryState, VersionSummary
 from pyct.results.record import InputRecord, RunResult, Stop, StopKind
 from tests.unit.environment import ENVIRONMENT
 
@@ -41,7 +41,18 @@ def test_the_entry_names_the_model_the_tools_and_the_counts() -> None:
         "tokens": {"in": 1200, "out": 300},
         "seconds": 12.3,
         "rewrites": [],
+        "summaries": {"symbolic": 0, "fixed": 0},
     }
+
+
+def test_the_entry_counts_the_symbolic_and_the_fixed_summaries_apart() -> None:
+    result = dataclasses.replace(RESULT, kept_answers=KeptAnswers(symbolic=2, fixed=1))
+
+    payload = json.loads(render_summary(result, LlmUse("openai:gpt-6-luna", ("summaries",))))
+
+    assert payload["llm"]["summaries"] == {"symbolic": 2, "fixed": 1}
+    # a run with no --llm writes null all the same
+    assert json.loads(render_summary(result))["llm"] is None
 
 
 def test_the_entry_writes_its_seconds_to_the_millisecond() -> None:

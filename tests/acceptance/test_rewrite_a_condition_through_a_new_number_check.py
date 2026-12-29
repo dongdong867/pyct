@@ -7,6 +7,7 @@ Each runs ``run()`` with a fake ``RewriteProvider`` that answers fixed text.
 
 from pyct.results.record import InputRecord, Source
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
     FakeRewrites,
     file_of,
     llm_said,
@@ -94,5 +95,9 @@ def test_a_rewrite_of_one_value_says_the_only_input() -> None:
     # When the solver finds no second input for it
     ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites(['s == "1e-30"']))
 
-    # Then stderr says it took the wanted side on the only input it holds for
-    assert llm_said(ran.said)[-1] == f"{AT}: took the wanted side on the only input it holds for"
+    # Then stderr says it took the wanted side on the only input it holds for, and that the
+    # condition ended on it
+    assert llm_said(ran.said)[-2:] == [
+        f"{AT}: took the wanted side on the only input it holds for",
+        f"{AT}: {FIXED_SAID}",
+    ]

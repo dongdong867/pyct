@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.acceptance.harness import REPO_ROOT, input_lines, summary_line
-from tests.acceptance.llm_rewrites import FIXED_STANDS
+from tests.acceptance.llm_rewrites import FIXED_SAID, FIXED_STANDS
 from tests.acceptance.llm_stub import (
     Stub,
     closed_port,
@@ -49,6 +49,7 @@ def test_llm_summaries_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_pat
     assert [line for line in lines if line.startswith(AT)] == [
         f'{AT}: s == "1e-30"',
         f"{AT}: took the wanted side on the only input it holds for",
+        f"{AT}: {FIXED_SAID}",
     ]
     assert not any(line.startswith("llm: version of") for line in lines)
     [found] = rewritten(result.stdout)

@@ -10,7 +10,9 @@ At a moment, rewrites take each ``not taken`` entry whose tries hold a
 whose value was not lost at a call, in line order, one condition at a time,
 and ask about each up to 4 times (``pyct.rewrite.tries``). A rewrite kept
 though it holds for one input only counts as having taken the side, whatever
-the ask after it came to. A reply of
+the ask after it came to, and the condition is said to have ended on a fixed
+input. The conditions that end with a kept rewrite are counted, a fixed one apart
+from a symbolic one (``Rewrites.kept_answers``). A reply of
 ``impossible`` ends the asks about that condition and side for the rest of the
 run: each later moment gets ``impossible`` back for it, unasked and unsaid.
 The solver still tries its fork, since the model can be wrong. A ``no fork``
@@ -58,12 +60,12 @@ from pyct.config.llm import SUMMARIES_TOOL
 from pyct.core.foundation.branch import Branch, Fact
 from pyct.execution.execute import ExecutionResult
 from pyct.results.causes import Condition, Reason, WhyEntry
-from pyct.results.llm_asks import Why
+from pyct.results.llm_asks import KeptAnswers, Why
 from pyct.results.record import Aim, InputRecord, SolverTally, Source, Stop
 from pyct.rewrite.ask import GivenUp, Unread, holds_its_own_check
 from pyct.rewrite.condition import FUNCTION, READER
 from pyct.rewrite.kept import Kept
-from pyct.rewrite.notes import RewriteDropped, RewriteGivenUp, RewriteNote
+from pyct.rewrite.notes import RewriteDropped, RewriteFixed, RewriteGivenUp, RewriteNote
 from pyct.rewrite.number import BUILD
 from pyct.rewrite.number_try import BuildRun
 from pyct.rewrite.provider import RewriteProvider
@@ -97,7 +99,7 @@ NO_INPUT_RAN = "no input ran the condition"
 class Rewrites(Asker):
     """The rewrites tool for one run: the picks whose asks gave up, by condition, the rewrites
     kept, the conditions the model called impossible, the conditions the last pass's kept rewrites
-    stood in for, and the solves the tries made."""
+    stood in for, the solves the tries made, and the kept answers its moments ended with."""
 
     kind = Kind.REWRITES
 
@@ -117,6 +119,7 @@ class Rewrites(Asker):
         self.impossible: set[Condition] = set()
         self._used: tuple[Condition, ...] = ()
         self._solves: list[tuple[Answer, float]] = []
+        self.kept_answers = KeptAnswers()
         context = execution_context(target)
         # how a rewrite's child builds the objects it reads fields of, as each input does
         self.building = Building(context.home, context.checks, context.self_build)
@@ -262,13 +265,23 @@ class Rewrites(Asker):
                 self.limit.reach()
             else:
                 self.told.note(AskSkipped(SUMMARIES_TOOL, unanswered.reason))
-            return Outcome.TOOK if tried.took else Outcome.SKIPPED
+            return self._took(condition, tried) if tried.took else Outcome.SKIPPED
         if tried.impossible:
             self.impossible.add(condition)
             return Outcome.IMPOSSIBLE
         if tried.took:
-            return Outcome.TOOK
+            return self._took(condition, tried)
         return Outcome.SKIPPED if tried.ended is not None else Outcome.GAVE_UP
+
+    def _took(self, condition: Condition, tried: Tried) -> Outcome:
+        """The side taken by the rewrite kept, counted as symbolic or fixed, a fixed one said."""
+        symbolic, fixed = self.kept_answers.symbolic, self.kept_answers.fixed
+        if tried.fixed:
+            self.told.note(RewriteFixed(condition.site))
+            self.kept_answers = KeptAnswers(symbolic, fixed + 1)
+        else:
+            self.kept_answers = KeptAnswers(symbolic + 1, fixed)
+        return Outcome.TOOK
 
 
 class _Around:

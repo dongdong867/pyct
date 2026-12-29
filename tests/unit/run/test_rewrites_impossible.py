@@ -12,10 +12,10 @@ from pyct.branches.plan import plan
 from pyct.core.foundation.branch import Branch, Site
 from pyct.results.causes import Condition, Reason, WhyEntry
 from pyct.results.coverage import Scope
-from pyct.results.llm_asks import AskCost, Unanswered, Why
+from pyct.results.llm_asks import AskCost, KeptAnswers, Unanswered, Why
 from pyct.results.record import MissWhy, Source
 from pyct.rewrite.ask import GivenUp
-from pyct.rewrite.notes import RewriteImpossible
+from pyct.rewrite.notes import RewriteFixed, RewriteImpossible
 from pyct.rewrite.tries import Asking, Tried
 from pyct.run.notes import AskSkipped, Note
 from pyct.run.rewrites import Rewrites
@@ -122,18 +122,39 @@ def test_the_solver_s_own_input_still_takes_a_side_called_impossible(
     assert ran.records[taken - 1].source is Source.SOLVER
 
 
-def test_impossible_after_a_fixed_answer_leaves_the_condition_asked_about_as_before(
+def test_a_fixed_answer_is_said_and_counted_and_its_condition_is_not_marked_impossible(
     impossible: Impossible, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Given a condition whose tries end on a fixed answer that a reply of impossible followed
+    # Given a condition whose tries end on a fixed answer, whatever the ask after it came to
     monkeypatch.setattr(Asking, "tries", lambda self, around: Tried(True, True, fixed=True))
 
     # When the tool takes it
     handled = impossible.take(impossible.entry(True))
 
-    # Then its side is taken, and it is not marked impossible
+    # Then its side is taken, by a fixed input
     assert handled == Handled((Outcome.TOOK,), asked=True)
     assert impossible.tool.impossible == set()
+    assert impossible.notes == [RewriteFixed(impossible.site)]
+    assert impossible.tool.kept_answers == KeptAnswers(symbolic=0, fixed=1)
+
+
+def test_each_moment_s_kept_answers_are_counted_and_a_symbolic_one_is_not_said_to_be_fixed(
+    impossible: Impossible, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Given tries that end on a symbolic answer, on a fixed one, and with none kept
+    ends = [Tried(True, True), Tried(True, True, fixed=True), Tried(False, True)] * 2
+    monkeypatch.setattr(Asking, "tries", lambda self, around: ends.pop(0))
+    true, false = impossible.entry(True), impossible.entry(False)
+
+    # When the tool takes conditions at moments of their own
+    before = impossible.tool.kept_answers
+    for entry in (true, false, false) * 2:
+        impossible.take(entry)
+
+    # Then a condition counts at each moment its tries kept an answer
+    assert before == KeptAnswers(symbolic=0, fixed=0)
+    assert impossible.tool.kept_answers == KeptAnswers(symbolic=2, fixed=2)
+    assert impossible.notes == [RewriteFixed(impossible.site)] * 2
 
 
 @pytest.mark.parametrize("why", [Why.LIMIT, Why.TIMED_OUT])
@@ -147,8 +168,9 @@ def test_a_fixed_answer_whose_next_ask_got_no_answer_took_the_side(
     handled = impossible.take(impossible.entry(True))
 
     assert handled == Handled((Outcome.TOOK,), asked=True)
-    # the ask is said, or the limit is reached, as when no answer stands
+    assert impossible.tool.kept_answers == KeptAnswers(symbolic=0, fixed=1)
+    # the ask is said, or the limit is reached, as when no answer stands, then how the tries ended
     limit = why is Why.LIMIT
     assert impossible.tool.can_ask is not limit
     said = [] if limit else [AskSkipped("summaries", "no answer")]
-    assert impossible.notes == said
+    assert impossible.notes == [*said, RewriteFixed(impossible.site)]
