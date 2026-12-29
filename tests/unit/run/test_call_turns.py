@@ -2,13 +2,22 @@
 each function; and why a checked version could not come into use, by the answers its runs
 recorded. Given records made by hand."""
 
+import dataclasses
 import json
 
 import pytest
 
-from pyct.core.foundation.branch import Changed
+from pyct.core.foundation.branch import (
+    Changed,
+    DropReason,
+    GoingIn,
+    LossKind,
+    LossRun,
+    Site,
+    VersionDrop,
+)
 from pyct.results.coverage import Scope
-from pyct.run.call_turns import kinds_unused_because
+from pyct.run.call_turns import _dropped_call, kinds_unused_because
 from pyct.run.notes import VersionNotUsed
 from pyct.run.summaries import Summaries, VersionPlaces
 from pyct.run.target import load_target
@@ -71,3 +80,14 @@ def test_a_version_whose_function_answers_a_value_of_another_kind_is_not_used(
     value: str, reason: str
 ) -> None:
     assert kinds_unused_because(answered("0", value)) == reason
+
+
+def test_a_dropped_call_is_counted_among_the_runs_that_hold_values() -> None:
+    site = Site(file="t.py", line=3, col=7)
+    unfit = LossRun(site, "bin", LossKind.CALL, (), (), unfit="None")
+    held = LossRun(site, "bin", LossKind.CALL, (GoingIn("arg1", "12", tracked=True),), ())
+    drop = VersionDrop(site, "builtins.bin", "1", "2", DropReason.MISMATCH, run=0)
+
+    written = _dropped_call(drop, dataclasses.replace(record(), losses=(unfit, held)), "bin")
+
+    assert written == "bin(12)"

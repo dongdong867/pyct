@@ -320,6 +320,25 @@ def test_a_changed_source_goes_to_the_version_tool() -> None:
     assert owner(entry) is Kind.SUMMARIES
 
 
+@pytest.mark.parametrize(
+    ("not_plain", "expected"),
+    [
+        pytest.param((True,), Kind.REWRITES, id="one call"),
+        pytest.param((True, True), Kind.REWRITES, id="every call"),
+        pytest.param((True, False), Kind.SUMMARIES, id="one of them answered plain data"),
+    ],
+)
+def test_a_call_that_answered_no_plain_data_leaves_its_line_where_it_was(
+    not_plain: tuple[bool, ...], expected: Kind
+) -> None:
+    calls = tuple(
+        Source(SourceKind.LOST, "s", site(18 + at), call="re.match", not_plain=each)
+        for at, each in enumerate(not_plain)
+    )
+
+    assert owner(dataclasses.replace(LOST, sources=calls)) is expected
+
+
 def test_a_waiting_tool_with_no_entry_is_handed_the_moment() -> None:
     summaries, rewrites = FakeTool(Kind.SUMMARIES, waits=True), FakeTool(Kind.REWRITES)
 

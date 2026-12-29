@@ -10,7 +10,12 @@ names, ``__pyct_called__(f, ((1, ','),), ('maxsplit',))`` for
 ``f(',', s, maxsplit=n)``, both left off the end when empty. The text is the
 callee as the call writes it, which names the downgrade a loss records
 (`pyct.results.sources.written_name`, which a no-fork condition's sources read
-it back by).
+it back by). ``__pyct_answer__`` is told by a third argument, ``True``, where
+only a plain answer shows a loss: a call that is a statement by itself, as
+``print(s)`` is, leaves its answer unused, and whether ``getattr(a, "name",
+None)``, with the name written out, answers None or an object depends on the
+value's type. Any other call's answer goes on to the code around it, as in
+``_ = f(s)``, ``await f(s)`` and ``f(s) or g()``.
 
 A call is watched when its arguments are written out (`calls.written_out`),
 at least one is not a constant, and it calls a function pyct leaves to
@@ -52,6 +57,8 @@ def watched(call: ast.Call, parts: Parts, reserved: frozenset[str]) -> ast.Call:
         return call
     count = len(call.args)
     arguments = _arguments(call)
+    # read before the callee passes through the watch
+    named = _reads_a_written_name(call, arguments)
     text = ast.copy_location(ast.Constant(value=written_name(call.func)), call)
     # placed by the call as written, before its callee passes through the watch
     answer = parts.named("__pyct_answer__", call)
@@ -70,8 +77,31 @@ def watched(call: ast.Call, parts: Parts, reserved: frozenset[str]) -> ast.Call:
     for keyword, value in zip(call.keywords, passed[count:], strict=True):
         keyword.value = value
     call.args = passed[:count]
-    outer = ast.Call(func=answer, args=[call, text], keywords=[])
-    return ast.copy_location(outer, call)
+    outer = ast.copy_location(ast.Call(func=answer, args=[call, text], keywords=[]), call)
+    if named:
+        _mark_plain_only(outer)
+    return outer
+
+
+def mark_unused(statement: ast.Expr) -> None:
+    """Tell the watch that the target leaves unused the answer of a watched call that is the whole
+    statement."""
+    watching = statement.value
+    if isinstance(watching, ast.Call) and answered(watching):
+        _mark_plain_only(watching)
+
+
+def _mark_plain_only(watching: ast.Call) -> None:
+    """Hand a watched call's answer the third argument that says only a plain answer shows a
+    loss, placed where the call's name is, once."""
+    if len(watching.args) == 2:
+        watching.args.append(ast.copy_location(ast.Constant(value=True), watching))
+
+
+def _reads_a_written_name(call: ast.Call, arguments: list[ast.expr]) -> bool:
+    """Whether a call is a `getattr`, bare or after a dot, of a name written as a constant."""
+    named = len(arguments) > 1 and isinstance(arguments[1], ast.Constant)
+    return named and spelled(call.func) == "getattr"
 
 
 def answered(node: ast.AST) -> bool:

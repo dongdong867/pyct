@@ -1,6 +1,8 @@
 """A watched call: a tracked argument and a plain answer record a downgrade named as written."""
 
+import ast
 import contextlib
+import logging
 import math
 import sys
 import threading
@@ -14,6 +16,7 @@ from pyct.core.entry.watch import answer, called, given
 from pyct.core.foundation.branch import Branch, Downgrade, SinkItem
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.strs import ConcolicStr
+from pyct.intercept.substitute import substitute
 
 
 @pytest.fixture(autouse=True)
@@ -61,22 +64,6 @@ def test_a_container_of_only_plain_values_is_a_plain_answer(result: Any) -> None
     answer(called(lambda _v: result)(given(tracked(3, sink))), "f")
 
     assert [name for name, _ in lost(sink)] == ["f"]
-
-
-@pytest.mark.parametrize(
-    "result",
-    [
-        pytest.param(None, id="None"),
-        pytest.param(object(), id="an object"),
-        pytest.param([1, object()], id="a list holding an object"),
-    ],
-)
-def test_an_answer_that_holds_no_plain_value_alone_records_nothing(result: Any) -> None:
-    sink: list[SinkItem] = []
-
-    answer(called(lambda _v: result)(given(tracked(3, sink))), "f")
-
-    assert lost(sink) == []
 
 
 def test_a_tracked_answer_records_nothing() -> None:
@@ -306,3 +293,13 @@ def test_a_dict_subclass_with_its_own_get_keeps_its_callee() -> None:
     assert called(callee) is callee
     assert answer(called(callee)(given(s)), "get") == 5
     assert [item for item in sink if isinstance(item, Branch)] == []
+
+
+def test_print_and_a_library_call_written_as_statements_record_nothing() -> None:
+    sink: list[SinkItem] = []
+    source = "print(x)\nlogging.getLogger('pyct.tests').debug(x)\n"
+    code = compile(substitute(ast.parse(source)), "m.py", "exec")
+
+    exec(code, {"x": tracked(3, sink), "logging": logging})
+
+    assert lost(sink) == []

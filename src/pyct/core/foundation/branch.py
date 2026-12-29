@@ -185,11 +185,17 @@ class Downgrade:
     the innermost code outside pyct that made the call. ``changed`` holds, for a watched call
     that changed a tracked list or dict it was given, the place of each such argument among
     those the watch was given, its receiver at 0 (`pyct.core.entry.changed_arguments`).
+    ``not_plain`` says a watched call's answer was not plain data, as None or an object, which
+    no rewrite stands for. Such a downgrade is a note for the reader of the results: apart from
+    the downgrade line, the missed line's source and the skip line, a run does what it would
+    without it. It escapes no walk key, no call counts it as recorded inside itself, a
+    condition's sources are read past it, and a check of model code takes no reason from it.
     """
 
     name: str
     site: Site
     changed: tuple[int, ...] = ()
+    not_plain: bool = False
 
 
 @dataclass(frozen=True)
@@ -243,7 +249,10 @@ class LossRun:
     """One recorded run of a loss site (`pyct.core.entry.losses`): the site, the downgrade's name,
     its kind, each value going in, by its position, ``arg1`` first, its JSON text, whether it
     was tracked and the keyword it was passed by, if any, and the one changed name, ``answer``,
-    with the answer's JSON text. A watched call's run names its callee."""
+    with the answer's JSON text. A watched call's run names its callee.
+
+    A run with ``unfit`` set records a call whose answer was not plain data, by what it was,
+    such as ``None`` or ``a Decimal``: it names the callee and holds no value and no answer."""
 
     site: Site
     name: str
@@ -251,6 +260,7 @@ class LossRun:
     going_in: tuple[GoingIn, ...]
     changed: tuple[Changed, ...]
     callee: Callee | None = None
+    unfit: str | None = None
 
 
 class DropReason(StrEnum):
