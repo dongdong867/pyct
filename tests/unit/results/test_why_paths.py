@@ -7,9 +7,12 @@ from pathlib import Path
 import pytest
 
 from pyct.core.foundation.branch import ForkSite, Site
+from pyct.results.graphs import Pace
+from pyct.results.sources import Origins
 from pyct.results.way import Flow, Fork
-from pyct.results.why import Condition, Reason, Tries, Walked, WhyEntry
+from pyct.results.why import Condition, Reason, Run, Tries, Walked, WhyEntry, explain
 from tests.unit.results.test_why import fork, module, why
+from tests.unit.results.test_why_stop import _joined
 
 OR_JOIN = """\
 def f(x):
@@ -367,6 +370,36 @@ def test_a_long_generator_s_causes_grow_near_linearly(
     assert large / middle < 5.0, (small, middle, large)
 
 
+def _steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: int) -> int:
+    """The steps the analysis takes to find the conditions of ``tests`` untaken ``or`` bodies
+    that fall through, without reading where each condition's values came from."""
+    source, uncovered, covered, walked = _joined(tests)
+    folder = tmp_path / str(tests)
+    folder.mkdir()
+    taken = [0]
+    step = Pace.step
+
+    def counting(pace: Pace) -> None:
+        taken[0] += 1
+        step(pace)
+
+    monkeypatch.setattr(Pace, "step", counting)
+    monkeypatch.setattr(Origins, "of", lambda *_: ())
+    explain(module(folder, source), uncovered, covered, Run(walked, {}))
+    monkeypatch.undo()
+    return taken[0]
+
+
+def test_the_work_over_bodies_that_fall_through_grows_near_linearly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # twice the ifs is twice the lines: a search from each line back to the function's entry
+    # would take about four times the steps
+    small, large = (_steps(tmp_path, monkeypatch, tests) for tests in (200, 400))
+
+    assert large < 2.5 * small, (small, large)
+
+
 def test_inputs_that_took_one_path_are_worked_out_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -382,7 +415,8 @@ def test_inputs_that_took_one_path_are_worked_out_once(
     monkeypatch.setattr(Flow, "marked", counting)
 
     # the same 11 paths, each taken ten times: each path's marks are worked out once, beside
-    # the run's own and the flow's own read of every line
+    # the run's own. The ifs come before the yield every input reached, so none of their sides
+    # is asked about, and the flow never reads every line for what a run could show
     why(file, (set(uncovered), set(covered)), walked * 10)
 
-    assert len(marked) == len(walked) + 2
+    assert len(marked) == len(walked) + 1
