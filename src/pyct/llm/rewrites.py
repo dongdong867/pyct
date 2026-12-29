@@ -73,20 +73,21 @@ TIGHT = (
     " for the condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow"
     " many inputs, not one."
 )
-CONCRETE = (
-    "Write an expression on the tested function's parameters that is equivalent to the condition"
-    " or narrower, so that each input meeting it reaches the condition and takes the wanted side."
-    " The solver could not answer an earlier expression of yours, so fix each value this one reads"
-    ' to a concrete one, such as `s == "1e-30"`.'
+# a condition on a new number the solver answers quickly on, and the string built from it
+NUMBER_EXAMPLE = "`n > 10**30` with `s = str(n)`"
+# what a request says once the solver answered timeout or unknown on an earlier try
+TOO_SLOW = (
+    "The solver was too slow on an earlier answer of yours, so write a tighter condition it can"
+    f" answer, such as {NUMBER_EXAMPLE}."
 )
-# what a request says of the operations the solver handles, left out once the solver gave up
+# what a request says of the operations the solver handles
 SOLVER_HANDLES = (
     "The solver answers quickly on a string's length, an index read and a test of one"
     " character, such as `len(s)`, `s[0]`, `isdigit()` and `int(s[0])`. It often cannot answer on"
     " a search or a conversion of a whole string, such as `count`, `lstrip`, `int()` or"
     " `float()`. Prefer the first kind. For `int()` or `float()` of a whole string, write a new"
-    " number with the string built from it, such as `n > 10**30` with `s = str(n)`, or a"
-    " narrower expression of the first kind."
+    f" number with the string built from it, such as {NUMBER_EXAMPLE}, or a narrower"
+    " expression of the first kind."
 )
 
 
@@ -109,11 +110,12 @@ def request_text(request: RewriteRequest) -> str:
     opening = _opening(request.answer, no_fork)
     parts = [
         f"pyct tests the Python function `{request.tested}` by running it on inputs a solver finds"
-        f" by flipping the branches each input took. {opening} {_expression_asked(request.tries)}"
+        f" by flipping the branches each input took. {opening} {TIGHT}"
         " pyct solves your expression, or the condition on your number, alone, with none of the"
         " path's earlier conditions, then runs its input on the real code, and keeps it only when"
         " the input takes the wanted side.",
-        *_operations_named(request.tries),
+        *_slow_earlier(request.tries),
+        SOLVER_HANDLES,
         f"Condition at {request.place}: {request.condition.text}\n"
         f"Wanted side: {_side(request.condition)}",
     ]
@@ -152,16 +154,9 @@ def _opening(answer: str, no_fork: bool) -> str:
     return "The solver could not answer for the condition below."
 
 
-def _solver_gave_up(tries: tuple[EarlierTry, ...]) -> bool:
-    return any(each.solver_gave_up for each in tries)
-
-
-def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
-    return CONCRETE if _solver_gave_up(tries) else TIGHT
-
-
-def _operations_named(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
-    return () if _solver_gave_up(tries) else (SOLVER_HANDLES,)
+def _slow_earlier(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
+    """That the solver was too slow on an earlier try, none when it gave up on none."""
+    return (TOO_SLOW,) if any(each.solver_gave_up for each in tries) else ()
 
 
 def _earlier(request: RewriteRequest, no_fork: bool) -> tuple[str, ...]:

@@ -10,8 +10,7 @@ from pathlib import Path
 import pytest
 
 from pyct.core.foundation.branch import Site
-from pyct.llm import rewrites as llm_rewrites
-from pyct.llm.rewrites import CONCRETE, TIGHT, request_text
+from pyct.llm.rewrites import SOLVER_HANDLES, TIGHT, TOO_SLOW, request_text
 from pyct.results.causes import Condition
 from pyct.results.record import Source, StopKind
 from pyct.rewrite.condition import Rewrite, rewrite_code
@@ -69,7 +68,7 @@ def test_a_try_the_solver_cannot_answer_is_asked_again_with_its_answer() -> None
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_a_try_the_solver_cannot_answer_is_asked_again_for_concrete_values() -> None:
+def test_a_try_the_solver_cannot_answer_is_asked_again_for_a_tighter_one() -> None:
     provider = FakeRewrites(["float(s) == 1e-30", 's == "1e-30"'])
 
     run_rewrites(TEXT, {"s": "0"}, provider)
@@ -77,8 +76,9 @@ def test_a_try_the_solver_cannot_answer_is_asked_again_for_concrete_values() -> 
     [earlier] = provider.requests[1].tries
     assert earlier.solver_gave_up is True
     text = request_text(provider.requests[1])
-    assert CONCRETE in text
-    assert TIGHT not in text
+    assert TIGHT in text
+    assert SOLVER_HANDLES in text
+    assert TOO_SLOW in text
 
 
 # llm-rewrite-when-the-solver-gives-up
@@ -91,8 +91,8 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_for_a_tight_rewrit
     assert earlier.solver_gave_up is False
     text = request_text(provider.requests[1])
     assert TIGHT in text
-    assert llm_rewrites.SOLVER_HANDLES in text
-    assert "concrete" not in text
+    assert SOLVER_HANDLES in text
+    assert TOO_SLOW not in text
 
 
 def test_a_try_the_solver_answered_unsat_on_is_asked_again_for_a_tight_rewrite() -> None:
