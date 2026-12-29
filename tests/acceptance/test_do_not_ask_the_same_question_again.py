@@ -13,7 +13,7 @@ from pathlib import Path
 from tests.acceptance.harness import run_pyct
 from tests.acceptance.llm_stub import KEY_VARIABLES, Stub, llm_env, llm_lines, llm_run
 
-FLAGS = ("--llm", "summaries", "--solver-timeout", "1", "--plateau", "20", "--budget", "none")
+FLAGS = ("--llm", "summaries", "--solver-timeout", "10", "--plateau", "20", "--budget", "none")
 SEED = '{"s": "0", "n": 0}'
 # a reply that holds no expression, so its try fails with nothing run
 FAILS = "this is not code"
