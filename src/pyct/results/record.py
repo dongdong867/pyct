@@ -342,7 +342,13 @@ def why_uncovered(
             pace = Pace(run.late)
             tries = _tries(records, misses, untried, pace)
             walked = [
-                Walked(record.forks, record.failure is not None, record.covered_lines, record.facts)
+                Walked(
+                    record.forks,
+                    record.failure is not None,
+                    record.covered_lines,
+                    record.facts,
+                    record.reach.sides,
+                )
                 for record in records
             ]
             lost, changed = _losses(records, pace)

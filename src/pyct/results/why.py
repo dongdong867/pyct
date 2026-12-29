@@ -2,13 +2,13 @@
 
 A module-level or class-level line the import did not run is the
 import's; a line in a function no input entered names the function, even
-one the import called; otherwise the line's way, from ``way``, is
-walked in the order the function tests it, and the first place no input
-got past names the cause, when an input reached it. Failing that, a side
-past the deepest place on the way an input reached is named: one shown not
-taken ahead of an ending. One only knowable is passed over when every input
-that reached its test ended past it. A side only knowable is also named ahead
-of a yield an input was left at (``README.md › Rules › the summary line``).
+one the import called. Otherwise the line's function is searched back from
+the line, through the code no input ran (``way``): the first side, in test
+order, that the search meets of a test that ran and no input took is the
+cause, as the sides each input recorded say (``taken``). With none, a raise
+into an except block no input ran is the handler's, else the inputs that
+ended before the line, else the yield an input was left at
+(``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import itertools
 import logging
 import time
 import types
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import Branch, Fact, ForkSite, Site
@@ -31,7 +31,9 @@ from pyct.results.endings import Endings, Input
 from pyct.results.graphs import OutOfTimeError, Pace, UnaffordableError
 from pyct.results.senses import At, against_the_forks, agreements_of, heads_of
 from pyct.results.sources import Origins
-from pyct.results.way import Flow, Fork, Place, Step, StepKind
+from pyct.results.taken import Taken
+from pyct.results.test_sides import Side
+from pyct.results.way import Flow, Fork, Step, Stop
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +44,14 @@ UNEXPLAINED = "no cause explains line %d of %s; it is put down as ended before"
 @dataclass(frozen=True)
 class Walked:
     """One input as the cause reads it: its forks in order, whether it ended in a failure,
-    the lines it covered, and its facts. A decided one (``Fact.decided``) shows the side it
-    took as a fork does."""
+    the lines it covered, its facts, and the sides it took at tests. A decided fact
+    (``Fact.decided``) shows the side it took as a fork does."""
 
     forks: tuple[Branch, ...]
     failed: bool
     lines: frozenset[int] = frozenset()
     facts: tuple[Fact, ...] = ()
+    sides: frozenset[Side] = frozenset()
 
     @property
     def tested(self) -> Iterator[Branch | Fact]:
@@ -170,6 +173,7 @@ class _Seen:
                         if branch.site.file == file
                     ),
                     each.failed,
+                    each.sides,
                 )
                 for each in pace.each(run.walked)
             )
@@ -241,17 +245,15 @@ def _fork(branch: Branch | Fact) -> Fork:
 
 @dataclass
 class _Walk:
-    """One function's flow, and the nodes the run's lines and forks prove some input passed."""
+    """One function's flow, and what a search back from each node no input ran stops at."""
 
     seen: _Seen
     code: types.CodeType
     flow: Flow
-    passed: frozenset[int]
+    stops: dict[int, Stop]
     forked: frozenset[tuple[int, int, bool]]
     endings: Endings
     causes: dict[tuple[int, ...], WhyEntry] = field(default_factory=dict)
-    # each side `_never_ran` was asked about, since each line it reaches asks again
-    _unrun: dict[int, bool] = field(default_factory=dict)
 
     @classmethod
     def of(cls, seen: _Seen, code: types.CodeType) -> _Walk:
@@ -259,13 +261,16 @@ class _Walk:
         forks = [fork for one in each(seen.inputs) for fork in one.forks]
         raising = frozenset((line, col) for line, col, _, is_raising in each(forks) if is_raising)
         flow = Flow(code, raising, late=seen.run.late)
+        sides = frozenset(side for one in each(seen.inputs) for side in one.sides)
+        taken = Taken(flow, sides, forks)
         # each `in` and `is` test's sides read as the forks recorded there, before any is marked
-        inputs = [(each.lines, each.forks) for each in seen.inputs]
+        inputs = [(taken.nodes(one.sides), one.forks) for one in each(seen.inputs)]
         flow.swap(against_the_forks(flow, seen.heads, inputs, seen.own))
-        passed = flow.marked(seen.covered, forks)
+        passed = flow.marked(seen.covered, forks, taken.nodes(sides))
+        stops = flow.stops(flow.ran(seen.covered, passed), taken.untaken)
         forked = frozenset((line, col, is_raising) for line, col, _, is_raising in each(forks))
-        endings = Endings(flow, seen.inputs, passed, seen.run.late)
-        return cls(seen, code, flow, passed, forked, endings)
+        endings = Endings(flow, seen.inputs, passed, taken.nodes, seen.run.late)
+        return cls(seen, code, flow, stops, forked, endings)
 
     def cause_of(self, line: int) -> WhyEntry:
         """The line's cause, found once for every line along one straight run."""
@@ -275,112 +280,27 @@ class _Walk:
         return self.causes[run]
 
     def cause(self, line: int) -> WhyEntry:
-        """The first place on the line's way no input got past, else a side shown not taken,
-        else a handler no raise reached, else a side only knowable whose test an input reached
-        and did not end past, else the inputs that ended before the line, else the yield an
-        input was left at, else what ``_first_unshown`` picks."""
-        found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
-        if found is not None:
-            return found
-        if self._no_raise_reached(line):
+        """The side the search back from the line meets first, in test order, else the handler
+        of an except block no raise reached, else the inputs that ended before the line, else
+        the yield an input was left at, else a handler on another way to the line.
+
+        With none of these the run shows nothing that kept the line from running, and it is
+        put down as ended before, which the log says.
+        """
+        stop = self.flow.stop_of(line, self.stops)
+        if stop.side is not None:
+            return self._named(self.flow.step(stop.side))
+        if stop.raised and self.flow.only_in_handlers(line):
             return self._entry(Reason.HANDLER)
-        # a side only knowable is passed over when every input that reached its test ended
-        # past it
-        endings = self.endings.before(line)
-        found = self._first_untaken(
-            line,
-            lambda side: self.flow.knowable(side) and self.endings.any_went_past(side, endings),
-        )
-        if found is not None:
-            return found
-        if any(each.ended for each in self.flow.pace.each(endings)):
+        if self.endings.any_ended(line):
             return self._entry(Reason.ENDED_BEFORE)
         at_yield = self.endings.left_at_yield(line)
         if at_yield is not None:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
-        # no input ended, so the line waits on a condition the run cannot show a side of, as a
-        # ternary's, which joins again at once
-        return self._first_unshown(line)
-
-    def _no_raise_reached(self, line: int) -> bool:
-        """Whether the line is in an except block that no raise on its way reached."""
-        places = self.flow.places(line)
-        into = [place for place in places if place.step.kind is StepKind.HANDLER]
-        return self.flow.only_in_handlers(line) and any(p.node not in self.passed for p in into)
-
-    def _first_unshown(self, line: int) -> WhyEntry:
-        """The first side of ``_untaken``, else the first condition on the way no run shows it
-        passed, else the first reaching side, one whose other side never ran last. The
-        fallbacks past ``_untaken`` may pick a condition no input reached.
-
-        What is left when no side is shown untaken and no input ended: never
-        ``ended before``, which needs an input that ended.
-        """
-        conditions = [p for p in self.flow.places(line) if p.step.kind is StepKind.CONDITION]
-        unshown = [p for p in conditions if p.node not in self.passed]
-        reaching = [p for p in self.flow.reaching(line) if p.node not in self.passed]
-        reaching.sort(key=self._other_never_ran)
-        place = next(itertools.chain(self._untaken(line), unshown, reaching, conditions), None)
-        if place is None:
-            # no condition leads to the line, and no input ended or was suspended on the way,
-            # so every input ran the line: the run's facts contradict each other
-            logger.warning(UNEXPLAINED, line, self.seen.file)
-            return self._entry(Reason.ENDED_BEFORE)
-        return self._named(place.step)
-
-    def _reached(self, place: Place) -> bool:
-        """Whether an input reached a condition: its block ran, or a fork was recorded there.
-
-        Two tests can share one site, as ``x < 5 < x`` does; a fork there proves
-        only what both share, so the fork itself says the second test ran.
-        """
-        return place.source in self.passed or self._forks_at(place.step)
-
-    def _on_the_way(self, line: int) -> WhyEntry | None:
-        for place in self.flow.places(line):
-            if place.node in self.passed:
-                continue
-            if not self._reached(place):
-                return None
-            if place.step.kind is StepKind.HANDLER:
-                return self._entry(Reason.HANDLER)
-            return self._named(place.step)
-        return None
-
-    def _untaken(self, line: int) -> Iterator[Place]:
-        """The sides past the deepest place on the line's way an input reached, in test order,
-        of a condition an input reached, that no line or fork shows an input passed.
-
-        A side whose other side never ran is left out: an input that got past the test
-        took this one, and one that raised in the test took neither.
-        """
-        for place in self.flow.reaching(line, self.flow.deepest(line, self.passed)):
-            if place.node in self.passed or not self._reached(place):
-                continue
-            if not self._other_never_ran(place):
-                yield place
-
-    def _first_untaken(self, line: int, asked: Callable[[Place], bool]) -> WhyEntry | None:
-        """The first side of ``_untaken`` that ``asked`` holds for, named."""
-        for place in self._untaken(line):
-            if asked(place):
-                return self._named(place.step)
-        return None
-
-    def _shown_untaken(self, place: Place) -> bool:
-        """Whether the run shows no input took a side of ``_untaken``: its test recorded a
-        fork, or a line it leads straight to was not covered."""
-        return self._forks_at(place.step) or self._never_ran(place.node)
-
-    def _other_never_ran(self, place: Place) -> bool:
-        other = self.flow.other_side(place)
-        return other is not None and self._never_ran(other)
-
-    def _never_ran(self, side: int) -> bool:
-        """Whether no input took the side, as a line it leads straight to shows."""
-        if side not in self._unrun:
-            self._unrun[side] = not self.flow.led_to(side) <= self.seen.covered
-        return self._unrun[side]
+        if stop.raised:
+            return self._entry(Reason.HANDLER)
+        logger.warning(UNEXPLAINED, line, self.seen.file)
+        return self._entry(Reason.ENDED_BEFORE)
 
     def _forks_at(self, step: Step) -> bool:
         return (step.line, step.col, step.raising) in self.forked

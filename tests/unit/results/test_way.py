@@ -296,35 +296,3 @@ def test_the_lines_after_a_yield_from_under_a_guard_need_the_guard() -> None:
 
     for line in (3, 4):
         assert flow.way(line) == (condition(2, 7, True),), line
-
-
-def test_a_line_either_side_of_an_or_reaches_has_both_sides_reaching_it_in_test_order() -> None:
-    source = """\
-    def f(x):
-        if x > 0 or x < -5:
-            return 1
-        return 0
-    """
-    flow = Flow(code_of(source), raising=frozenset())
-
-    assert flow.way(3) == ()
-    reaching = [place.step for place in flow.reaching(3)]
-    # the first test's true side, then its false side on to the second, then the second's
-    assert reaching == [condition(2, 7, True), condition(2, 7, False), condition(2, 16, True)]
-
-
-def test_a_ternary_s_sides_show_nothing_a_run_could_cover() -> None:
-    source = """\
-    def f(x):
-        y = 1 if x > 0 else 2
-        if y > 5:
-            return 1
-        return 0
-    """
-    flow = Flow(code_of(source), raising=frozenset())
-    ternary = [place for place in flow.reaching(4) if place.step.line == 2]
-    test = [place for place in flow.reaching(4) if place.step.line == 3]
-
-    assert ternary
-    assert not any(flow.knowable(place) for place in ternary)
-    assert [flow.knowable(place) for place in test] == [True]

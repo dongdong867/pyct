@@ -17,6 +17,7 @@ from pyct.results.blocks import (
     handler_ranges,
 )
 from pyct.results.graphs import Pace
+from pyct.results.test_sides import CodeSides
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,8 @@ class Graph:
 
     Nodes below ``len(lines)`` are blocks; the ones above are sides and
     raises, each with its step. ``normal`` is the flow with the raises left out.
-    ``running_on`` is the blocks made only of instructions that always go on.
+    ``running_on`` is the blocks made only of instructions that always go on,
+    and ``tests`` the code's tests, named as an input's record names them.
     """
 
     successors: list[list[int]]
@@ -36,10 +38,11 @@ class Graph:
     entry: int
     yields: dict[int, int]
     running_on: frozenset[int]
+    tests: CodeSides
 
     @classmethod
     def of(cls, code: types.CodeType, raising: frozenset[tuple[int, int]], pace: Pace) -> Graph:
-        blocks, splits = blocks_of_code(code, raising, pace)
+        blocks, splits, instructions = blocks_of_code(code, raising, pace)
         builder = _Builder(blocks)
         for index, block in enumerate(blocks):
             pace.step()
@@ -65,6 +68,7 @@ class Graph:
             entry=0,
             yields=_yields(blocks),
             running_on=_running_on(blocks, pace),
+            tests=CodeSides(code, pace.each(instructions)),
         )
 
     def blocks_of(self, line: int) -> list[int]:

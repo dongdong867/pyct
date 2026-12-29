@@ -1,5 +1,6 @@
 """Why each uncovered line was missed: one cause a line, read from the code and the run."""
 
+import dataclasses
 import textwrap
 from collections.abc import Sequence
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 from pyct.core.foundation.branch import Branch, ForkSite, Site
 from pyct.results.causes import Source, SourceKind
 from pyct.results.why import Condition, Reason, Run, Tries, Walked, WhyEntry, explain
+from tests.unit.results.real import real
 
 
 def module(tmp_path: Path, source: str) -> str:
@@ -102,7 +104,7 @@ def test_a_plain_condition_whose_side_no_input_took_recorded_no_fork(tmp_path: P
     """
     file = module(tmp_path, source)
 
-    (entry,) = why(file, ({4}, {2, 3, 5}))
+    (entry,) = why(file, ({4}, {2, 3, 5}), [real(file, "big(0)")])
 
     # no input recorded the downgrade c's value was lost at, so no source is found
     assert entry == WhyEntry(
@@ -125,7 +127,9 @@ def test_a_no_fork_entry_names_where_its_value_was_lost(tmp_path: Path) -> None:
     file = module(tmp_path, source)
     lost = {Site(file=file, line=2, col=8): {"__xor__": False}}
 
-    (entry,) = explain(file, frozenset({4}), frozenset({2, 3, 5}), Run((), {}, lost=lost))
+    run = Run([real(file, "big(0)")], {}, lost=lost)
+
+    (entry,) = explain(file, frozenset({4}), frozenset({2, 3, 5}), run)
 
     site = Site(file=file, line=2, col=8)
     assert entry.sources == (Source(SourceKind.LOST, "x", site, "__xor__"),)
@@ -280,7 +284,8 @@ def test_a_side_runs_took_lets_the_walk_go_on_to_the_next_condition(tmp_path: Pa
     """
     file = module(tmp_path, source)
     # `x > 0` recorded no fork, and line 3 shows a run took its true side
-    walked = [Walked(forks=(fork(file, 3, 11, taken=False),), failed=False)]
+    forks = (fork(file, 3, 11, taken=False),)
+    walked = [dataclasses.replace(real(file, "f(1, 0)"), forks=forks)]
 
     entries = why(file, ({4, 7}, {2, 3, 5, 6, 8}), walked)
 
@@ -310,7 +315,8 @@ def test_a_condition_no_input_reached_leaves_the_line_ended_before(tmp_path: Pat
 def test_forks_in_another_file_do_not_count_for_this_one(tmp_path: Path) -> None:
     file = module(tmp_path, UNTAKEN)
     elsewhere = str(tmp_path / "other.py")
-    walked = [Walked(forks=(fork(elsewhere, 3, 7, taken=False),), failed=False)]
+    forks = (fork(elsewhere, 3, 7, taken=False),)
+    walked = [dataclasses.replace(real(file, "same(1)"), forks=forks)]
 
     (entry,) = why(file, ({4}, {3, 5}), walked)
 

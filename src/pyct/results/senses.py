@@ -24,8 +24,8 @@ where the code cannot say, the forks recorded at its site:
   operand's truth: ``x is True`` holds when the operand does, ``x is False``
   when it does not;
 - any other `is` with no fork of its own, as the inputs show it: each input
-  that recorded one side there, and covered a line only one of the test's
-  sides leads to, says whether the two agree. With none, or inputs that
+  that recorded one side there, and took one side of the test, says whether
+  the two agree. With none, or inputs that
   disagree, in the `is` sense.
 """
 
@@ -40,7 +40,7 @@ from pyct.results.way import Flow, Fork, Step
 
 # a site, as a fork records it: its line and column
 type At = tuple[int, int]
-# one input as the sense reads it: the lines it covered, and its forks
+# one input as the sense reads it: the side nodes it took, and its forks
 type Seen = tuple[frozenset[int], tuple[Fork, ...]]
 # a test's two sides: each node and its step
 type Sides = list[tuple[int, Step]]
@@ -124,33 +124,30 @@ def _asks_inputs(reads: Reads, heads: frozenset[str]) -> bool:
 
 
 class _Shown:
-    """Each input's forks at the sites asked of, and the sides its lines alone prove, each
-    found once, when first asked."""
+    """Each input's forks at the sites asked of, found once, when first asked, beside the side
+    nodes it took."""
 
     def __init__(self, flow: Flow, seen: list[Seen], sites: frozenset[At]) -> None:
         self.flow = flow
         self.seen = seen
         self.sites = sites
-        self.marks: dict[int, frozenset[int]] = {}
 
     @functools.cached_property
     def inputs(self) -> list[tuple[frozenset[int], dict[At, set[bool]]]]:
         pace = self.flow.pace
         return [
-            (lines, _taken_at(forks, self.sites, pace)) for lines, forks in pace.each(self.seen)
+            (nodes, _taken_at(forks, self.sites, pace)) for nodes, forks in pace.each(self.seen)
         ]
 
     def agree(self, site: At, sides: Sides) -> bool | None:
         """Whether every input that shows both reads the fork's side as the test's, or None when
         none shows both or they disagree."""
         found: set[bool] = set()
-        for index, (lines, taken_at) in enumerate(self.flow.pace.each(self.inputs)):
+        for nodes, taken_at in self.flow.pace.each(self.inputs):
             fork_sides = taken_at.get(site, set())
             if len(fork_sides) != 1:
                 continue
-            if index not in self.marks:
-                self.marks[index] = self.flow.marked(lines, ())
-            passed = [step.side for node, step in sides if node in self.marks[index]]
+            passed = [step.side for node, step in sides if node in nodes]
             if len(passed) == 1:
                 found.add(passed[0] in fork_sides)
         return found.pop() if len(found) == 1 else None

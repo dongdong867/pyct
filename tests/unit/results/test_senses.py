@@ -35,10 +35,15 @@ def body_side(
     agreements of the `is` test's own forks there in ``own``."""
     flow = flow_of(test)
     recorded = {(2, col): frozenset(heads)} if heads else {}
-    flow.swap(against_the_forks(flow, recorded, seen, own))
+    flow.swap(against_the_forks(flow, recorded, taken(flow, seen), own))
     (step,) = flow.way(3)
     assert (step.line, step.col) == (2, col)
     return step.side
+
+
+def taken(flow: Flow, seen: list[Seen]) -> list[Seen]:
+    """Each input of ``seen`` with the side nodes it took in place of the lines that show them."""
+    return [(flow.marked(lines, ()), forks) for lines, forks in seen]
 
 
 # the test, the column of its site, the forks' heads there, and the side the body reads as
@@ -207,7 +212,7 @@ def side_at(source: str, body: int, site: At, seen: list[Seen], own: Own) -> boo
     """The side the test at ``site`` reads as on the way to line ``body``, in ``source``'s ``f``."""
     (code,) = [each for each in compile(source, "m.py", "exec").co_consts if _is_code(each)]
     flow = Flow(code, frozenset())
-    flow.swap(against_the_forks(flow, {site: frozenset({">"})}, seen, own))
+    flow.swap(against_the_forks(flow, {site: frozenset({">"})}, taken(flow, seen), own))
     (step,) = [step for step in flow.way(body) if (step.line, step.col) == site]
     return step.side
 

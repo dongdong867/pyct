@@ -9,7 +9,7 @@ from pyct.core.foundation.branch import Branch, Fact, ForkSite, Site
 from pyct.results import record, why
 from pyct.results.causes import Source as CauseSource
 from pyct.results.causes import SourceKind
-from pyct.results.coverage import Coverage
+from pyct.results.coverage import Coverage, Reach
 from pyct.results.graphs import LONGEST_STRETCH, OutOfTimeError, Pace
 from pyct.results.record import (
     Aim,
@@ -24,6 +24,7 @@ from pyct.results.record import (
     StopKind,
 )
 from pyct.results.why import Condition, Reason, Run, Tries, WhyEntry
+from tests.unit.results.real import real
 
 ENVIRONMENT = Environment(python="3.12.0", cvc5=None, platform="p", isolated=True)
 SOURCE = """\
@@ -246,6 +247,7 @@ def test_a_no_fork_entry_reads_the_inputs_downgrades_for_where_its_value_was_los
         forks=(),
         covered_lines=frozenset({2, 4}),
         downgrades=(DowngradeCount(name="bin", count=1, site=at),),
+        reach=Reach(sides=real(str(file), "ones(3)").sides),
     )
     result = RunResult(
         entry="m::ones",

@@ -1,38 +1,33 @@
 """Why a body was missed when its test joins several ways in: the side no input took."""
 
-import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from pyct.results.why import Reason, Walked
+from tests.unit.results.real import real
 from tests.unit.results.test_why import module, why
 
 # a condition as these tests write it: its line, its column and the side no input took
 type At = tuple[int, int, bool]
 
 
-def causes(
-    tmp_path: Path, source: str, missed: set[int], *, failed: bool = False
-) -> dict[int, At | Reason]:
-    """Each missed line's cause, after one input that ran every other line of ``source`` and
-    recorded no fork: the condition of a ``no fork`` cause, else the reason."""
-    lines = range(1, len(textwrap.dedent(source).splitlines()) + 1)
-    ran = frozenset(lines) - missed
-    return causes_after(tmp_path, source, missed, [Walked(forks=(), failed=failed, lines=ran)])
-
-
-def causes_after(
-    tmp_path: Path, source: str, missed: set[int], walked: Sequence[Walked]
-) -> dict[int, At | Reason]:
-    """Each missed line's cause, as ``causes`` gives it, after the inputs in ``walked``. Every
-    other line of ``source`` is covered."""
+def causes(tmp_path: Path, source: str, missed: set[int], *calls: str) -> dict[int, At | Reason]:
+    """Each missed line's cause, after one input per call in ``calls``, run for real, one of
+    ``f('s')`` with none: the condition of a ``no fork`` cause, else the reason."""
     file = module(tmp_path, source)
-    lines = range(1, len(textwrap.dedent(source).splitlines()) + 1)
-    covered = set(lines) - missed
+    walked = [real(file, call) for call in calls or ("f('s')",)]
+    return causes_after(file, missed, walked)
+
+
+def causes_after(file: str, missed: set[int], walked: Sequence[Walked]) -> dict[int, At | Reason]:
+    """Each missed line's cause, as ``causes`` gives it, after the inputs in ``walked``, none of
+    which ran a missed line."""
+    ran = frozenset({1}).union(*(each.lines for each in walked))
+    assert not ran & missed, sorted(ran & missed)
     found: dict[int, At | Reason] = {}
-    for entry in why(file, (missed, covered), walked):
+    for entry in why(file, (missed, set(ran)), walked):
         cause: At | Reason = entry.reason
         if entry.reason is Reason.NO_FORK:
             assert entry.condition is not None
@@ -80,7 +75,7 @@ def test_a_test_that_raised_does_not_name_the_side_past_its_first_operand(tmp_pa
         return s
     """
 
-    assert causes(tmp_path, source, {3, 4}, failed=True)[3] == (2, 7, True)
+    assert causes(tmp_path, source, {3, 4})[3] == (2, 7, True)
 
 
 def test_a_test_that_raised_into_a_handler_does_not_name_the_side_it_took(tmp_path: Path) -> None:
@@ -336,7 +331,7 @@ def test_a_body_missed_by_an_input_that_failed_later_names_its_test(tmp_path: Pa
         return int(s)
     """
 
-    assert causes(tmp_path, source, {3}, failed=True) == {3: (2, 7, True)}
+    assert causes(tmp_path, source, {3}, "f('q')") == {3: (2, 7, True)}
 
 
 # sources with an earlier, separate `if`, and the condition each missed line names: its own
@@ -412,7 +407,7 @@ def test_a_crash_after_an_untaken_if_ends_the_lines_past_it(tmp_path: Path) -> N
         return y
     """
 
-    assert causes(tmp_path, source, {3, 5}, failed=True) == {
+    assert causes(tmp_path, source, {3, 5}, "f('q')") == {
         3: (2, 7, True),
         5: Reason.ENDED_BEFORE,
     }
@@ -421,17 +416,13 @@ def test_a_crash_after_an_untaken_if_ends_the_lines_past_it(tmp_path: Path) -> N
 def test_a_side_of_a_reached_test_is_named_before_a_test_no_input_reached(tmp_path: Path) -> None:
     source = """\
     def f(s, a):
-        y = 1 if a else 2
+        y = boom() if a else 2
         if s:
             return 3
         return y
     """
-    file = module(tmp_path, source)
-    # the input ran line 2, did not end and went no further: only the ternary's test was reached
-    walked = [Walked(forks=(), failed=False, lines=frozenset({2}))]
 
-    entries = why(file, ({3, 4, 5}, {1, 2}), walked)
+    # `boom` raised in the ternary and a caller caught it, so `if s` never ran
+    body = causes(tmp_path, source, {3, 4, 5}, "caught(f, 's', True)")[4]
 
-    body = next(entry for entry in entries if 4 in entry.lines)
-    assert body.condition is not None
-    assert body.condition.site.line == 2
+    assert body == (2, 4 + len("y = boom() if "), False)

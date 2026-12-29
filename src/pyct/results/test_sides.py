@@ -68,6 +68,11 @@ class CodeSides:
                 )
                 self._tests[offset] = (test, jump)
 
+    def test_at(self, offset: int) -> JumpTest | None:
+        """The test at ``offset``, or None when none with a place in the source is there."""
+        known = self._tests.get(offset)
+        return None if known is None else known[0]
+
     def side(self, offset: int, target: int) -> Side | None:
         """The side a BRANCH event at ``offset`` that went to ``target`` took. None when no
         test with a place in the source is there, as at the end of an ``async for``."""
