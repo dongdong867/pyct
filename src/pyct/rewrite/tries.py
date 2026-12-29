@@ -22,7 +22,8 @@ answer ends the condition's tries at this moment, and so does a rewrite pyct can
 found before an ask or after it, a spent budget, checked before the solver's
 ask, and an input that met the run's stop. A reply of ``impossible``
 (``pyct.rewrite.condition.says_impossible``), read before either form, is said and ends the tries
-with ``Tried.impossible``.
+with ``Tried.impossible``. ``Tried.all_failed`` says all 4 tries were
+made and each failed.
 For a condition with a fork, a rewrite whose input took the wanted side is
 kept only once its check keeps it (``pyct.rewrite.check``); a further input
 that took the other side, the solver's ``timeout``, ``unknown`` or
@@ -70,7 +71,7 @@ from pyct.rewrite.notes import (
 from pyct.rewrite.number import NumberReply, number_code, number_in
 from pyct.rewrite.number_try import Numbering, NumberTry
 from pyct.rewrite.outcomes import BUDGET_SPENT, TryEnded, TryFailed
-from pyct.rewrite.provider import EarlierTry, RewriteProvider, RewriteReply
+from pyct.rewrite.provider import EarlierTry, RewriteProvider, RewriteReply, RewriteRequest
 from pyct.rewrite.request import About, args_text, request_for
 from pyct.solver.answer import Unsat
 
@@ -101,7 +102,8 @@ class Tried:
     """How one condition's tries at a moment ended: whether a rewrite took the wanted side,
     whether the model was asked, and, when the tries ended early, the ask that got no answer
     or why no try could go on. ``impossible`` says the model's last reply was that none of
-    its answers can take the wanted side. With none of these, and nothing taken, the condition is
+    its answers can take the wanted side, and ``all_failed`` that each of the ``ASKS`` tries
+    failed. With no ask unanswered, no early end, no such reply and nothing taken, the condition is
     given up at this moment, one with no parameter a rewrite may read included. ``spent`` says the
     last reply left no token under the limit."""
 
@@ -110,6 +112,7 @@ class Tried:
     unanswered: Unanswered | None = None
     ended: str | None = None
     impossible: bool = False
+    all_failed: bool = False
     spent: bool = False
 
 
@@ -177,6 +180,11 @@ class Asking:
         read it."""
         return len(self.holders) < len(self.parameters)
 
+    @functools.cached_property
+    def first_request(self) -> RewriteRequest:
+        """The request the first ask sends, with no earlier try in it."""
+        return self._request(())
+
     def tries(self, around: Around) -> Tried:
         """Ask up to ``ASKS`` times, each carrying the earlier tries, until a rewrite's input
         takes the wanted side or the tries end; with no parameter a rewrite may read, ask
@@ -209,7 +217,7 @@ class Asking:
                 return Tried(False, asked, ended=outcome.reason, spent=spent)
             around.note(RewriteFailed(site, answer.cost.attempt, outcome.reason))
             earlier.append(outcome)
-        return Tried(False, asked, spent=spent)
+        return Tried(False, asked, all_failed=len(earlier) == ASKS, spent=spent)
 
     def _ask(
         self, earlier: tuple[EarlierTry, ...], around: Around
@@ -219,11 +227,14 @@ class Asking:
         if blocked is not None:
             around.note(RewriteSkipped(self.given.condition.site, blocked))
             return TryEnded(blocked)
-        request = request_for(self.given, self.about, earlier, self.holders, self.kinds)
+        request = self._request(earlier) if earlier else self.first_request
         started = time.monotonic()
         answer = self.provider.rewrite(request)
         around.pause(time.monotonic() - started)
         return answer
+
+    def _request(self, earlier: tuple[EarlierTry, ...]) -> RewriteRequest:
+        return request_for(self.given, self.about, earlier, self.holders, self.kinds)
 
     def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | TryEnded | None:
         """One try: None when its input took the wanted side, else how it failed."""

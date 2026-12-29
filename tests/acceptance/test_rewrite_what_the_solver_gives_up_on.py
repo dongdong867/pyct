@@ -154,18 +154,16 @@ def test_a_run_whose_inputs_cover_every_line_never_asks() -> None:
 
 
 # llm-rewrite-when-the-solver-gives-up-asks-once-a-moment
-def test_a_condition_missed_at_two_moments_is_asked_about_at_each() -> None:
-    provider = FakeRewrites(['s == "1e-29"'])
+def test_a_condition_whose_ask_got_no_answer_is_asked_about_at_the_next_moment() -> None:
+    provider = FakeRewrites([Unanswered(Why.TIMED_OUT, "timed out", AskCost(1))])
     # each input adds a pass of the loop and covers no new line, so the run is stuck after 5,
     # and again after 5 more, and stops on the plateau soon after
     limits = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SHORT.solver_timeout)
 
     ran = run_rewrites("targets.rewrites.loops::loops", {"s": "0", "n": 0}, provider, limits)
 
-    tries = [line for line in llm_said(ran.said) if ", try " in line]
-    numbers = [int(line.split(", try ")[1].partition(":")[0]) for line in tries]
-    assert numbers[:8] == [1, 2, 3, 4, 5, 6, 7, 8]
-    first, second = ran.said.index(tries[3]), ran.said.index(tries[4])
+    first, second = [at for at, line in enumerate(ran.said) if line.startswith("llm: ")][:2]
+    assert provider.requests[1] == provider.requests[0]
     # the second moment comes after inputs the loop ran between the two
     assert any(line.startswith("input ") for line in ran.said[first:second])
 

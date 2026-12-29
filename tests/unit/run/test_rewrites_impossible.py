@@ -1,73 +1,32 @@
 """A condition and side the model called impossible: the rewrites tool asks about it no more, its
 other side is asked about as before, and the solver still tries it."""
 
-import types
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from pyct.binding.bind import Seed
-from pyct.branches.plan import plan
-from pyct.core.foundation.branch import Branch, Site
-from pyct.results.causes import Condition, Reason, WhyEntry
-from pyct.results.coverage import Scope
-from pyct.results.record import MissWhy, Source
-from pyct.rewrite.ask import GivenUp
+from pyct.results.causes import Reason
+from pyct.results.record import Source
 from pyct.rewrite.notes import RewriteImpossible
-from pyct.run.notes import Note
-from pyct.run.rewrites import Rewrites
-from pyct.run.stuck import Handled, Moment, Outcome
-from pyct.run.tell import Tell, Told
+from pyct.run.stuck import Handled, Outcome
 from tests.acceptance.llm_rewrites import (
     TOKENS,
     FakeRewrites,
     one_thread,  # noqa: F401
     run_rewrites,
 )
-from tests.unit.run.test_rewrites import COUNTED, LONG, loaded
-
-
-@dataclass
-class Impossible:
-    """The tool for COUNTED, with a plan the solver ran out on kept for each side of line 2, whose
-    model answers ``impossible`` to each ask."""
-
-    provider: FakeRewrites
-    notes: list[Note]
-    tool: Rewrites
-    site: Site
-    moments: int = 0
-
-    def entry(self, side: bool, reason: Reason = Reason.NOT_TAKEN) -> WhyEntry:
-        return WhyEntry(self.site.file, (3,), reason, condition=Condition(self.site, side))
-
-    def take(self, *entries: WhyEntry) -> Handled:
-        """What the tool does with ``entries`` at the next moment."""
-        self.moments += 1
-        going = types.SimpleNamespace(
-            stopped=None, bounds=types.SimpleNamespace(until=None), pause=lambda seconds: None
-        )
-        return self.tool.take(entries, Moment(self.moments, entries, run=going))  # pyrefly: ignore[bad-argument-type]
+from tests.unit.run.held_moments import HeldMoments, held_moments
+from tests.unit.run.test_rewrites import LONG
 
 
 @pytest.fixture
-def impossible() -> Impossible:
-    target = loaded(COUNTED)
-    notes: list[Note] = []
-    provider = FakeRewrites(["impossible"])
-    tool = Rewrites(provider, target, Told(Scope.of_module(target.file), Tell(noted=notes.append)))
-    site = Site(target.file, 2, 7)
-    for side in (True, False):
-        wanted = plan((Branch(["==", ["float", "s"], 1e-30], not side, site),))
-        condition = Condition(site, side)
-        origin = Seed.of({"s": "0", "n": 0})
-        tool.given_up[condition] = GivenUp(condition, wanted, origin, MissWhy.TIMEOUT)
-    return Impossible(provider, notes, tool, site)
+def impossible() -> HeldMoments:
+    """The tool, whose model answers ``impossible`` to each ask."""
+    return held_moments(FakeRewrites(["impossible"]))
 
 
 def test_a_condition_called_impossible_is_not_asked_about_again_and_its_other_side_is(
-    impossible: Impossible,
+    impossible: HeldMoments,
 ) -> None:
     true, false = impossible.entry(True), impossible.entry(False)
 
@@ -84,7 +43,7 @@ def test_a_condition_called_impossible_is_not_asked_about_again_and_its_other_si
 
 
 def test_a_reply_of_impossible_that_reaches_the_token_limit_records_both(
-    impossible: Impossible,
+    impossible: HeldMoments,
 ) -> None:
     impossible.provider.limit = sum(TOKENS)
     true, false = impossible.entry(True), impossible.entry(False)
