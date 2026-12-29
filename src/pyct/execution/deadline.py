@@ -14,13 +14,13 @@ has ended. How the signal comes depends on who owns the process:
 
 - A process pyct owns, the command line's and each input's own, owns
   SIGALRM (``own_the_alarm``, which they call first). pyct's handler is
-  installed once and never put back, and the kernel's real-time timer sends
-  the signal until it raises or the block ends, since Python can lose one.
-  The handler raises only while a block runs and once its instant has come,
-  so a signal the timer posts late, as macOS can after the timer is
-  cancelled, raises nothing. No thread runs beside the target, and a C call
-  that checks for signals, such as a regular expression's backtracking,
-  stops at the deadline.
+  installed once and never put back. Python can lose a signal, so the
+  kernel's real-time timer sends again until one raises, one lands outside
+  the block's frames, as in a greenlet, or the block ends. The handler
+  raises only while a block runs and once its instant has come, so a signal
+  the timer posts late, as macOS can after the timer is cancelled, raises
+  nothing. No thread runs beside the target, and a C call that checks for
+  signals, such as a regular expression's backtracking, stops at the deadline.
 - In a process pyct is a guest in, a program that calls ``run()``, pytest
   included, the program keeps its own handler, which a block borrows and
   puts back. A kernel timer's signal cannot be taken back there, so a
