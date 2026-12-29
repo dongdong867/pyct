@@ -47,7 +47,7 @@ def a_thread_at_startup(tmp_path: Path) -> dict[str, str]:
 def test_runs_a_sweep_entry_as_installed(tmp_path: Path) -> None:
     folder = shadowed_folder(tmp_path)
 
-    result = sweep("plain", "--budget", "5", cwd=folder, env=a_thread_at_startup(tmp_path))
+    result = sweep("plain", "--budget", "30", cwd=folder, env=a_thread_at_startup(tmp_path))
 
     assert result.returncode == 0, result.stderr
     row = row_named(result.stdout, "plain", "f")
@@ -65,7 +65,7 @@ def test_runs_a_sweep_entry_as_installed(tmp_path: Path) -> None:
 def test_runs_each_input_as_installed(tmp_path: Path) -> None:
     folder = shadowed_folder(tmp_path)
 
-    result = run_pyct("threaded::f", "--args", '{"x": 0}', "--budget", "10", cwd=folder)
+    result = run_pyct("threaded::f", "--args", '{"x": 0}', "--budget", "30", cwd=folder)
 
     assert result.returncode == 0, result.stderr
     assert result.stderr.count(FRESH_INPUTS) == 1, result.stderr
@@ -82,7 +82,7 @@ def test_runs_each_input_as_installed(tmp_path: Path) -> None:
 def test_runs_both_starts_as_installed(tmp_path: Path) -> None:
     folder = shadowed_folder(tmp_path)
 
-    result = sweep("threaded", "--budget", "5", cwd=folder, env=a_thread_at_startup(tmp_path))
+    result = sweep("threaded", "--budget", "30", cwd=folder, env=a_thread_at_startup(tmp_path))
 
     assert result.returncode == 0, result.stderr
     row = row_named(result.stdout, "threaded", "f")

@@ -2,7 +2,7 @@
 
 import ast
 import importlib
-import time
+from collections.abc import Iterator
 
 import pytest
 
@@ -293,14 +293,27 @@ def test_a_deeply_nested_expression_needs_no_deep_stack() -> None:
     assert (call.func.id, call.func.lineno) == ("__pyct_in__", 1)
 
 
-def test_a_long_chain_over_many_lines_is_substituted_in_one_pass_over_it() -> None:
+def test_substituting_a_long_chain_over_many_lines_opens_each_part_a_few_times(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # a chain of 5,000 `+` on a name and constants: which parts CPython folds is worked out
     # once, so the search for the first instruction does not walk the chain at every step
     chain = "x" + "".join(" +\n1" for _ in range(5000))
-    started = time.perf_counter()
-    statements(f"({chain}) in b")
+    source = f"({chain}) in b"
+    parts = sum(1 for _ in ast.walk(ast.parse(source)))
+    opened = [0]
+    children = ast.iter_child_nodes
 
-    assert time.perf_counter() - started < 2.0
+    def counted(node: ast.AST) -> Iterator[ast.AST]:
+        opened[0] += 1
+        return children(node)
+
+    monkeypatch.setattr(ast, "iter_child_nodes", counted)
+
+    statements(source)
+
+    # about 3.7 times each; a walk at every step would open each about 2,500 times
+    assert parts < opened[0] < 6 * parts
 
 
 def test_each_call_takes_the_compare_s_position_and_its_name_the_first_operand_s_line() -> None:

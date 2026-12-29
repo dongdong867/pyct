@@ -14,12 +14,13 @@ has ended. How the signal comes depends on who owns the process:
 
 - A process pyct owns, the command line's and each input's own, owns
   SIGALRM (``own_the_alarm``, which they call first). pyct's handler is
-  installed once and never put back, and the kernel's real-time timer sends
-  the signal. The handler raises only while a block runs and once its
-  instant has come, so a signal the timer posts late, as macOS can after
-  the timer is cancelled, finds it and does nothing. No thread runs beside
-  the target, and a C call that checks for signals, such as a regular
-  expression's backtracking, stops at the deadline.
+  installed once and never put back. Python can lose a signal, so the
+  kernel's real-time timer sends again until one raises, one lands outside
+  the block's frames, as in a greenlet, or the block ends. The handler
+  raises only while a block runs and once its instant has come, so a signal
+  the timer posts late, as macOS can after the timer is cancelled, raises
+  nothing. No thread runs beside the target, and a C call that checks for
+  signals, such as a regular expression's backtracking, stops at the deadline.
 - In a process pyct is a guest in, a program that calls ``run()``, pytest
   included, the program keeps its own handler, which a block borrows and
   puts back. A kernel timer's signal cannot be taken back there, so a
@@ -107,7 +108,7 @@ def own_the_alarm() -> None:
     """Make SIGALRM the deadline's alone for the rest of this process, one pyct owns.
 
     pyct owns the command line's process and each input's own. The handler
-    is never put back, so a late signal finds it and does nothing. A handler
+    is never put back, so a late signal finds it and raises nothing. A handler
     target code installs is replaced again as the next call begins.
     """
     _OWNER.owns = True
@@ -141,14 +142,13 @@ class _Hold:
 class _Owner:
     """Whether this process owns SIGALRM, and the block of its deadline that runs now, if any.
 
-    The handler raises only while a block runs, only once its instant has
-    come, and only in the frames under ``home``, the frame that entered the
-    block, and never over a stop on its way out, for up to ``_HOLD_AT_MOST``;
-    one that lands where no stop shows waits a few milliseconds
-    (``_held_back``). A signal the timer of an earlier block posts late,
-    into a later block, comes before that block's instant, since a timer
-    never fires early. A signal that comes after a Ctrl-C cut a block's way
-    out short lands outside the block's frames.
+    The handler raises only while a block runs, only once its instant has come, and only in the
+    frames under ``home``, the frame that entered the block, and never over a stop on its way
+    out, for up to ``_HOLD_AT_MOST``; one that lands where no stop shows waits a few milliseconds
+    (``_held_back``). A signal the timer of an earlier block posts late, into a later block,
+    comes before that block's instant, since a timer never fires early, and leaves the later
+    block's timer alone. A Ctrl-C that cuts a block's way out short can leave its timer on: that
+    timer's next signal lands outside the block's frames, or once none runs, and switches it off.
     """
 
     owns: bool = False
@@ -166,6 +166,10 @@ _EARLY = 0.001
 # how soon an alarm held back comes again
 _AGAIN = 0.001
 
+# how soon the kernel's timer sends again after an alarm Python lost. Well over ``_AGAIN``, since
+# a signal interrupts a system call under way, and a fork on Linux starts over at each one
+_RESEND = 0.05
+
 # how long an alarm waits, from when it was first held for a stop, before it raises anyway
 _HOLD_AT_MOST = 0.5
 
@@ -176,13 +180,17 @@ _BRIEF_HOLD = 0.003
 # the tests that fire the alarm run without coverage, which a raise here can hang
 def _owned(signal_number: int, frame: types.FrameType | None) -> None:  # pragma: no cover
     """SIGALRM's handler in a process that owns it: raise once, only inside a block, in time."""
-    in_time = _OWNER.running and time.monotonic() >= _OWNER.at - _EARLY
-    if not (in_time and _under(frame, _OWNER.home)):
+    if _OWNER.running and time.monotonic() < _OWNER.at - _EARLY:
+        return
+    if not (_OWNER.running and _under(frame, _OWNER.home)):
+        signal.setitimer(signal.ITIMER_REAL, 0)
         return
     if _held_back(frame, _OWNER.hold):
-        signal.setitimer(signal.ITIMER_REAL, _AGAIN)
+        signal.setitimer(signal.ITIMER_REAL, _AGAIN, _RESEND)
         return
     _OWNER.running = False
+    # the timer repeats, and a target that catches this one raise gets no other
+    signal.setitimer(signal.ITIMER_REAL, 0)
     _raise_deadline(signal_number, frame)
 
 
@@ -207,25 +215,20 @@ def _held_back(frame: types.FrameType | None, hold: _Hold) -> bool:  # pragma: n
     was first held for one, it raises anyway: a handler that never lets its
     stop go would otherwise run with no deadline.
 
-    A stop does not show everywhere it is on its way out. A line tracer's
-    callback, pyct's own or a host's ``sys.settrace`` function or
-    ``sys.monitoring`` tool, runs in a frame of its own while the stop it
-    traces is not yet handled anywhere. And a C call that returns after both
-    signals came has Python run SIGALRM's handler before SIGTERM's, so the
-    alarm comes before that stop is raised. So an alarm that lands where no
-    stop shows, in whatever frame of the block, is held while less than
-    ``_BRIEF_HOLD`` has passed since it was first held so, and raises at its
-    first landing after that. It comes again ``_AGAIN`` later with the
-    kernel timer, so it raises about 3 ms after its first hold; the watcher
-    sends again only once it has the GIL, so on the guest path it raises
-    about one switch interval later, about 6 ms. That is long enough for the
-    stop to show, and short enough that a hang anywhere in the block, a
-    tracer's callback included, still ends near its deadline. The window
-    starts once per block, so a C call that begins within it, after the
-    alarm was first held, and outlives it, meets the alarm with no window
-    left; a stop that comes during that call can then still lose to it under
-    a tracer. One held so outside pyct's own frames is owed (``_Hold.owed``)
-    until it raises.
+    A stop does not show everywhere it is on its way out. A line tracer's callback, pyct's own or a
+    host's ``sys.settrace`` function or ``sys.monitoring`` tool, runs in a frame of its own while
+    the stop it traces is not yet handled anywhere. And a C call that returns after both signals
+    came has Python run SIGALRM's handler before SIGTERM's, so the alarm comes before that stop is
+    raised. So an alarm that lands where no stop shows, in whatever frame of the block, is held
+    while less than ``_BRIEF_HOLD`` has passed since it was first held so, and raises at its first
+    landing after that. It comes again ``_AGAIN`` later with the kernel timer, so it raises about 3
+    ms after its first hold, or ``_RESEND`` later still if Python loses one; the watcher sends
+    again only once it has the GIL, so on the guest path it raises one switch interval later, about
+    6 ms. That is long enough for the stop to show, and short enough that a hang anywhere in the
+    block, a tracer's callback included, still ends near its deadline. The window starts once per
+    block, so a C call that begins within it, after the alarm was first held, and outlives it,
+    meets the alarm with no window left; a stop that comes during that call can then lose to it
+    under a tracer. One held so outside pyct's own frames is owed (``_Hold.owed``) until it raises.
     """
     now = time.monotonic()
     error = sys.exception()
@@ -280,7 +283,7 @@ class _Timed:
                 signal.signal(signal.SIGALRM, _owned)
             _OWNER.at = self.at
             _OWNER.running = True
-            signal.setitimer(signal.ITIMER_REAL, max(self.at - time.monotonic(), _AT_ONCE))
+            signal.setitimer(signal.ITIMER_REAL, max(self.at - time.monotonic(), _AT_ONCE), _RESEND)
         except BaseException:
             # a Ctrl-C as the timer is armed: the block never began, so nothing of it is left
             self.__exit__()

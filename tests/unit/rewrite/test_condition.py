@@ -42,7 +42,7 @@ def own_fork(expression: str, args: dict[str, object]) -> tuple[object, bool]:
     rewrite = rewrite_code(expression, PARAMETERS, FILE)
     assert isinstance(rewrite, Rewrite), rewrite
     handed = {name: args[name] for name in rewrite.reads}
-    done = run_model(ModelCall(rewrite.code, FUNCTION, handed), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, handed), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     [fork] = [
         fork
@@ -135,7 +135,7 @@ def test_a_rewrite_that_reads_only_the_plain_parameters_beside_an_object_passes(
 
     assert isinstance(rewrite, Rewrite)
     # the rewrite's function takes no parameter that holds an object
-    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 2.0}), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 2.0}), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     assert done.result.failure is None
 
@@ -145,7 +145,7 @@ def test_the_rewrite_s_function_takes_exactly_the_parameters_the_expression_read
 
     assert isinstance(rewrite, Rewrite)
     assert rewrite.reads == ("s", "a")
-    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 9.0}), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 9.0}), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     assert done.result.failure is None
 
@@ -241,7 +241,7 @@ def test_a_rewrite_reads_a_plain_dict_s_escaped_key_as_the_target_does() -> None
     assert isinstance(rewrite, Rewrite), rewrite
     args = Seed.of({"d": {"!__class__": 1}}).args
 
-    done = run_model(ModelCall(rewrite.code, FUNCTION, args), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, args), time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.result.failure is None, done.result.failure

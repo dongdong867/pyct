@@ -20,6 +20,7 @@ from pyct.run import process
 from pyct.run.launch import CTRL_C_GRACE, _ending, launch
 from pyct.run.process import Child, Stopped, Waited
 from pyct.run.watch_page import WatchPage
+from tests.unit.run.test_process import sleeper
 
 MODULE = "some.module"
 ARGV = ["run", f"{MODULE}::f", '{"x": 1}']
@@ -222,7 +223,7 @@ def close_and_join(pipes: list[tuple[int, int]], senders: list[threading.Thread]
     for _, write_end in pipes:
         os.close(write_end)
     for sender in senders:
-        sender.join(timeout=5)
+        sender.join(timeout=45)
         assert not sender.is_alive()
     for read_end, _ in pipes:
         os.close(read_end)
@@ -333,13 +334,9 @@ def test_a_stop_that_lands_as_the_handler_comes_off_still_ends_by_sigterm(
 
 
 def test_the_watcher_ends_and_reaps_its_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    # a stand-in for the guard, which never ends by itself
-    stand_in = os.fork()
-    if stand_in == 0:
-        try:
-            time.sleep(10)
-        finally:
-            os._exit(0)
+    # a stand-in for the guard, which ends by itself only after 30 s
+    began = time.monotonic()
+    stand_in = sleeper(30)
     monkeypatch.setattr(launch_module, "guard", lambda lifeline, target, page: Child(stand_in))
 
     def returns(watch: WatchPage | None) -> None:
@@ -347,6 +344,8 @@ def test_the_watcher_ends_and_reaps_its_guard(monkeypatch: pytest.MonkeyPatch) -
 
     try:
         assert launch(ending_in(returns), ARGV) == 0
+        # ended by the watcher, not waited for
+        assert time.monotonic() - began < 10
         with pytest.raises(ChildProcessError):
             os.waitpid(stand_in, os.WNOHANG)
     finally:
@@ -372,7 +371,7 @@ def test_a_command_that_returns_puts_the_sigterm_handler_back(
 def outlasts_the_grace() -> None:
     """Wait with SIGINT at its default action, so a SIGINT passed on ends the process by it."""
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    time.sleep(5)
+    time.sleep(45)
     os._exit(9)
 
 
@@ -386,21 +385,26 @@ def test_a_sigint_the_watcher_got_alone_goes_on_after_a_grace(
     # the command's process got no SIGINT of its own, so the watcher's reached it, late
     assert raised == [signal.SIGINT]
     assert code == 128 + signal.SIGINT
-    assert CTRL_C_GRACE <= took < CTRL_C_GRACE + 1, took
+    assert CTRL_C_GRACE <= took < CTRL_C_GRACE + 6, took
     assert capsys.readouterr().err == ""
 
 
 @pytest.mark.parametrize("number", [signal.SIGHUP, signal.SIGUSR1, signal.SIGUSR2])
 def test_a_signal_that_ends_a_process_goes_on_at_once(
-    number: int, signaled_while_importing: Signaled, raised: list[int]
+    number: int,
+    signaled_while_importing: Signaled,
+    raised: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # the grace a SIGINT waits is far longer than this takes on a busy machine
+    monkeypatch.setattr(launch_module, "CTRL_C_GRACE", 30.0)
     started = time.monotonic()
     code = launch(signaled_while_importing(number, outlasts_the_grace), ARGV)
     took = time.monotonic() - started
 
     assert raised == [number]
     assert code == 128 + number
-    assert took < CTRL_C_GRACE, took
+    assert took < 10, took
 
 
 def test_the_command_runs_in_this_process_when_no_other_can_start(

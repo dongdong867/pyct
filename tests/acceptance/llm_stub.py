@@ -215,7 +215,7 @@ def llm_run(
     *argv: str,
     key: str | None = "OPENAI_API_KEY",
     target: str = SEEDS_F,
-    timeout: float = 30,
+    timeout: float = 45,
 ) -> CompletedProcess[str]:
     """``pyct run TARGET ARGV`` with neither real key, the dummy key under ``key``, both base
     URLs at ``port`` on localhost, and ``cache`` as the cache folder."""

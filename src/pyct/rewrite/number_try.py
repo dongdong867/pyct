@@ -161,7 +161,9 @@ class NumberTry:
         changes: ``"abc"[:n]`` gives no term and no downgrade, yet changes with the number."""
         file = self.rewrite.build.co_filename
         downgrades = built.result.downgrades
-        names = dict.fromkeys(entry.name for entry in downgrades if entry.site.file == file)
+        names = dict.fromkeys(
+            entry.name for entry in downgrades if entry.site.file == file and not entry.not_plain
+        )
         if names:
             return f"pyct does not follow {', '.join(names)}"
         if not built.terms:

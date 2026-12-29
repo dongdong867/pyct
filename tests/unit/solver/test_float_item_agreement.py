@@ -244,7 +244,7 @@ def asked(steps: list[Step], args: dict[str, object]) -> tuple[tuple[Branch, ...
     prefix = (*items[: ends[-1]], flipped)
     path = tuple(item for item in prefix if isinstance(item, Branch))
     seed = Seed.of(args)
-    return path, solve(prefix, seed.leaves, 5.0, {**seed.lists, **seed.dicts}, seed.values)
+    return path, solve(prefix, seed.leaves, 10.0, {**seed.lists, **seed.dicts}, seed.values)
 
 
 def judged(steps: list[Step], args: dict[str, object]) -> str | None:
@@ -462,7 +462,7 @@ def keyed_answer(steps: list[tuple[str, str, int]], args: dict[str, Any]) -> str
     prefix = (*items[: ends[-1]], Branch(last.expression, not last.taken, last.site))
     path = tuple(item for item in prefix if isinstance(item, Branch))
     seed = Seed.of(args)
-    answer = solve(prefix, seed.leaves, 5.0, {**seed.lists, **seed.dicts}, seed.values)
+    answer = solve(prefix, seed.leaves, 10.0, {**seed.lists, **seed.dicts}, seed.values)
     assert not isinstance(answer, Error), (steps, args, answer)
     if isinstance(answer, Sat):
         solved = dict(apply(seed, answer.model).args)

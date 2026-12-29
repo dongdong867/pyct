@@ -162,7 +162,7 @@ def test_a_float_value_a_dict_declares_is_held_finite_for_its_dict() -> None:
 
 @needs_cvc5
 def test_a_bool_item_a_fork_asks_to_equal_five_is_unsat() -> None:
-    answer = solve((fork(["==", ["[bool]", "xs", 0], 5]),), {}, 5.0, BOOLS)
+    answer = solve((fork(["==", ["[bool]", "xs", 0], 5]),), {}, 10.0, BOOLS)
 
     assert isinstance(answer, Unsat)
 

@@ -99,7 +99,8 @@ def misses_of(stdout: str) -> list[tuple[int, str]]:
 def test_ends_a_solve_without_a_signal(tmp_path: Path) -> None:
     path = recording_cvc5(tmp_path)
 
-    result = run_pyct(ORDER, SEED, "--solver-timeout", "1", path=path)
+    # one ask runs out of 10 s too, and the other takes about 0.01 s
+    result = run_pyct(ORDER, SEED, "--solver-timeout", "3", path=path)
 
     assert result.returncode == 0, result.stderr
     assert f"missed {ORDER_FILE}:{INNER}:{INNER_COL} timeout" in missed_lines(result.stderr)
@@ -113,7 +114,7 @@ def test_ends_a_solve_without_a_signal(tmp_path: Path) -> None:
 def test_ends_a_budget_cut_solve_without_a_signal(tmp_path: Path) -> None:
     path = recording_cvc5(tmp_path)
 
-    result = run_pyct(ORDER, SEED, "--budget", "2", "--solver-timeout", "30", path=path)
+    result = run_pyct(ORDER, SEED, "--budget", "5", "--solver-timeout", "30", path=path)
 
     assert result.returncode == 0, result.stderr
     assert (INNER, "timeout") in misses_of(result.stdout), result.stdout

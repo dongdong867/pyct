@@ -20,7 +20,7 @@ def lister(*argv: str, cwd: Path = REPO_ROOT) -> tuple[list[dict[str, object]], 
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
     return [json.loads(line) for line in finished.stdout.splitlines()], finished.stderr
 

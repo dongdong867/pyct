@@ -8,7 +8,6 @@ are on; no test calls a model.
 
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
-from pyct.config.solver_timeout import SolverTimeout
 from pyct.results.record import Source
 from tests.acceptance.harness import REPO_ROOT
 from tests.acceptance.llm_rewrites import FakeRewrites, llm_said, run_rewrites
@@ -24,7 +23,7 @@ COUNTS = "targets.why.stuck::counts"
 STUCK = str(REPO_ROOT / "targets" / "why" / "stuck.py")
 MANY = 's == "zzzzzzzzzzzzzzzzzzzzzzzzzz"'
 # a plateau that ends the run soon after its first moment
-LIMITS = Limits(plateau=Plateau(10), solver_timeout=SolverTimeout(1.0))
+LIMITS = Limits(plateau=Plateau(10))
 
 
 # llm-rewrite-no-fork-loop-sources-go-to-rewrites

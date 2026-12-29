@@ -58,7 +58,7 @@ def tries(entry: dict[str, object]) -> dict[str, object]:
 
 # record-a-decided-check-as-a-fact-walks-past-a-store-with-no-unsat
 def test_walks_past_a_store_with_no_unsat() -> None:
-    result = run_pyct(f"{DECIDED}::store_walk", '{"d": {}}', "--budget", "5")
+    result = run_pyct(f"{DECIDED}::store_walk", '{"d": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     stored = line_of(FILE, 'd["a"] = 0', "store_walk")
@@ -81,7 +81,7 @@ def test_walks_past_a_store_with_no_unsat() -> None:
 # record-a-decided-check-as-a-fact-walks-past-a-tracked-store-with-no-unsat
 def test_walks_past_a_tracked_store_with_no_unsat() -> None:
     seed = '{"n": "pyct1", "d": {}}'
-    result = run_pyct(f"{DECIDED}::tracked_store_walk", seed, "--budget", "5")
+    result = run_pyct(f"{DECIDED}::tracked_store_walk", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     for line in input_lines(result.stdout):
@@ -100,7 +100,7 @@ TESTED = {
 @pytest.mark.parametrize("target", list(TESTED))
 @pytest.mark.parametrize("where", [(), ("--in-process",)], ids=["own-process", "in-process"])
 def test_tests_a_changed_dict_as_decided(target: str, where: tuple[str, ...]) -> None:
-    result = run_pyct(target, '{"config": {}}', "--budget", "10", *where)
+    result = run_pyct(target, '{"config": {}}', "--budget", "30", *where)
 
     assert result.returncode == 0, result.stderr
     module, function = target.split("::")
@@ -119,7 +119,7 @@ def test_tests_a_changed_dict_as_decided(target: str, where: tuple[str, ...]) ->
 
 # record-a-decided-check-as-a-fact-looks-up-a-settled-key-once
 def test_looks_up_a_settled_key_once() -> None:
-    result = run_pyct(f"{DECIDED}::looked_up_twice", '{"d": {}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::looked_up_twice", '{"d": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     first = line_of(FILE, 'if "a" in d:', "looked_up_twice")
@@ -141,7 +141,7 @@ def test_looks_up_a_settled_key_once() -> None:
 
 # record-a-decided-check-as-a-fact-says-why-a-decided-side-is-never-taken
 def test_says_why_a_decided_side_is_never_taken() -> None:
-    result = run_pyct(f"{DECIDED}::store_truth", '{"config": {}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::store_truth", '{"config": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     tested = line_of(FILE, "if config:", "store_truth")
@@ -160,7 +160,7 @@ def test_says_why_a_decided_side_is_never_taken() -> None:
 
 # record-a-decided-check-as-a-fact-keeps-a-fork-the-path-leaves-open
 def test_keeps_a_fork_the_path_leaves_open() -> None:
-    result = run_pyct(f"{DECIDED}::store_if_flag", '{"flag": false, "d": {}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::store_if_flag", '{"flag": false, "d": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     tested = line_of(FILE, "if d:", "store_if_flag")
@@ -180,7 +180,7 @@ def test_keeps_a_fork_the_path_leaves_open() -> None:
 
 # record-a-decided-check-as-a-fact-keeps-a-fork-a-removal-leaves-open
 def test_keeps_a_fork_a_removal_leaves_open() -> None:
-    result = run_pyct(f"{DECIDED}::removed_truth", '{"d": {"a": 1, "b": 2}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::removed_truth", '{"d": {"a": 1, "b": 2}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     removed = line_of(FILE, 'del d["a"]', "removed_truth")
@@ -199,7 +199,7 @@ def test_keeps_a_fork_a_removal_leaves_open() -> None:
 
 # record-a-decided-check-as-a-fact-decides-by-a-key-the-path-found
 def test_decides_by_a_key_the_path_found() -> None:
-    result = run_pyct(f"{DECIDED}::found_truth", '{"d": {"a": 1}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::found_truth", '{"d": {"a": 1}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     looked = line_of(FILE, 'if "a" in d:', "found_truth")
@@ -222,7 +222,7 @@ def test_decides_by_a_key_the_path_found() -> None:
 
 # record-a-decided-check-as-a-fact-counts-positions-over-forks
 def test_counts_positions_over_forks() -> None:
-    result = run_pyct(f"{DECIDED}::store_walk", '{"d": {}}', "--budget", "5")
+    result = run_pyct(f"{DECIDED}::store_walk", '{"d": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     reached = [line for line in solver_lines(result.stdout) if line["mismatch_at"] is None]
@@ -248,7 +248,7 @@ OWN_UNSAT = [
 def test_leaves_the_solver_s_own_unsat(
     target: str, seed: str, sites: list[str], why: tuple[int, int] | None
 ) -> None:
-    result = run_pyct(target, seed, "--budget", "10", "--goal", "bugs")
+    result = run_pyct(target, seed, "--budget", "30", "--goal", "bugs")
 
     assert result.returncode == 0, result.stderr
     module = target.split("::")[0]
@@ -263,7 +263,7 @@ def test_leaves_the_solver_s_own_unsat(
 
 # record-a-decided-check-as-a-fact-keeps-a-dying-input-s-facts
 def test_keeps_a_dying_input_s_facts() -> None:
-    result = run_pyct(f"{DECIDED}::store_then_die", '{"config": {}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::store_then_die", '{"config": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     tested = line_of(FILE, "if config:", "store_then_die")
@@ -284,7 +284,7 @@ def test_keeps_a_dying_input_s_facts() -> None:
 # (review round 1: unforked-dict-change-read-as-decided)
 def test_a_lookup_after_a_tracked_store_asks_whether_it_is_that_key() -> None:
     seed = '{"n": "pyct1", "d": {}}'
-    result = run_pyct(f"{DECIDED}::repeat_after_tracked_store", seed, "--budget", "10")
+    result = run_pyct(f"{DECIDED}::repeat_after_tracked_store", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     again = line_of(FILE, 'if "a" in d:', "repeat_after_tracked_store") + 3
@@ -295,7 +295,7 @@ def test_a_lookup_after_a_tracked_store_asks_whether_it_is_that_key() -> None:
 
 def test_a_walk_after_a_tracked_pop_counts_what_its_forks_left() -> None:
     seed = '{"n": "pyct1", "d": {"b": 1}}'
-    result = run_pyct(f"{DECIDED}::walk_after_tracked_pop", seed, "--budget", "10")
+    result = run_pyct(f"{DECIDED}::walk_after_tracked_pop", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     # the pop asked whether n is "a" or held, and took neither, so both keys stay and the
@@ -308,7 +308,7 @@ def test_a_walk_after_a_tracked_pop_counts_what_its_forks_left() -> None:
 
 def test_a_truth_test_after_a_tracked_pop_is_decided_by_its_forks() -> None:
     seed = '{"n": "pyct1", "d": {"b": 1}}'
-    result = run_pyct(f"{DECIDED}::truth_after_tracked_pop", seed, "--budget", "10")
+    result = run_pyct(f"{DECIDED}::truth_after_tracked_pop", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     tested = line_of(FILE, "if d:", "truth_after_tracked_pop")
@@ -321,7 +321,7 @@ def test_a_truth_test_after_a_removal_a_tracked_store_may_feed_is_decided_by_its
     # n "b" stores the key the pop then removes, so the dict may be empty at the test: the
     # store asks whether n is "b", and an answer that makes it so reaches `return 0`
     seed = '{"n": "pyct1", "d": {}}'
-    result = run_pyct(f"{DECIDED}::removed_after_tracked_store", seed, "--budget", "10")
+    result = run_pyct(f"{DECIDED}::removed_after_tracked_store", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     tested = line_of(FILE, "if d:", "removed_after_tracked_store")
@@ -334,7 +334,7 @@ def test_a_truth_test_after_a_removal_a_tracked_store_may_feed_is_decided_by_its
 # the dict: no lookup after it is decided, and a count only as far as its floor
 # (record-a-decided-check-as-a-fact, review round 1: unforked-dict-change-read-as-decided)
 def test_a_lookup_after_a_store_answered_without_a_fork_stays_a_fork() -> None:
-    result = run_pyct(f"{DECIDED}::repeat_after_int_store", '{"n": 7, "d": {}}', "--budget", "10")
+    result = run_pyct(f"{DECIDED}::repeat_after_int_store", '{"n": 7, "d": {}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     again = line_of(FILE, 'if "a" in d:', "repeat_after_int_store") + 3
@@ -360,7 +360,7 @@ def test_a_walk_after_a_pop_answered_without_a_fork_stays_a_fork() -> None:
 def test_a_truth_test_after_any_removal_on_a_marked_dict_stays_a_fork() -> None:
     # n "b" stores the tuple key the pop then removes, so the dict may be empty at the test
     seed = '{"n": "pyct1", "d": {}}'
-    result = run_pyct(f"{DECIDED}::removed_tuple_after_tracked_store", seed, "--budget", "10")
+    result = run_pyct(f"{DECIDED}::removed_tuple_after_tracked_store", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     function = "removed_tuple_after_tracked_store"

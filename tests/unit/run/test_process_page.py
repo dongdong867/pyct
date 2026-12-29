@@ -36,7 +36,8 @@ def test_the_page_names_the_input_s_process_while_pyct_holds_it(page: WatchPage)
     seen: list[int | None] = []
 
     def start() -> int:
-        started.append(sleeper(0.2))
+        # a second, so a busy machine takes a look while it runs
+        started.append(sleeper(1))
         return started[0]
 
     watched(start, None, reading(page, seen))

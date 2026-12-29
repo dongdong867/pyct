@@ -63,12 +63,12 @@ def test_a_command_still_running_at_its_limit_is_stopped_with_what_it_started(
         "time.sleep(3600)\n"
     )
     began = time.monotonic()
-    finished = run_command(python(script), cwd=tmp_path, env=dict(os.environ), limit=1.5)
+    finished = run_command(python(script), cwd=tmp_path, env=dict(os.environ), limit=5)
 
     assert finished.waited is None
-    assert time.monotonic() - began < 10
+    assert time.monotonic() - began < 15
     started = int(pids.read_text())
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 30
     while running(started) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not running(started)
@@ -102,7 +102,7 @@ def test_an_ignored_sighup_stays_ignored() -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert (finished.returncode, finished.stdout) == (0, "True\n"), finished.stderr
@@ -124,7 +124,7 @@ def test_a_sighup_in_the_block_unwinds_it_and_ends_the_process_by_the_sighup() -
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert (finished.returncode, finished.stdout) == (-signal.SIGHUP, "unwound\n")

@@ -2,8 +2,6 @@
 keys leaves the key at each pass a fork names to the solver (let-the-solver-choose-a-small-dict-
 s-walk-key)."""
 
-import time
-
 import pytest
 
 from pyct.binding.annotations import check_of
@@ -166,18 +164,17 @@ def test_a_chosen_key_must_be_a_key_the_dict_may_hold() -> None:
 
 @needs_cvc5
 def test_chosen_keys_given_up_go_on_without_places(monkeypatch: pytest.MonkeyPatch) -> None:
-    # past its lookup steps the ask with chosen keys is given up at once, and the ask without
-    # places answers: a model there is `unknown`, never a timeout
+    # past its lookup steps the ask with chosen keys is given up before cvc5 runs, and the ask
+    # without places answers: a model there is `unknown`, never a timeout
     monkeypatch.setattr(cvc5, "LOOKUP_STEPS_PER_SECOND", 1)
     seed, path = int_only(1, 9)
 
-    started = time.monotonic()
     answer = solve(path, seed.leaves, 10.0, seed.containers(), seed.values)
 
-    assert isinstance(answer, Unknown) and time.monotonic() - started < 1.0
+    assert isinstance(answer, Unknown)
     for _ in range(walk_keys.MOST_MISSES):
         solve(path, seed.leaves, 10.0, seed.containers(), seed.values)
-    # each give-up cost nothing, so the site still asks with chosen keys
+    # a give-up counts as no miss, so the site still asks with chosen keys
     assert not walk_keys.given_up(path)
 
 

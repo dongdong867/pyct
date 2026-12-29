@@ -43,6 +43,17 @@ def test_a_request_that_holds_runs_back_says_pyct_checks_the_version_on_them_too
     ) in text
 
 
+def test_a_request_says_each_parameter_keeps_the_real_function_s_name() -> None:
+    request = dataclasses.replace(
+        REQUEST, function="re.split", calls=('re.split(",", "a,b") -> ["a", "b"]',)
+    )
+
+    assert (
+        "A parameter the real function lets a call pass by keyword keeps the real function's name,"
+        " since a recorded call, or a later one, may pass it that way."
+    ) in request_text(request)
+
+
 def test_a_rewrites_ask_asks_about_the_function_and_reads_the_last_code_block() -> None:
     caller = Answering(Reply(f"Sure:\n```python\n{VERSION}```\n", COST))
 

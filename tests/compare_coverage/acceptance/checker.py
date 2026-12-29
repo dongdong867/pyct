@@ -133,12 +133,12 @@ def legacy_side(checkout: Path) -> LegacySide:
 
 
 def a_run(entries: Sequence[Entry], roots: Mapping[Origin, Path], **options: object) -> Run:
-    """A run of ``entries`` in the committed sets, with a 5 s budget and a one-second grace."""
+    """A run of ``entries`` in the committed sets, with a 30 s budget and a 30 s grace."""
     facts = Facts(commits={}, python={}, cvc5=None, platform="test")
     fields: dict[str, Any] = {
         "sets": load_list(LIST_FILE).sets,
-        "limits": Limits(budget=5.0),
-        "grace": 1.0,
+        "limits": Limits(budget=30.0),
+        "grace": 30.0,
         **options,
     }
     return Run(entries=tuple(entries), roots=roots, facts=facts, **fields)

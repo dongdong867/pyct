@@ -152,6 +152,9 @@ def substitute(tree: ast.Module) -> ast.Module:
         node = pending.pop()
         _met_statement(node, classes, parts)
         _visit_fields(node, pending, parts)
+        if isinstance(node, ast.Expr):
+            # told once the walk has put the watch around the statement's call
+            watch.mark_unused(node)
         if isinstance(node, ast.Name) and node.id in BOUND:
             called.add(node.id)
     if called:

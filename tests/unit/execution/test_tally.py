@@ -2,6 +2,8 @@ import functools
 import sys
 from collections.abc import Mapping
 
+import pytest
+
 from pyct.core.dicts.dicts import ConcolicDict
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import (
@@ -45,7 +47,9 @@ class Heard:
     def line(self, number: int) -> None:
         self.told.append(("line", number))
 
-    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...]) -> None:
+    def downgrade(
+        self, name: str, site: Site, count: int, changed: tuple[int, ...], not_plain: bool
+    ) -> None:
         self.told.append(("downgrade", name, count))
 
     def bound(self, note: str) -> None:
@@ -423,3 +427,41 @@ def test_a_sealed_tally_keeps_no_drop_and_names_no_loss_for_one() -> None:
 
     assert (over.drops, live.drops, live.counted()) == ([], [], ())
     live.seal()
+
+
+@pytest.mark.parametrize(
+    ("calls", "expected"),
+    [
+        pytest.param((True, True), True, id="every call not plain"),
+        pytest.param((True, False), False, id="plain after"),
+        pytest.param((False, True), False, id="plain before"),
+    ],
+)
+def test_an_entry_is_not_plain_only_while_every_call_it_counts_is(
+    calls: tuple[bool, ...], expected: bool
+) -> None:
+    tally = Tally()
+
+    for not_plain in calls:
+        tally.append(Downgrade("f", SITE, not_plain=not_plain))
+
+    [entry] = tally.counted()
+    assert (entry.count, entry.not_plain) == (len(calls), expected)
+
+
+@pytest.mark.parametrize(("not_plain", "counted"), [(True, 0), (False, 1)])
+def test_a_note_from_a_call_that_is_over_counts_as_nothing_recorded(
+    not_plain: bool, counted: int
+) -> None:
+    over, live = Tally(), Tally()
+    over.seal()
+    live.go_live()
+    before = escapes.RECORDED[0]
+
+    over.append(Downgrade("f", SITE, not_plain=not_plain))
+    recorded = escapes.RECORDED[0] - before
+    live.seal()
+
+    # the line still names it, and a live call's own count of a plain one goes with it
+    assert [entry.name for entry in live.counted()] == ["f"]
+    assert (recorded > 0) is bool(counted)

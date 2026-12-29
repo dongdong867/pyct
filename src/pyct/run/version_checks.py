@@ -185,7 +185,11 @@ def _followed(
         return None
     # pyct's own driver hands the version's plain answer back, which the watch records too
     downgrades = list(
-        dict.fromkeys(each.name for each in ran.result.downgrades if each.name != TRACKED)
+        dict.fromkeys(
+            each.name
+            for each in ran.result.downgrades
+            if each.name != TRACKED and not each.not_plain
+        )
     )
     if downgrades:
         return f"pyct does not follow {', '.join(downgrades)} on {call}"

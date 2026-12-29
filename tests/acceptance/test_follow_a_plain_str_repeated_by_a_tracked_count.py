@@ -131,7 +131,7 @@ def test_a_build_in_a_summary_keeps_its_term_on_the_number(stub: Stub, tmp_path:
     stub.reply = 'n: int\nn > 64\nvalue = "a" * n + "@x"'
 
     # When pyct runs the target with summaries on
-    limit = ("--solver-timeout", "1")
+    limit = ("--solver-timeout", "3")
     result = llm_run(
         stub.port, tmp_path, '{"value": "a"}', "--llm", "summaries", *limit, target=MANY
     )

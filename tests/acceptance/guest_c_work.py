@@ -1,7 +1,7 @@
 """One ``run()`` of a C-bound target inside a program of its own, as a guest.
 
 ``python -m tests.acceptance.guest_c_work TARGET`` runs the target once in this
-process with a 0.1 s budget and prints one JSON line: the seconds the run took
+process with a 1 s budget and prints one JSON line: the seconds the run took
 and the seed's failure. This process never calls ``own_the_alarm``, so pyct's
 deadline is a guest's here. It runs without coverage.py, since the deadline
 raises inside the target.
@@ -25,7 +25,7 @@ def main(spec: str) -> None:
     result = run(
         target,
         {"x": 0},
-        limits=Limits(budget=Budget(0.1)),
+        limits=Limits(budget=Budget(1)),
         setup=Setup(isolation=Isolation.IN_PROCESS),
     )
     failure = result.records[0].failure

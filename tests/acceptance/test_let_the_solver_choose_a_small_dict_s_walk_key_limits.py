@@ -6,6 +6,7 @@ a walk the target grows raises as Python does. Each test runs pyct through the c
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -76,22 +77,23 @@ def test_still_asks_a_1000_key_int_lookup() -> None:
     ), result.stdout[-2000:]
 
 
-def led_by_zeros(zeros: int) -> str:
-    """A 200-key int seed whose first values are 0 and the rest 9: the first pass that reads a
-    value above 5, and so the first line-11 lookup of 1, is pass ``zeros``.
+def led_by_zeros(zeros: int, keys: int = 200) -> str:
+    """An int seed of ``keys`` keys whose first values are 0 and the rest 9: the first pass that
+    reads a value above 5, and so the first line-11 lookup of 1, is pass ``zeros``.
 
     From the 200-key seed of 9s the only line-11 flip a run makes is the seed's own, at pass 0,
     with one chosen key: the step guard gives that ask up only below 0.06 s, where the asks
     with fixed keys, 0.04 s at the median, run out of time too."""
-    return json.dumps({"d": {str(key): 0 if key <= zeros else 9 for key in range(1, 201)}})
+    return json.dumps({"d": {str(key): 0 if key <= zeros else 9 for key in range(1, keys + 1)}})
 
 
 # let-the-solver-choose-a-small-dict-s-walk-key-falls-back-when-chosen-keys-are-given-up
 def test_falls_back_when_chosen_keys_are_given_up() -> None:
-    # at 0.2 s the step guard lets the ask with fixed keys through, and gives up the ask that
-    # chooses three keys in 200 int keys: the line-11 flip at pass 2
+    # at 2 s the ask with chosen keys gets half of what is left, less than the second it gets at
+    # the default limit. The step guard lets the ask with fixed keys through, and gives up the
+    # ask that chooses six keys in 200 int keys: the line-11 flip at pass 5
     result = run_pyct(
-        f"{SETTLED}::int_only", led_by_zeros(2), "--budget", "10", "--solver-timeout", "0.2"
+        f"{SETTLED}::int_only", led_by_zeros(5), "--budget", "10", "--solver-timeout", "2"
     )
 
     assert result.returncode == 0, result.stderr
@@ -100,27 +102,41 @@ def test_falls_back_when_chosen_keys_are_given_up() -> None:
     reached(input_lines(result.stdout))
 
 
+# `int_only` with a flag that takes any value: only the first key is then read before line 5
+INT_ONLY_FROM = """\
+def int_only_from(d: dict[int, int], any_value: bool):
+    least = -1 if any_value else 5
+    for k in d:
+        if d[k] > least:
+            if 1 not in d:
+                return 1
+    return 0
+"""
+
+
 # let-the-solver-choose-a-small-dict-s-walk-key-falls-back-past-one-second
-@pytest.mark.serial
-@pytest.mark.timeout(150)
-def test_falls_back_past_one_second() -> None:
-    # six chosen keys in 200 int keys would run past the second the ask with chosen keys gets,
-    # so the step guard skips it: the line-11 flip at pass 5. About 42 s on a quiet 530Lab,
-    # and 30 s was too short at half a thread: the budget leaves a loaded machine room to take
-    # twice as long
-    result = run_pyct(f"{SETTLED}::int_only", led_by_zeros(5), "--budget", "90", timeout=120)
+def test_falls_back_past_one_second(tmp_path: Path) -> None:
+    # 21 chosen keys in 100 int keys would run past the second the ask with chosen keys gets, so
+    # the step guard skips it: the line-5 flip at pass 20. With the flag on, that flip chooses one
+    # key, in 0.04 s on a quiet Mac. `int_only` itself reaches such a flip by way of asks that
+    # take most of that second, and two that run past it end the asks with chosen keys there, so a
+    # busy machine lost the line
+    file = tmp_path / "flagged.py"
+    file.write_text(INT_ONLY_FROM)
+    seed = json.dumps({**json.loads(led_by_zeros(20, keys=100)), "any_value": False})
+    result = run_pyct("flagged::int_only_from", seed, "--budget", "30", cwd=tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert f"missed {F}:11:15 unknown" in missed_lines(result.stderr)
-    assert (11, 15, "timeout") not in misses_of(result.stdout)
+    assert f"missed {file}:5:15 unknown" in missed_lines(result.stderr)
+    assert (5, 15, "timeout") not in misses_of(result.stdout)
     lines = input_lines(result.stdout)
-    assert 12 in covered(lines, F)
+    assert 6 in covered(lines, str(file))
     reached(lines)
 
 
 # let-the-solver-choose-a-small-dict-s-walk-key-raises-as-python-on-a-walk-that-grows
 def test_raises_as_python_on_a_walk_that_grows() -> None:
-    result = run_pyct(f"{W}::grown", '{"d": {"ab": 9}}', "--budget", "5")
+    result = run_pyct(f"{W}::grown", '{"d": {"ab": 9}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     failure = first_line(result.stdout)["failure"]
@@ -150,7 +166,7 @@ def test_raises_as_python_on_a_walk_that_grows() -> None:
     ids=["past-the-cap", "a-second-dict", "a-lowered-key", "a-keys-view-compare"],
 )
 def test_keeps_what_v2_answers(function: str, seed: str, line: int) -> None:
-    result = run_pyct(f"{W}::{function}", seed, "--budget", "5")
+    result = run_pyct(f"{W}::{function}", seed, "--budget", "10")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -169,14 +185,14 @@ def test_keeps_what_v2_answers(function: str, seed: str, line: int) -> None:
 @pytest.mark.parametrize(
     ("function", "seed", "v2_covers", "budget"),
     [
-        ("hashed_after", '{"d": {"a": 0, "b": 0}}', {193, 194, 196, 197}, "5"),
+        ("hashed_after", '{"d": {"a": 0, "b": 0}}', {193, 194, 196, 197}, "30"),
         ("seen_first", '{"d": {"a": 9}}', {201, 202, 203, 204, 206}, "5"),
-        ("keyed_set", '{"d": {"a": 1}}', {172, 173, 174, 175}, "5"),
-        ("copied_out", '{"d": {"a": 9}}', {143, 144, 145, 146}, "5"),
-        ("in_names", '{"d": {"x": 1}, "names": ["a"]}', {157, 158, 159, 160}, "5"),
+        ("keyed_set", '{"d": {"a": 1}}', {172, 173, 174, 175}, "30"),
+        ("copied_out", '{"d": {"a": 9}}', {143, 144, 145, 146}, "30"),
+        ("in_names", '{"d": {"x": 1}, "names": ["a"]}', {157, 158, 159, 160}, "30"),
         # line 188 needs a key above 100, one more key an input: about 2.5 s on a quiet machine,
-        # past 5 on a loaded one. The run stops once every line and branch is covered
-        ("most", '{"d": {"1": 0}}', {186, 187, 188, 189}, "20"),
+        # over 8 on a loaded one. The run stops once every line and branch is covered
+        ("most", '{"d": {"1": 0}}', {186, 187, 188, 189}, "40"),
         ("pickled_key", '{"d": {"a": 0}}', {210, 212, 213, 215, 217}, "5"),
         ("hex_key", '{"d": {"a": 0}}', {221, 222, 223, 224, 225, 226, 228}, "5"),
     ],

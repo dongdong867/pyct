@@ -101,7 +101,7 @@ FORKS = 'def f(x: int) -> str:\n    if x > 3:\n        return "big"\n    return 
 
 def run_from(folder: Path, spec: str) -> subprocess.CompletedProcess[str]:
     """``pyct run <spec> --args '{"x": 0}' --budget 10`` from ``folder``, unmeasured."""
-    return run_pyct(spec, "--args", '{"x": 0}', "--budget", "10", cwd=folder, timeout=60)
+    return run_pyct(spec, "--args", '{"x": 0}', "--budget", "30", cwd=folder, timeout=60)
 
 
 def syntax_error_line() -> str:
@@ -134,7 +134,7 @@ def test_reads_each_failure_past_every_stdlib_name(tmp_path: Path) -> None:
 
     ran = run_from(folder, "fails::f")
     fresh = sweep(
-        "fails", "--budget", "10", cwd=folder, env=a_thread_at_startup(tmp_path), measured=False
+        "fails", "--budget", "30", cwd=folder, env=a_thread_at_startup(tmp_path), measured=False
     )
 
     assert ran.returncode == 0, ran.stderr
@@ -212,7 +212,7 @@ def test_lets_a_str_method_import_from_the_folder(tmp_path: Path) -> None:
 
     literal = run_from(folder, "enc::literal")
     tracked = run_pyct(
-        "enc::tracked", "--args", '{"s": "ab"}', "--budget", "10", cwd=folder, timeout=60
+        "enc::tracked", "--args", '{"s": "ab"}', "--budget", "30", cwd=folder, timeout=60
     )
 
     assert plain.returncode == 0, plain.stderr

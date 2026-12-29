@@ -5,8 +5,6 @@ Each test spawns ``python -P -m pyct`` through the harness with the real cvc5. U
 to see it, and the gate's budget ran out on those forks before the shallow ones were asked.
 """
 
-import pytest
-
 from tests.acceptance.harness import REPO_ROOT, input_lines, run_pyct
 
 INT_NOT_IN = "targets.why.negated::int_not_in"
@@ -25,9 +23,8 @@ def covered_in(stdout: str, file: str) -> set[int]:
     return lines
 
 
-@pytest.mark.serial
-def test_reaches_the_shallow_forks_within_the_gate_s_budget() -> None:
-    result = run_pyct(INT_NOT_IN, '{"s": "7"}', "--budget", "5")
+def test_reaches_the_shallow_forks() -> None:
+    result = run_pyct(INT_NOT_IN, '{"s": "7"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     assert covered_in(result.stdout, NEGATED_FILE) >= SHALLOW_RETURNS, result.stdout

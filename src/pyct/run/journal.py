@@ -144,6 +144,8 @@ NUMBER = struct.Struct("<q")
 WAY = struct.Struct("<qq")
 # a downgrade's count, then its site's line and column
 COUNTED = struct.Struct("=Qqq")
+# what a downgrade's record holds in its places' field when its calls' answers were not plain data
+NOT_PLAIN = "not plain"
 LINE, PART, FORK, DOWNGRADE, END, START, CARRY_ON, FACT, ENTERED, WENT, DROP, LOSS = range(1, 13)
 OPEN, FULL, UNENCODABLE, BOUNDED = 0, 1, 2, 3
 
@@ -178,7 +180,7 @@ class JournalWriter:
         self._room = min(END_ROOM, (len(buffer) - runs - RECORDS) // 4)
         # where the last downgrade entry's count sits, and the name and site it counts
         self._count_at: int | None = None
-        self._counting: tuple[str, Site, tuple[int, ...]] | None = None
+        self._counting: tuple[str, Site, tuple[int, ...], bool] | None = None
         # each list already written, by identity, with the list itself so its id stays its own
         self._parts: dict[int, tuple[int, list[Expression]]] = {}
         self._next_part = 0
@@ -228,10 +230,18 @@ class JournalWriter:
         """Write a way a branch went, the first time the call goes it."""
         self._record(WENT, WAY.pack(line, to))
 
-    def downgrade(self, name: str, site: Site, count: int, changed: tuple[int, ...] = ()) -> None:
+    def downgrade(
+        self,
+        name: str,
+        site: Site,
+        count: int,
+        changed: tuple[int, ...] = (),
+        not_plain: bool = False,
+    ) -> None:
         """Grow the last entry in place when it counts ``name`` at ``site`` with the places
-        ``changed``, none for a downgrade that is no call's change, or write a new one."""
-        counting = (name, site, changed)
+        ``changed``, none for a downgrade that is no call's change, and the same ``not_plain``,
+        or write a new one."""
+        counting = (name, site, changed, not_plain)
         if count > 1 and self._counting == counting and self._count_at is not None:
             if self._open:
                 self._words[self._count_at // WORD.size] = count
@@ -241,6 +251,10 @@ class JournalWriter:
         kind = DOWNGRADE if count == 1 else CARRY_ON
         head = COUNTED.pack(count, site.line, site.col)
         places = f"\0{','.join(map(str, changed))}" if changed else ""
+        if not_plain:
+            # a downgrade that changed an argument is never one of these, so the mark takes
+            # the places' field
+            places = f"\0{NOT_PLAIN}"
         text = f"{name}\0{site.file}{places}"
         if self._record(kind, head + text.encode(errors="surrogatepass")):
             self._count_at = at + HEAD.size

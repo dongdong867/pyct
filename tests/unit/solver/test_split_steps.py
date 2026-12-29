@@ -104,7 +104,7 @@ def test_cvc5_agrees_with_python_on_every_step_it_flips() -> None:
         s = "".join(rng.choices(_LETTERS, k=rng.randint(1, 6)))
         paths.append(_flipped(s, rng.choice(_SPLITS), rng))
 
-    answers = [solve(path, {"s": str}, 5.0) for path in paths]
+    answers = [solve(path, {"s": str}, 10.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []
     assert all(isinstance(answer, Sat | Unsat) for answer in answers), answers

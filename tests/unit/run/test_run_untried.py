@@ -81,8 +81,9 @@ def test_an_input_that_cannot_start_leaves_its_fork_untried() -> None:
 def test_a_budget_stop_counts_every_fork_still_open() -> None:
     target = load_target("targets.flip.spins_after_a_check::spin")
 
-    # in pyct's process, so the fork comes before the deadline however slow a process starts
-    limits = Limits(budget=Budget(seconds=0.2))
+    # in pyct's process and three seconds long, so the fork comes before the deadline however slow a
+    # process starts
+    limits = Limits(budget=Budget(seconds=3))
     result = run(target, {"x": 3}, limits=limits, setup=Setup(isolation=Isolation.IN_PROCESS))
 
     # the seed forked on `x < 10`, then spun past the deadline, so that fork was never tried

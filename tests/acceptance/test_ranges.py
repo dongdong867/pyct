@@ -44,7 +44,7 @@ def at_lines(line: dict[str, object]) -> list[tuple[object, object, object]]:
 
 # follow-loops-and-ranges-follows-a-range-bound
 def test_follows_a_range_bound() -> None:
-    result = run_pyct(target("bound", "up_to"), '{"n": 2}', "--budget", "10")
+    result = run_pyct(target("bound", "up_to"), '{"n": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -62,7 +62,7 @@ def test_follows_a_range_bound() -> None:
 
 # follow-loops-and-ranges-follows-a-range-from-a-start
 def test_follows_a_range_from_a_start() -> None:
-    result = run_pyct(target("from_a_start", "between"), '{"a": 0, "b": 2}', "--budget", "10")
+    result = run_pyct(target("from_a_start", "between"), '{"a": 0, "b": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -80,7 +80,7 @@ def test_follows_a_range_from_a_start() -> None:
 
 # follow-loops-and-ranges-follows-a-negative-step
 def test_follows_a_negative_step() -> None:
-    result = run_pyct(target("negative_step", "down_from"), '{"n": 2}', "--budget", "10")
+    result = run_pyct(target("negative_step", "down_from"), '{"n": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -98,7 +98,7 @@ def test_follows_a_negative_step() -> None:
 
 # follow-loops-and-ranges-follows-a-range-over-a-length
 def test_follows_a_range_over_a_length() -> None:
-    result = run_pyct(target("over_a_length", "find_x"), '{"s": "ab"}', "--budget", "10")
+    result = run_pyct(target("over_a_length", "find_x"), '{"s": "ab"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -119,7 +119,7 @@ def test_follows_a_range_over_a_length() -> None:
 
 # follow-loops-and-ranges-follows-a-range-wherever-it-is-iterated
 def test_follows_a_range_wherever_it_is_iterated() -> None:
-    result = run_pyct(target("summed", "total_of"), '{"n": 2}', "--budget", "10")
+    result = run_pyct(target("summed", "total_of"), '{"n": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -173,7 +173,7 @@ def test_follows_a_tracked_step() -> None:
 
 # follow-loops-and-ranges-downgrades-an-untaught-range-operation
 def test_downgrades_an_untaught_range_operation() -> None:
-    result = run_pyct(target("untaught", "use"), '{"n": 2}', "--budget", "5")
+    result = run_pyct(target("untaught", "use"), '{"n": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     seed = first_line(result.stdout)
@@ -228,7 +228,7 @@ def test_reports_a_range_of_a_string() -> None:
 
 # review of follow-ranges, RNG-1: two ranges compare as Python compares them, with one fork
 def test_compares_two_ranges_as_python_does() -> None:
-    result = run_pyct(target("compared", "same"), '{"n": 2, "m": 2}', "--budget", "10")
+    result = run_pyct(target("compared", "same"), '{"n": 2, "m": 2}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -241,7 +241,7 @@ def test_compares_two_ranges_as_python_does() -> None:
 
 # review of follow-ranges, RNG-2: a tracked bool searched in a range is the int it is
 def test_searches_a_range_for_a_tracked_bool() -> None:
-    result = run_pyct(target("bool_item", "check"), '{"x": 0}', "--budget", "10")
+    result = run_pyct(target("bool_item", "check"), '{"x": 0}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -252,7 +252,7 @@ def test_searches_a_range_for_a_tracked_bool() -> None:
 
 # review of follow-ranges, RNG-3: a tracked range is a sequence, as random.sample asks
 def test_samples_a_tracked_range() -> None:
-    result = run_pyct(target("sampled", "pick"), '{"n": 3}', "--budget", "5")
+    result = run_pyct(target("sampled", "pick"), '{"n": 3}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     seed = first_line(result.stdout)

@@ -317,7 +317,7 @@ def test_a_digit_string_never_reads_as_a_negative_int() -> None:
         Branch(expression=[">", ["int", "s"], 0], taken=False, site=SITE),
     )
 
-    assert isinstance(solve(prefix, {"s": str}, 5.0), Unsat)
+    assert isinstance(solve(prefix, {"s": str}, 10.0), Unsat)
 
 
 # the work cvc5 may spend on an ask, in its own resource units, which count the same on a busy

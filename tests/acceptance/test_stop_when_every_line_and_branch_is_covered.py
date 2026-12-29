@@ -135,7 +135,7 @@ def test_says_no_fork_to_flip_when_the_last_input_empties_the_tree() -> None:
 
 # match-pyct-v1-on-the-measured-functions-stop-order
 def test_says_budget_spent_when_the_budget_ends_on_the_last_input() -> None:
-    result = run_pyct(STALL, '{"x": 0}', "--budget", "3")
+    result = run_pyct(STALL, '{"x": 0}', "--budget", "6")
 
     assert result.returncode == 0, result.stderr
     inputs = input_lines(result.stdout)
@@ -146,16 +146,22 @@ def test_says_budget_spent_when_the_budget_ends_on_the_last_input() -> None:
 
 # match-pyct-v1-on-the-measured-functions-stop-goal-bugs-goes-past-full-coverage
 def test_goes_on_past_full_coverage_for_bugs() -> None:
-    result = run_pyct(COUNT_Z, '{"s": ""}', "--budget", "5", "--goal", "bugs")
+    # six z reach line 8 at once, so few inputs cover the rest, and each run ends by itself
+    seed = '{"s": "zzzzzz"}'
+    plain = run_pyct(COUNT_Z, seed, "--budget", "30")
+
+    result = run_pyct(COUNT_Z, seed, "--budget", "30", "--goal", "bugs", "--plateau", "10")
 
     assert result.returncode == 0, result.stderr
+    assert summary_line(plain.stdout)["stopped"] == FULL
     summary = summary_line(result.stdout)
-    assert summary["stopped"] == "budget spent"
+    assert summary["stopped"] == "no gain in 10 inputs"
     assert summary["goal"] == "bugs"
     inputs = input_lines(result.stdout)
-    medium = [i for i, line in enumerate(inputs) if MEDIUM in covered_by(line, COUNT_Z_FILE)]
-    assert medium, [line["args"] for line in inputs]
-    assert medium[0] < len(inputs) - 1
+    covered = [covered_by(line, COUNT_Z_FILE) for line in inputs]
+    full = len(input_lines(plain.stdout))
+    assert set().union(*covered[:full]) == set().union(*covered)
+    assert len(inputs) > full
 
 
 # match-pyct-v1-on-the-measured-functions-stop-counts-a-raising-input

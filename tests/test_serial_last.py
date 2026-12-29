@@ -252,21 +252,21 @@ def write_a_run(folder: Path, end: str) -> Path:
 def run_in_workers(folder: Path, workers: int) -> subprocess.CompletedProcess[str]:
     """The project's pytest settings and scheduler on ``folder``, in ``workers`` workers.
 
-    The timeout is cut to two seconds, and the run starts no coverage of this one.
+    The timeout is cut to four seconds, and the run starts no coverage of this one.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_")}
     env["PYTHONPATH"] = str(REPO_ROOT)
     config = str(REPO_ROOT / "pyproject.toml")
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-c", config, "--rootdir", str(folder), "-n", str(workers)]
-        + ["--confcutdir", str(folder), "-p", "tests.conftest", "-o", "timeout=2"]
+        + ["--confcutdir", str(folder), "-p", "tests.conftest", "-o", "timeout=4"]
         + ["--basetemp", str(folder / "base"), "-p", "no:cacheprovider"],
         cwd=folder,
         env=env,
         capture_output=True,
         text=True,
         check=False,
-        timeout=40,
+        timeout=50,
     )
 
 
@@ -285,5 +285,6 @@ def test_a_run_ends_after_a_worker_dies(tmp_path: Path, end: str, workers: int) 
     assert "15 passed" in output, output
     # the dead worker's test is not run again, on the worker that replaces it
     assert started_file.read_text() == "x"
-    # two seconds of timeout, and the start and stop of the run and of the new worker
-    assert time.monotonic() - started < 30
+    # four seconds of timeout, and the start and stop of the run and of the new worker, where the
+    # test that times out would sleep an hour
+    assert time.monotonic() - started < 45

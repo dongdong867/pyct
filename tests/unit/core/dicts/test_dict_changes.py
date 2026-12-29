@@ -4,7 +4,6 @@ operations pyct does not follow, each Python's own answer."""
 import copy
 import pickle
 import re
-import time
 from collections.abc import Callable, KeysView
 from typing import Any
 
@@ -460,15 +459,14 @@ def test_the_size_term_follows_every_change_as_it_happens() -> None:
         assert made.size_term() == written, made
 
 
-def test_a_walk_after_many_stores_writes_its_size_at_once() -> None:
+def test_a_walk_after_many_stores_reads_every_key() -> None:
     config, _ = tracked({"a": 1})
-    for n in range(10_000):
+    for n in range(50_000):
         config[f"k{n}"] = n
 
-    started = time.monotonic()
-    assert sum(1 for _ in config) == 10_001
-    # the scan measured 6.96 s here when each fork summed every change
-    assert time.monotonic() - started < 2.0
+    # when each fork summed every change, a walk after 10,000 stores took 6.96 s, and it grows
+    # with their square: this one would run into the test's own limit
+    assert sum(1 for _ in config) == 50_001
 
 
 def test_a_key_only_a_change_pyct_does_not_follow_noted_is_looked_up_with_a_fork() -> None:

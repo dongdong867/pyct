@@ -181,9 +181,9 @@ def walked_line(text: str) -> int:
 
 def test_walks_the_stored_key() -> None:
     target = f"targets.dicts.decided::{WALKED}"
-    result = run_pyct(
-        target, '{"n": "pyct1", "d": {}}', *BUDGET, "--goal", "bugs", timeout=PATIENCE
-    )
+    # some 40 inputs, and no deadline to cut the last one short
+    until = ("--budget", "40", "--plateau", "40", "--goal", "bugs")
+    result = run_pyct(target, '{"n": "pyct1", "d": {}}', *until, timeout=PATIENCE)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -195,7 +195,7 @@ def test_walks_the_stored_key() -> None:
     ]
     assert more, [args_of(line) for line in lines[:10]]
     assert all(walked(**copy.deepcopy(called(line))) == "more" for line in more)
-    left = [(args_of(line), line["aim"], line["mismatch_at"]) for line in lines]
+    left = [(args_of(line), line["aim"], line["mismatch_at"]) for line in answered(lines)]
     assert [entry for entry in left if entry[2] is not None] == [], len(lines)
     # the flip the story found unsat with a witness: past a key the argument holds, n's own
     walk, store = walked_line("for k in d"), walked_line("d[n]")
@@ -336,7 +336,7 @@ def test_a_key_python_shares_after_a_walk_is_not_followed(
 # copy's lookups followed, so a tracked key's lookup in it is a fork (review of PR #131, round 4)
 def test_a_copy_made_before_the_change_keeps_its_tracked_lookup() -> None:
     seed = '{"n": "pyct1", "m": "zz", "d": {}}'
-    result = run_pyct(f"{MODULE}::copy_looked_up", seed, "--budget", "5")
+    result = run_pyct(f"{MODULE}::copy_looked_up", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -348,7 +348,7 @@ def test_a_copy_made_before_the_change_keeps_its_tracked_lookup() -> None:
 # that walk, so it is followed, and every answer reaches its aim (review of PR #131, round 5)
 def test_a_copy_changed_after_the_walk_stays_followed() -> None:
     seed = '{"n": "pyct1", "m": "zz", "d": {}}'
-    result = run_pyct(f"{MODULE}::copy_changed_after", seed, "--budget", "5")
+    result = run_pyct(f"{MODULE}::copy_changed_after", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -362,7 +362,7 @@ def test_a_copy_changed_after_the_walk_stays_followed() -> None:
 # lookup was unsat though an input takes it (review of PR #131, round 5)
 def test_a_merge_compares_no_tracked_key_with_its_own_stored_key() -> None:
     seed = '{"n": "pyct1", "d": {"bc": 2}}'
-    result = run_pyct(f"{MODULE}::merged_after_store", seed, "--budget", "5")
+    result = run_pyct(f"{MODULE}::merged_after_store", seed, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -388,7 +388,7 @@ def aimed_at(line: dict[str, object]) -> tuple[object, object] | None:
 # a merge with a tracked key equal to a key the argument holds: Python's own compare there is
 # the target's choice, recorded, so its other side is asked (review of PR #131, round 6)
 def test_a_merge_compares_a_tracked_key_with_the_argument_s_equal_key() -> None:
-    result = run_pyct(f"{MODULE}::merged_held", '{"n": "b", "d": {"b": 1}}', "--budget", "5")
+    result = run_pyct(f"{MODULE}::merged_held", '{"n": "b", "d": {"b": 1}}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)

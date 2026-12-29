@@ -4,7 +4,7 @@
 handler of its own, then, TRIES times, installs ``TRACER`` (``none``, ``settrace`` or
 ``monitoring``, from ``targets/isolate/traced.py``) and calls ``run()`` on that module's
 ``NAME`` with ``Isolation.IN_PROCESS``. With INTERRUPT ``yes`` it has another process send it a
-SIGINT 0.3 s after the call's C call began, past the run's 0.1 s budget; otherwise the budget
+SIGINT 0.5 s after the call's C call began, past the run's 0.5 s budget; otherwise the budget
 is 1 s. It prints one JSON line per try: how the run ended, ``KeyboardInterrupt`` or the seed's
 failure kind and detail, the seconds ``run()`` took, and whether SIGALRM's handler was the
 program's own afterward. It runs without coverage.py, since the deadline raises in the tracer.
@@ -28,8 +28,9 @@ from pyct.run.setup import Setup
 from pyct.run.target import load_target
 from targets.isolate import traced
 
-# how long after the C call began the SIGINT comes: past the 0.1 s budget, inside the call
-SIGINT_AFTER = 0.3
+# how long after the C call began the SIGINT comes: past the 0.5 s budget, inside the call,
+# since the call begins after the budget does
+SIGINT_AFTER = 0.5
 
 
 def _own(signal_number: int, frame: types.FrameType | None) -> None:
@@ -63,7 +64,7 @@ def one_try(tracer: str, name: str, interrupt: bool, calling: Path) -> dict[str,
 def _ran(tracer: str, name: str, interrupt: bool) -> dict[str, object]:
     """One run() of ``name`` under ``tracer``, and how it ended."""
     target = load_target(f"targets.isolate.traced::{name}")
-    limits = Limits(budget=Budget(seconds=0.1 if interrupt else 1.0))
+    limits = Limits(budget=Budget(seconds=0.5 if interrupt else 1.0))
     traced.install(tracer)
     started = time.monotonic()
     try:

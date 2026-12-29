@@ -3,7 +3,7 @@ with an LLM tool whose solver asks run to their limit is stuck once a quarter of
 passes with no new line, before 5 inputs pass.
 
 The target's four conditions each read ``float`` of an argument, which the solver runs out of
-its 1 s on, so the seed's path leaves four forks that each take at least 1 s and give no input.
+its 2 s on, so the seed's path leaves four forks that each take at least 2 s and give no input.
 Each run has rewrites on with a fake provider that answers nothing; no test calls a model.
 """
 
@@ -23,7 +23,7 @@ from tests.acceptance.llm_rewrites import FakeRewrites, one_thread, run_rewrites
 EXPONENTS = "targets.rewrites.exponents::exponents"
 SEED = {"s": "0", "t": "0", "u": "0", "v": "0"}
 REFUSED = Unanswered(Why.PROVIDER, "provider error 500", AskCost(1))
-BUDGET = 6.0
+BUDGET = 12.0
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ def _used(run: Loop) -> float:
 
 
 def limits(budget: float | None) -> Limits:
-    return Limits(budget=Budget(budget), solver_timeout=SolverTimeout(1.0))
+    return Limits(budget=Budget(budget), solver_timeout=SolverTimeout(2.0))
 
 
 # count-time-as-well-as-inputs-when-stuck-after-a-quarter-of-the-budget
@@ -93,8 +93,8 @@ def test_a_run_with_no_budget_is_stuck_only_once_no_fork_is_left(moments: list[H
 def test_the_next_stretch_counts_from_the_moment_s_end_and_not_the_model_s_wait(
     moments: list[Held],
 ) -> None:
-    # each ask waits 2 s, more than the stretch, which the budget's clock does not count
-    provider = FakeRewrites([REFUSED], delay=2.0)
+    # each ask waits 4 s, more than the stretch, which the budget's clock does not count
+    provider = FakeRewrites([REFUSED], delay=4.0)
 
     run_rewrites(EXPONENTS, SEED, provider, limits(BUDGET))
 

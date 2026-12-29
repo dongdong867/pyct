@@ -264,7 +264,8 @@ def test_the_causes_stop_two_seconds_after_the_moment_starts() -> None:
 
 
 def test_the_causes_stop_at_the_deadline_when_it_comes_first() -> None:
-    until = time.monotonic() + 0.5
+    # less than CAUSE_SECONDS, and room for the moment to start before it
+    until = time.monotonic() + 1.5
 
     run = held([FakeTool(Kind.GUESSES)], FakeRun(bounds=Bounds(until=until)))
 
@@ -317,6 +318,25 @@ def test_a_changed_source_goes_to_the_version_tool() -> None:
     # When the stuck moment asks which tool takes it
     # Then it goes to the version tool, as a lost source does
     assert owner(entry) is Kind.SUMMARIES
+
+
+@pytest.mark.parametrize(
+    ("not_plain", "expected"),
+    [
+        pytest.param((True,), Kind.REWRITES, id="one call"),
+        pytest.param((True, True), Kind.REWRITES, id="every call"),
+        pytest.param((True, False), Kind.SUMMARIES, id="one of them answered plain data"),
+    ],
+)
+def test_a_call_that_answered_no_plain_data_leaves_its_line_where_it_was(
+    not_plain: tuple[bool, ...], expected: Kind
+) -> None:
+    calls = tuple(
+        Source(SourceKind.LOST, "s", site(18 + at), call="re.match", not_plain=each)
+        for at, each in enumerate(not_plain)
+    )
+
+    assert owner(dataclasses.replace(LOST, sources=calls)) is expected
 
 
 def test_a_waiting_tool_with_no_entry_is_handed_the_moment() -> None:

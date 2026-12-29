@@ -7,8 +7,6 @@ after `s.isdigit()` in a helper, whose flip only a string of more digits than Py
 so each call's fork ran to the solver's limit before any other.
 """
 
-import pytest
-
 from tests.acceptance.harness import REPO_ROOT, input_lines, run_pyct, stderr_lines, summary_line
 
 DIGIT_CHECKSUM = "targets.strs.digit_checksum::checksum"
@@ -31,11 +29,10 @@ def covered_in(stdout: str, file: str) -> set[int]:
     return lines
 
 
-@pytest.mark.serial
 def test_flips_every_fork_of_a_loop_that_reads_each_character_as_an_int() -> None:
     # every fork is flipped in about 4 s on an idle machine, and the run ends on its own; the
     # budget leaves a loaded machine room, where a shorter one cut its last solves as timeouts
-    result = run_pyct(DIGIT_CHECKSUM, '{"number": "41111111"}', "--budget", "20")
+    result = run_pyct(DIGIT_CHECKSUM, '{"number": "41111111"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     assert covered_in(result.stdout, DIGIT_CHECKSUM_FILE) >= DIGIT_CHECKSUM_LINES, result.stdout
@@ -46,8 +43,9 @@ def test_flips_every_fork_of_a_loop_that_reads_each_character_as_an_int() -> Non
 def test_a_timeout_sends_the_other_forks_at_its_site_last() -> None:
     seed = '{"a": "1", "b": "2", "c": "3"}'
 
+    # some asks run out of 10 s too, and the others take under 0.1 s
     result = run_pyct(
-        DIGIT_FIELDS, seed, "--budget", "10", "--solver-timeout", "1", "--goal", "bugs"
+        DIGIT_FIELDS, seed, "--budget", "30", "--solver-timeout", "3", "--goal", "bugs"
     )
 
     assert result.returncode == 0, result.stderr
