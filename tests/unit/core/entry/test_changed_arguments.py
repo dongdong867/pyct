@@ -39,6 +39,29 @@ def test_a_change_to_an_empty_list_is_named_at_the_call() -> None:
     assert items.expression is None
 
 
+def filled(first: int, items: list[int], last: int, more: list[int]) -> None:
+    """A Python function outside the target's package, which adds to both of its lists."""
+    # through the base type, as code written in C does, so pyct follows neither change
+    list.append(items, first)
+    list.append(more, last)
+
+
+def test_a_changed_list_is_named_by_its_place_with_the_constants_counted() -> None:
+    # Given two tracked lists, each after a constant in the call
+    sink: list[SinkItem] = []
+    items = ConcolicList.made([], "items", sink)
+    more = ConcolicList.made([], "more", sink)
+
+    # When the watched call `filled(5, items, 7, more)` fills both, its constants handed to the
+    # watch by place
+    constants = ((1, 5), (3, 7))
+    answer(called(filled, constants)(5, given(items), 7, given(more)), "filled")
+
+    # Then the call names the arguments as written, the second and the fourth
+    [lost] = downgrades(sink)
+    assert lost.changed == (2, 4)
+
+
 def test_a_change_pyct_follows_inside_the_call_names_nothing() -> None:
     # Given a tracked list
     sink: list[SinkItem] = []

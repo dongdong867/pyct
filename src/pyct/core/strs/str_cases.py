@@ -17,9 +17,9 @@ from typing import Protocol
 
 from pyct.core.foundation.branch import BranchSink, Expression
 from pyct.core.foundation.spans import Span
+from pyct.core.foundation.str_operands import literal, position
 from pyct.core.foundation.values import downgraded, own
 from pyct.core.numbers.bools import ConcolicBool
-from pyct.core.strs.str_operands import literal, position
 
 # how a method reads its arguments: the operands pyct encodes, or None for a form it does not
 type Reader = Callable[[object, tuple[object, ...]], list[Expression] | None]

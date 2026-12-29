@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from pyct.core.foundation.branch import BranchSink, Downgrade, Expression, caller_site
 from pyct.core.foundation.escapes import lost
+from pyct.core.foundation.str_operands import literal, plain, within_cvc5
 from pyct.core.foundation.values import BASES, downgraded, own
-from pyct.core.strs.str_operands import literal, plain, within_cvc5
 from pyct.core.strs.str_splits import JOIN_WALKS
 
 if TYPE_CHECKING:

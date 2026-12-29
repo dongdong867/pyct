@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable, Iterator
 
 from pyct.core.entry import bound, calls_in_use, in_use, losses
+from pyct.core.entry.going_in import Arguments
 from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse, VersionTimeLimitError
 from pyct.core.entry.math_calls import ROUTERS
 from pyct.core.entry.recorded import MOST_RUNS
@@ -225,8 +226,8 @@ def test_only_a_real_answer_of_an_exact_int_float_str_or_bool_is_tracked() -> No
     lost = Downgrade(name="__pow__", site=QUARTER)
     with using(by_four) as sink:
         n = tracked(13, sink)
-        member = calls_in_use.answered(lost, POW, (n, 1, 4), Level.LOW)
-        plain = calls_in_use.answered(lost, POW, (n, 1, 4), 1)
+        member = calls_in_use.answered(lost, POW, Arguments((n, 1, 4)), Level.LOW)
+        plain = calls_in_use.answered(lost, POW, Arguments((n, 1, 4)), 1)
 
     assert (member.got, member.drop) == (Level.LOW, None)
     assert type(member.got) is Level
@@ -236,7 +237,7 @@ def test_only_a_real_answer_of_an_exact_int_float_str_or_bool_is_tracked() -> No
 def test_a_call_whose_values_going_in_were_not_kept_gets_the_real_answer() -> None:
     lost = Downgrade(name="__pow__", site=QUARTER)
     with using(squared) as sink:
-        got = calls_in_use.answered(lost, POW, None, 1)
+        got = calls_in_use.answered(lost, POW, Arguments(), 1)
 
     assert (got.got, got.drop) == (1, None)
     assert drops(sink) == []

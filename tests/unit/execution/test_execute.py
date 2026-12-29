@@ -178,7 +178,8 @@ def test_execute_reports_a_system_exit_as_a_failure_and_keeps_going() -> None:
 def test_execute_reports_a_timeout_and_keeps_the_lines_it_reached() -> None:
     ctx = ExecutionContext(fn=_load(NEVER_RETURNS, "spin"), file=str(NEVER_RETURNS))
 
-    result = execute(ctx, {"x": 1}, time.monotonic() + 0.05)
+    # three seconds, so a busy machine reaches the lines before the deadline
+    result = execute(ctx, {"x": 1}, time.monotonic() + 3)
 
     assert result.failure == Failure(kind=FailureKind.TIMEOUT, detail="deadline passed")
     assert result.lines == frozenset({2, 3, 4})

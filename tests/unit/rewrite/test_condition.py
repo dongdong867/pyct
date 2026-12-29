@@ -17,6 +17,7 @@ from pyct.rewrite.condition import (
     Rewrite,
     expression_in,
     rewrite_code,
+    says_impossible,
 )
 from pyct.run import model_runs
 from pyct.run.model_runs import ModelCall, ModelRun, run_model
@@ -41,7 +42,7 @@ def own_fork(expression: str, args: dict[str, object]) -> tuple[object, bool]:
     rewrite = rewrite_code(expression, PARAMETERS, FILE)
     assert isinstance(rewrite, Rewrite), rewrite
     handed = {name: args[name] for name in rewrite.reads}
-    done = run_model(ModelCall(rewrite.code, FUNCTION, handed), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, handed), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     [fork] = [
         fork
@@ -72,6 +73,25 @@ def test_the_expression_is_the_fence_s_text_or_the_whole_reply(reply: str, expre
 )
 def test_a_reply_with_no_expression_on_the_parameters_holds_none(reply: str) -> None:
     assert expression_in(reply, PARAMETERS) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["impossible", " Impossible.\n", "```\nimpossible\n```", "So:\n```text\nIMPOSSIBLE.\n```\n"],
+)
+def test_the_bare_word_impossible_is_read_in_any_case_and_in_a_fence(reply: str) -> None:
+    assert says_impossible(reply, PARAMETERS)
+
+
+@pytest.mark.parametrize("reply", ["it is impossible to say", "impossible == s", "not impossible"])
+def test_a_reply_with_more_than_the_word_does_not_say_impossible(reply: str) -> None:
+    assert not says_impossible(reply, PARAMETERS)
+
+
+@pytest.mark.parametrize("name", ["impossible", "Impossible"])
+def test_a_parameter_named_impossible_is_read_as_the_expression(name: str) -> None:
+    assert not says_impossible(name, ("s", name))
+    assert expression_in(name, ("s", name)) == name
 
 
 @pytest.mark.parametrize(
@@ -115,7 +135,7 @@ def test_a_rewrite_that_reads_only_the_plain_parameters_beside_an_object_passes(
 
     assert isinstance(rewrite, Rewrite)
     # the rewrite's function takes no parameter that holds an object
-    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 2.0}), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 2.0}), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     assert done.result.failure is None
 
@@ -125,7 +145,7 @@ def test_the_rewrite_s_function_takes_exactly_the_parameters_the_expression_read
 
     assert isinstance(rewrite, Rewrite)
     assert rewrite.reads == ("s", "a")
-    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 9.0}), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, {"s": "x", "a": 9.0}), time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     assert done.result.failure is None
 
@@ -221,7 +241,7 @@ def test_a_rewrite_reads_a_plain_dict_s_escaped_key_as_the_target_does() -> None
     assert isinstance(rewrite, Rewrite), rewrite
     args = Seed.of({"d": {"!__class__": 1}}).args
 
-    done = run_model(ModelCall(rewrite.code, FUNCTION, args), time.monotonic() + 5)
+    done = run_model(ModelCall(rewrite.code, FUNCTION, args), time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.result.failure is None, done.result.failure

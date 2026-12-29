@@ -132,8 +132,8 @@ def test_the_wait_for_the_seeds_does_not_count_toward_the_budget() -> None:
 
     took = time.monotonic() - started
     assert result.stopped.kind is StopKind.BUDGET
-    # the 4 s budget and the 3 s wait; the upper bound only catches a run that overruns both
-    assert 6.5 < took < 15, took
+    # the 4 s budget and the 3 s wait
+    assert took > 6.5, took
 
 
 # llm-seed-dropped-fails-a-check

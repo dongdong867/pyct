@@ -195,11 +195,13 @@ class Downgrade:
 @dataclass(frozen=True)
 class GoingIn:
     """A value going into a run of a loss site, by its position's name: its value then, as JSON
-    text, and whether it was a tracked value."""
+    text, whether it was a tracked value, and, for an argument a watched call passed by keyword,
+    that keyword."""
 
     name: str
     value: str
     tracked: bool
+    keyword: str | None = None
 
 
 @dataclass(frozen=True)
@@ -239,9 +241,9 @@ class Callee:
 @dataclass(frozen=True)
 class LossRun:
     """One recorded run of a loss site (`pyct.core.entry.losses`): the site, the downgrade's name,
-    its kind, each value going in, by its position, ``arg1`` first, its JSON text and whether it
-    was tracked, and the one changed name, ``answer``, with the answer's JSON text. A watched
-    call's run names its callee."""
+    its kind, each value going in, by its position, ``arg1`` first, its JSON text, whether it
+    was tracked and the keyword it was passed by, if any, and the one changed name, ``answer``,
+    with the answer's JSON text. A watched call's run names its callee."""
 
     site: Site
     name: str

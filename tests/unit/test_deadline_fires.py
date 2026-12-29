@@ -53,7 +53,7 @@ def test_a_deadline_test_runs_untraced_under_coverage(tmp_path: Path, workers: s
         capture_output=True,
         text=True,
         check=False,
-        timeout=40,
+        timeout=45,
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -99,7 +99,7 @@ def test_a_deadline_that_fires_in_an_unmarked_test_fails_it(tmp_path: Path) -> N
         capture_output=True,
         text=True,
         check=False,
-        timeout=40,
+        timeout=45,
     )
 
     assert result.returncode == 1, result.stdout + result.stderr

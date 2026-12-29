@@ -31,7 +31,7 @@ from tools.compare_coverage.process import side_environment
 from tools.compare_coverage.sides import Limits, SideRequest
 
 # long enough for the v2 side to finish first and the stub to record its call
-INTERRUPT_WAIT = 30.0
+INTERRUPT_WAIT = 45.0
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_a_run_interrupted_with_ctrl_c_removes_its_folder(
             folder = wait_for_call(stub_checkout, system)
             assert folder.is_dir()
             checker.send_signal(signal.SIGINT)
-            _, stderr = checker.communicate(timeout=20)
+            _, stderr = checker.communicate(timeout=45)
         finally:
             checker.kill()
 

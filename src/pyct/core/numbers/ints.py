@@ -23,7 +23,7 @@ from pyct.core.foundation.values import (
     refused_set,
 )
 from pyct.core.foundation.walk_key_escapes import asked_by_code, hashed
-from pyct.core.numbers import numbers, texts
+from pyct.core.numbers import numbers, repeats, texts
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.numbers import (
     INT_KEPT,
@@ -187,8 +187,9 @@ class ConcolicInt(int):
     __radd__ = _carried("+", "__radd__", reflected=True)
     __sub__ = _carried("-", "__sub__")
     __rsub__ = _carried("-", "__rsub__", reflected=True)
-    __mul__ = _carried("*", "__mul__")
-    __rmul__ = _carried("*", "__rmul__", reflected=True)
+    # a plain str on the other side is repeated, a tracked str (see `repeats`)
+    __mul__ = repeats.on_text("__mul__", _carried("*", "__mul__"))
+    __rmul__ = repeats.on_text("__rmul__", _carried("*", "__rmul__", reflected=True))
     # `/` answers a float even on two ints, which numbers tracks as a tracked float
     __truediv__ = asked_first("__truediv__", numbers.division("/", *promoted(int.__truediv__)))
     __rtruediv__ = numbers.division("/", *promoted(int.__rtruediv__), reflected=True)

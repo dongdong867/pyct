@@ -20,6 +20,7 @@ from pyct.solver.dicts import DictTerms, TrackedDict
 from pyct.solver.int_texts import on_ints
 from pyct.solver.joined import joined
 from pyct.solver.lists import ListTerms, Origin, TrackedList
+from pyct.solver.measured import measured
 from pyct.solver.str_joins import expanded
 
 
@@ -27,8 +28,9 @@ def path_of(
     prefix: tuple[Branch, ...], leaves: Mapping[str, type], origin: Origin
 ) -> tuple[tuple[Branch, ...], list[Node], dict[int, int], dict[str, str]]:
     """The path as written: joins spelled out, pieces side by side as one, checks on an int's text
-    as checks on the int, each distinct part in order with how many places hold it, and each
-    leaf, list and dict it names by symbol."""
+    as checks on the int, a str's repeats by one count as one part and their lengths as sums, each
+    distinct part in order with how many places hold it, and each leaf, list and dict it names by
+    symbol."""
     shapes = origin.shapes
     seed = Leaves(kinds=leaves, constants={}, lists=shapes, dicts=origin.dicts)
     prefix = expanded(prefix, seed.holds)
@@ -38,6 +40,7 @@ def path_of(
         prefix, seed.holds, lambda part: id(part) in listed or seed.kind(part) in containers
     )
     prefix = on_ints(prefix, seed.kind)
+    prefix = measured(prefix, seed.holds)
     order, holding = distinct(prefix, seed.holds)
     return prefix, order, holding, symbols(prefix, order, seed)
 

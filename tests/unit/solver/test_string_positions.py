@@ -352,7 +352,7 @@ def test_cvc5_agrees_with_python_on_every_position_path_it_answers() -> None:
     rng = random.Random(0)
     paths = [_flipped_path(rng) for _ in range(60)]
 
-    answers = [solve(path, {"s": str, "n": int}, 2.0) for path in paths]
+    answers = [solve(path, {"s": str, "n": int}, 10.0) for path in paths]
 
     # an error is cvc5 failing to answer at all, which is never agreement
     assert [answer for answer in answers if isinstance(answer, Error)] == []

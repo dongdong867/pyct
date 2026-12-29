@@ -39,7 +39,7 @@ multiple of it.
 
 import re
 
-from pyct.core.strs.str_operands import LAST_CHARACTER
+from pyct.core.foundation.str_operands import LAST_CHARACTER
 from pyct.solver.unencoded import UnencodedError
 
 # the printable ASCII characters, space to tilde: each is written as itself, but for the double
@@ -239,9 +239,9 @@ def replaced(term: str, old: str, new: str) -> str:
 def repeated(left: str, right: str) -> str:
     """``s * k`` or ``k * s``: k copies of s joined, k a plain count of one or more.
 
-    Core writes a repeat only for such a count, which arrives as its
-    numeral, and hands back the empty string itself for a count of zero or
-    less, so one operand is the count and the other the string.
+    Such a count arrives as its numeral. Core hands back the empty string
+    itself for a plain count of zero or less, and a tracked count is written
+    by `repeats`, so one operand is the count and the other the string.
     """
     term, count = (right, left) if left.isdigit() else (left, right)
     times = int(count)

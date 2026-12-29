@@ -59,6 +59,9 @@ _ON_A_STR = frozenset(
     }
 )
 
+# the heads whose operands past the first are ints: a repeat's count and a slice's bounds
+_THEN_INTS = frozenset({"copies", "characters", "[:]"})
+
 # a part's type as render reads it, None when nothing says
 type TypeOf = Callable[[Expression], type | None]
 
@@ -259,13 +262,16 @@ class ListTyping:
 
     def infer(self, node: list[Expression], types: MutableMapping[int, type | None]) -> None:
         """Type each read in a part that neither its position nor its list types, by the part:
-        the other operand's type, or a str where the part reads its operand as one."""
+        the other operand's type, or the one type the part reads its operand as."""
         head, *operands = node
         for at, part in enumerate(operands):
             if not isinstance(part, list) or id(part) not in self.untyped or types.get(id(part)):
                 continue
             if head in _ON_A_STR and at == 0:
                 types[id(part)] = str
+                continue
+            if head in _THEN_INTS and at > 0:
+                types[id(part)] = int
                 continue
             others = [self.type_of(other) for other in operands if other is not part]
             types[id(part)] = next((kind for kind in others if kind in (int, str)), None)

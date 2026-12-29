@@ -11,10 +11,8 @@ time limit. The condition means what it meant; only the way it is written
 changes.
 """
 
-from dataclasses import replace
-
 from pyct.core.foundation.branch import Branch, Expression, IsLeaf
-from pyct.solver.dag import Node, distinct
+from pyct.solver.dag import Node, distinct, rewritten
 from pyct.solver.splits import SPLITS
 
 # a piece of a string: the string, and where the piece starts and stops, None for an end
@@ -37,12 +35,7 @@ def joined(
     written: dict[int, Expression] = {}
     for node in order:
         written[id(node)] = _rejoined(node, written, (is_leaf, is_list))
-    return tuple(
-        replace(fork, expression=written.get(id(fork.expression), fork.expression))
-        if isinstance(fork.expression, list)
-        else fork
-        for fork in prefix
-    )
+    return rewritten(prefix, written)
 
 
 def _rejoined(

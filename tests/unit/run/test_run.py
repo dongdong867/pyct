@@ -78,8 +78,8 @@ def test_run_records_how_the_seed_ended() -> None:
 @pytest.mark.usefixtures("deadline_fires_in_a_child")
 # each way an input runs on its own, named, since pytest-timeout's thread would send an auto
 # run to a fresh interpreter; each budget covers that way's start on a loaded machine, a fork's
-# in half a second and a fresh interpreter's import of pyct and the target in two
-@pytest.mark.parametrize(("isolation", "seconds"), [(Isolation.FORK, 0.5), (Isolation.FRESH, 2.0)])
+# in three seconds and a fresh interpreter's import of pyct and the target in five
+@pytest.mark.parametrize(("isolation", "seconds"), [(Isolation.FORK, 3.0), (Isolation.FRESH, 5.0)])
 def test_run_reports_a_timeout_when_the_budget_runs_out(
     isolation: Isolation, seconds: float
 ) -> None:

@@ -21,9 +21,9 @@ from typing import Protocol, cast
 
 from pyct.core.foundation.branch import BranchSink, Expression
 from pyct.core.foundation.spans import UNKNOWN, Span
+from pyct.core.foundation.str_operands import literal, plain, position
 from pyct.core.foundation.values import downgraded, own
 from pyct.core.strs.str_cases import Reader, Tracked, piece
-from pyct.core.strs.str_operands import literal, plain, position
 from pyct.core.strs.str_steps import STEPPED, needs_steps, stepped
 
 # the largest rsplit limit the solver walks one separator or word at a time. On cvc5 1.3.4 a

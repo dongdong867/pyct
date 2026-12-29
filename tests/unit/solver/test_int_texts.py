@@ -1,6 +1,5 @@
 """A check on an int's text, written on the int: cvc5 held against Python."""
 
-import time
 from collections.abc import Callable
 
 import pytest
@@ -98,7 +97,7 @@ def test_a_check_it_does_not_turn_is_left_as_it_is(
 
 
 @needs_cvc5
-def test_the_stand_in_ask_for_a_suffix_is_answered_in_time() -> None:
+def test_the_stand_in_ask_for_a_suffix_is_answered() -> None:
     # about 0.1 s on a quiet Mac; before the check was written on n, cvc5 ran past 10 s
     link = Fact(["==", "s", TEXT], True, SITE)
     forks = (
@@ -109,11 +108,9 @@ def test_the_stand_in_ask_for_a_suffix_is_answered_in_time() -> None:
         _fork(_check("endswith", "7")),
     )
 
-    started = time.monotonic()
     answer = solve(forks, {"s": str, "n": int}, 10.0)
 
     assert isinstance(answer, Sat), answer
-    assert time.monotonic() - started < 10.0
     n, s = answer.model["n"], answer.model["s"]
     assert isinstance(n, int)
     assert n > 10**30

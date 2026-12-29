@@ -77,9 +77,9 @@ markers = [
   "serial: failed beside a parallel run's other workers; the run holds it back and runs it last, alone",
 ]
 
-# Measured when pytest runs with --cov: pyct, and the compare tool in tools/. The
-# acceptance tests start pyct and the tool in a subprocess, and patch = subprocess
-# measures the code they run there too; the tool keeps it out of the sides it runs. fork
+# Measured when pytest runs with --cov: pyct, and the tools in tools/. Tests start pyct
+# and the tools in a subprocess, and patch = subprocess measures the code they run there
+# too; the tools keep it out of the processes they measure. fork
 # starts measuring in a forked child, whose data is saved only when it exits
 # normally. No _exit: it makes os._exit save coverage first, and the timeout's
 # os._exit would then wait on the lock a stuck test holds, so a child ending in
@@ -163,9 +163,10 @@ layers = [
 ]
 
 # The compare tool treats v2 as a black box: it runs `pyct run` and reads its lines, so it
-# measures what a person runs. Decision compare-tool-outside-pyct-layers
+# measures what a person runs. The speed script starts pyct in fresh interpreters. Decision
+# compare-tool-outside-pyct-layers
 [[tool.importlinter.contracts]]
-name = "The compare tool never imports pyct"
+name = "The tools never import pyct"
 type = "forbidden"
 source_modules = ["tools"]
 forbidden_modules = ["pyct"]

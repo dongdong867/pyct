@@ -33,7 +33,7 @@ def test_the_command_line_imports_past_pyct_s_own_folder(tmp_path: Path) -> None
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
 
     assert booted.returncode == 2, booted.stderr

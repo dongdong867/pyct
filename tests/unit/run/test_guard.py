@@ -13,6 +13,7 @@ from collections.abc import Callable, Generator
 
 import pytest
 
+from pyct.run import guard as guard_module
 from pyct.run.guard import STOP_GRACE, guard
 from pyct.run.process import Child, Waited
 from pyct.run.watch_page import WatchPage
@@ -44,7 +45,7 @@ def stand_in(
             elif page is not None:
                 page.name_input(waiting())
             os.write(running, b"!")
-            time.sleep(10)
+            time.sleep(60)
         finally:
             os._exit(0)
     os.close(running)
@@ -58,7 +59,7 @@ def waiting() -> int:
     pid = os.fork()
     if pid == 0:
         try:
-            time.sleep(10)
+            time.sleep(60)
         finally:
             os._exit(0)
     return pid
@@ -72,7 +73,7 @@ def leading() -> int:
         try:
             os.setsid()
             waiting()
-            time.sleep(10)
+            time.sleep(60)
         finally:
             os._exit(0)
     while os.getpgid(pid) != pid:
@@ -91,11 +92,10 @@ def page() -> Generator[WatchPage]:
 @contextlib.contextmanager
 def guarding(target: int, page: WatchPage | None = None) -> Generator[tuple[Child, int]]:
     """The guard of ``target``, reading ``page`` or a page of its own, and the lifeline's write
-    end. On the way out the write end is closed, the guard ended and reaped, and a page of its
-    own closed."""
-    own = WatchPage.for_command_line([]) if page is None else None
-    read = page or own
-    assert read is not None
+    end. On the way out the guard is ended and reaped, then the write end is closed, unless the
+    test closed it, and a page of its own. In that order, since a guard still reading when the
+    write end closes sends ``target`` a SIGTERM, and a target can be the test's own process."""
+    read = WatchPage.for_command_line([]) if page is None else page
     lifeline, kept = os.pipe()
     started = guard(lifeline, target, read.fd)
     os.close(lifeline)
@@ -103,30 +103,33 @@ def guarding(target: int, page: WatchPage | None = None) -> Generator[tuple[Chil
         assert started is not None
         yield started, kept
     finally:
-        with contextlib.suppress(OSError):
-            os.close(kept)
-        if started is not None:
-            started.end()
-        if own is not None:
-            own.close()
+        try:
+            if started is not None:
+                started.end()
+        finally:
+            with contextlib.suppress(OSError):
+                os.close(kept)
+            if page is None:
+                read.close()
 
 
-def ended(pid: int) -> tuple[Waited, float]:
-    """How the stand-in ended, and how long after this call."""
-    started = time.monotonic()
+def ended(pid: int, since: float) -> tuple[Waited, float]:
+    """How the stand-in ended, and how long after ``since``, an instant read before its guard was
+    told: read after, a busy machine's pause between the two would shorten the grace."""
     _, status = os.waitpid(pid, 0)
-    return Waited.of(status), time.monotonic() - started
+    return Waited.of(status), time.monotonic() - since
 
 
 def test_a_sigterm_the_watcher_passed_on_ends_by_sigkill_after_the_grace() -> None:
     # the stand-in cannot act on the SIGTERM, as in one long call in C
     pid = stand_in(signal.SIG_IGN)
     with guarding(pid) as (_, kept):
+        told = time.monotonic()
         os.write(kept, b"!")
-        waited, took = ended(pid)
+        waited, took = ended(pid, told)
 
     assert waited.signal == signal.SIGKILL
-    assert STOP_GRACE <= took < STOP_GRACE + 1
+    assert STOP_GRACE <= took < STOP_GRACE + 6
 
 
 # pyct's process held past the grace, as a lock or a slow host holds it: the guard ends the input
@@ -140,11 +143,12 @@ def test_the_guard_ends_the_input_the_page_names_with_pyct_s_process(
     assert named is not None
     try:
         with guarding(pid, page) as (_, kept):
+            told = time.monotonic()
             if watcher_gone:
                 os.close(kept)
             else:
                 os.write(kept, b"!")
-            waited, _ = ended(pid)
+            waited, _ = ended(pid, told)
 
         assert waited.signal == signal.SIGKILL
         assert not is_running(named)
@@ -161,8 +165,9 @@ def test_the_guard_leaves_a_named_pid_that_is_not_pyct_s_child_alone(page: Watch
     pid = stand_in(signal.SIG_IGN)
     try:
         with guarding(pid, page) as (_, kept):
+            told = time.monotonic()
             os.write(kept, b"!")
-            waited, _ = ended(pid)
+            waited, _ = ended(pid, told)
 
         assert waited.signal == signal.SIGKILL
         assert os.waitpid(sibling, os.WNOHANG) == (0, 0)
@@ -181,11 +186,12 @@ def test_the_guard_ends_the_group_the_page_names_with_pyct_s_process(
     assert named is not None
     try:
         with guarding(pid, page) as (_, kept):
+            told = time.monotonic()
             if watcher_gone:
                 os.close(kept)
             else:
                 os.write(kept, b"!")
-            waited, _ = ended(pid)
+            waited, _ = ended(pid, told)
 
         assert waited.signal == signal.SIGKILL
         assert group_ended(named)
@@ -204,8 +210,9 @@ def test_the_guard_leaves_a_named_group_whose_leader_is_not_pyct_s_child_alone(
     pid = stand_in(signal.SIG_IGN)
     try:
         with guarding(pid, page) as (_, kept):
+            told = time.monotonic()
             os.write(kept, b"!")
-            waited, _ = ended(pid)
+            waited, _ = ended(pid, told)
 
         assert waited.signal == signal.SIGKILL
         assert os.waitpid(sibling, os.WNOHANG) == (0, 0)
@@ -219,24 +226,28 @@ def test_the_guard_leaves_a_named_group_whose_leader_is_not_pyct_s_child_alone(
 def test_the_watcher_gone_has_the_guard_send_the_sigterm_itself() -> None:
     pid = stand_in(signal.SIG_DFL)
     with guarding(pid) as (_, kept):
+        told = time.monotonic()
         os.close(kept)
-        waited, took = ended(pid)
+        waited, took = ended(pid, told)
 
     assert waited.signal == signal.SIGTERM
-    assert took < STOP_GRACE
+    assert took < 6
 
 
 def test_the_watcher_gone_ends_a_process_that_cannot_act_on_its_sigterm() -> None:
     pid = stand_in(signal.SIG_IGN)
     with guarding(pid) as (_, kept):
+        told = time.monotonic()
         os.close(kept)
-        waited, took = ended(pid)
+        waited, took = ended(pid, told)
 
     assert waited.signal == signal.SIGKILL
-    assert STOP_GRACE <= took < STOP_GRACE + 1
+    assert STOP_GRACE <= took < STOP_GRACE + 6
 
 
-def test_the_guard_signals_no_pid_that_names_no_process() -> None:
+def test_the_guard_signals_no_pid_that_names_no_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    # a grace no guard waits out here, so one that ends within seconds did not wait for it
+    monkeypatch.setattr(guard_module, "STOP_GRACE", 45.0)
     # pyct's process, ended and reaped, has given its pid up
     gone = os.fork()
     if gone == 0:
@@ -250,7 +261,7 @@ def test_the_guard_signals_no_pid_that_names_no_process() -> None:
 
     assert waited == Waited(signal=None, code=0)
     # a guard that found the pid gone ends at once, rather than wait out the grace
-    assert took < STOP_GRACE / 2
+    assert took < 10
 
 
 def test_the_guard_runs_in_a_process_group_of_its_own() -> None:

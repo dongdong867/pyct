@@ -5,9 +5,17 @@ import pytest
 from pyct.core.foundation.branch import Expression
 from pyct.solver.cases import CASES, PADDINGS
 from pyct.solver.checks import CHECKS
-from pyct.solver.heads import BOUNDED, FORMS, OPERATORS, POSITIONED, RESULTS, STRING_ORDERS
+from pyct.solver.heads import (
+    BOUNDED,
+    FORMS,
+    OPERATORS,
+    POSITIONED,
+    RESULTS,
+    STRING_ORDERS,
+    TO_DECLARE,
+)
 from pyct.solver.list_kinds import SPLIT_HEADS
-from pyct.solver.recased import TO_DECLARE
+from pyct.solver.recased import RECASED
 from pyct.solver.splits import SPLITS
 from tests.unit.solver.test_render import fork, render
 
@@ -44,6 +52,8 @@ INT_TERMS: list[Expression] = [
     ["lastword", "s"],
     ["wordstart", "s", 2],
     ["len", "s"],
+    # a str literal of two characters repeated x times: how many characters it holds
+    ["characters", 2, "x"],
     ["ord", "s"],
     *([head, "f"] for head in ("floor", "ceil", "trunc", "round")),
     ["int", "s"],
@@ -86,7 +96,8 @@ STR_TERMS: list[Expression] = [
     ["removesuffix", "s", "'a'"],
     ["chr", "x"],
     ["str", "x"],
-    *([head, "s"] for head in (*CASES, *TO_DECLARE)),
+    *([head, "s"] for head in (*CASES, *RECASED)),
+    ["copies", "'ab'", "x"],
     *([head, "s", 3] for head in PADDINGS),
 ]
 BOOL_TERMS: list[Expression] = [[op, "x", 1] for op in ("<", "<=", ">", ">=", "==", "!=")] + [

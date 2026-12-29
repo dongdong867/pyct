@@ -338,7 +338,7 @@ def test_writes_a_readable_trace_to_stderr() -> None:
 
 # README › Rules › downgrades
 def test_collapses_a_loops_repeated_downgrade_into_one_entry() -> None:
-    result = run_pyct(NEVER_RETURNS, '{"x": 1}', "--budget", "1")
+    result = run_pyct(NEVER_RETURNS, '{"x": 1}', "--budget", "3")
 
     assert result.returncode == 0, result.stderr
     line = one_line(result.stdout)

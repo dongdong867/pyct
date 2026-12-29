@@ -174,7 +174,7 @@ def test_an_index_that_must_move_to_another_kind_is_answered() -> None:
         fork(["==", "i", 0]),
     )
 
-    answer = solve(path, {"i": int}, 5.0, ROWS, {"i": 1})
+    answer = solve(path, {"i": int}, 10.0, ROWS, {"i": 1})
 
     assert isinstance(answer, Sat), answer
     assert answer.model["i"] == 0
@@ -186,7 +186,7 @@ def test_a_list_of_one_kind_stays_unsat() -> None:
     read: Expression = ["[float]", "xs", "i"]
     path = (fork([">", read, 3.0]), fork(["<", read, 1.0]))
 
-    assert isinstance(solve(path, {"i": int}, 5.0, shapes, {"i": 0}), Unsat)
+    assert isinstance(solve(path, {"i": int}, 10.0, shapes, {"i": 0}), Unsat)
 
 
 @needs_cvc5
@@ -194,7 +194,7 @@ def test_a_list_with_an_item_no_ask_can_write_is_unknown_past_an_unsat() -> None
     read: Expression = ["[float]", "xs", "i"]
     path = (fork([">", read, 3.0]), fork(["<", read, 1.0]))
 
-    assert isinstance(solve(path, {"i": int}, 5.0, MIXED, {"i": 1}), Unknown)
+    assert isinstance(solve(path, {"i": int}, 10.0, MIXED, {"i": 1}), Unknown)
 
 
 # rows beside other kinds, where a row's read finds no form on the kind the solver gives it
@@ -216,6 +216,6 @@ def test_a_path_no_program_writes_is_unknown_not_a_crash(g: list[object]) -> Non
     seed = Seed.of(args)
     path = (*forks, Branch(last.expression, not last.taken, last.site))
 
-    answer = solve(path, seed.leaves, 5.0, seed.containers(), seed.values)
+    answer = solve(path, seed.leaves, 10.0, seed.containers(), seed.values)
 
     assert isinstance(answer, Unknown), answer

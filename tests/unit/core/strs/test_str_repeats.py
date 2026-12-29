@@ -1,5 +1,6 @@
 """A tracked str repeated: by a plain count up to the bound a tracked str, by no copies the plain
-empty string, and past the bound or by any other count str's own answer and a downgrade."""
+empty string, and past the bound str's own answer and a downgrade. A tracked count is in
+`tests/unit/core/numbers/test_repeats.py`."""
 
 import operator
 from collections.abc import Callable
@@ -9,7 +10,6 @@ import pytest
 
 from pyct.core.foundation.branch import Downgrade, SinkItem
 from pyct.core.foundation.values import raised_by_target
-from pyct.core.numbers.ints import ConcolicInt
 from pyct.core.strs.str_repeats import MOST_COPIES
 from pyct.core.strs.strs import ConcolicStr
 
@@ -66,10 +66,9 @@ def test_no_copies_is_python_s_empty_string_plain(count: int) -> None:
     [
         (lambda s: s * (MOST_COPIES + 1), "__mul__"),
         (lambda s: (MOST_COPIES + 1) * s, "__rmul__"),
-        (lambda s: s * ConcolicInt.made(2, expression="n", sink=[]), "__mul__"),
     ],
 )
-def test_past_the_bound_or_a_tracked_count_is_str_s_answer_and_a_downgrade(
+def test_past_the_bound_is_str_s_answer_and_a_downgrade(
     repeat: Callable[[object], object], name: str
 ) -> None:
     sink: list[SinkItem] = []

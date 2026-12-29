@@ -5,7 +5,6 @@ import copy
 import enum
 import json
 import threading
-import time
 from collections import deque
 from dataclasses import dataclass
 from datetime import date
@@ -74,16 +73,16 @@ class Employee:
         self.n = 0
 
 
-def test_two_thousand_objects_sharing_a_parent_that_holds_them_are_walked_within_seconds() -> None:
+def test_ten_thousand_objects_sharing_a_parent_that_holds_them_name_one_leaf_each() -> None:
+    # a walk of the parent again from each object would visit 100 million objects, and the
+    # test's own limit would end it
     company = Company()
-    staff: list[object] = [Employee(company) for _ in range(2000)]
+    staff: list[object] = [Employee(company) for _ in range(10_000)]
     company.staff = staff
-    started = time.monotonic()
 
     named = leaves({"staff": staff})
 
-    assert time.monotonic() - started < 2
-    assert len(named) == 2000
+    assert len(named) == 10_000
 
 
 class Counter:

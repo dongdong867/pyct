@@ -40,7 +40,7 @@ def code_of(text: str) -> types.CodeType:
 
 
 def ran(call: ModelCall) -> ModelRun:
-    done = run_model(call, time.monotonic() + 5)
+    done = run_model(call, time.monotonic() + 30)
     assert isinstance(done, ModelRun)
     return done
 

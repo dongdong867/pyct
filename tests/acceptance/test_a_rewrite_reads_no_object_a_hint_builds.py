@@ -30,9 +30,8 @@ FIRST = f"{MODULE}::first"
 # `charge(order: Order, s)`: `if float(s) == 1e-30:` on line 14
 CHARGE = f"{MODULE}::charge"
 READS_A_KEY = 'order["code"] == "1e-30"'
-# a run that ends well within the test's time, its solver limit short enough that each
-# condition runs out of it at once
-REPLAY_LIMITS = ("--solver-timeout", "1", "--budget", "10")
+# a solver limit each run spends whole on its condition, and a budget that leaves the run room
+REPLAY_LIMITS = ("--solver-timeout", "3", "--budget", "30")
 
 
 def recording(path: Path, place: str, replies: list[str]) -> Path:

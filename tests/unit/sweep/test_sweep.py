@@ -12,7 +12,8 @@ from pyct.sweep.rows import Row, Status
 from pyct.sweep.sweep import SPENT, Mode, Programs, SweepTell, sweep
 from tests.unit.sweep.stand_ins import PYCT, lister
 
-LIMITS = SweepLimits(grace=0.5)
+# the grace also bounds the lister's start, which a busy machine makes slow
+LIMITS = SweepLimits(grace=30.0)
 
 
 def entry(module: str, name: str, skip: str | None = None) -> str:
@@ -73,7 +74,7 @@ def test_the_runs_sum_their_lines_by_file() -> None:
 
 
 def test_each_run_gets_the_limits_given() -> None:
-    limits = SweepLimits(budget=7.0, plateau=3, solver_timeout=2.0, grace=0.5)
+    limits = SweepLimits(budget=7.0, plateau=3, solver_timeout=2.0, grace=30.0)
     result = sweep("p", limits=limits, programs=PROGRAMS)
 
     run = result.rows[0].run
@@ -92,7 +93,7 @@ def test_each_run_gets_the_limits_given() -> None:
 
 
 def test_an_entry_runs_with_no_more_than_the_total_budget_has_left() -> None:
-    limits = SweepLimits(budget=100.0, total_budget=30.0, grace=0.5)
+    limits = SweepLimits(budget=100.0, total_budget=30.0, grace=30.0)
     result = sweep("p", limits=limits, programs=PROGRAMS)
 
     run = result.rows[0].run
@@ -102,7 +103,7 @@ def test_an_entry_runs_with_no_more_than_the_total_budget_has_left() -> None:
 
 
 def test_an_entry_with_no_budget_runs_with_budget_none() -> None:
-    result = sweep("p", limits=SweepLimits(budget=None, grace=0.5), programs=PROGRAMS)
+    result = sweep("p", limits=SweepLimits(budget=None, grace=30.0), programs=PROGRAMS)
 
     run = result.rows[0].run
     assert run is not None
@@ -110,7 +111,7 @@ def test_an_entry_with_no_budget_runs_with_budget_none() -> None:
 
 
 def test_an_entry_with_no_budget_runs_with_what_the_total_budget_has_left() -> None:
-    limits = SweepLimits(budget=None, total_budget=30.0, grace=0.5)
+    limits = SweepLimits(budget=None, total_budget=30.0, grace=30.0)
     result = sweep("p", limits=limits, programs=PROGRAMS)
 
     run = result.rows[0].run
@@ -120,7 +121,7 @@ def test_an_entry_with_no_budget_runs_with_what_the_total_budget_has_left() -> N
 
 def test_an_entry_the_total_budget_leaves_no_time_is_skipped_with_its_seed() -> None:
     tell, said = told()
-    limits = SweepLimits(total_budget=1e-9, grace=0.5)
+    limits = SweepLimits(total_budget=1e-9, grace=30.0)
     result = sweep("p", limits=limits, tell=tell, programs=PROGRAMS)
 
     spent = Row("p.a", "f", Status.SKIPPED, seed={"n": 0}, reason=SPENT)

@@ -27,10 +27,10 @@ from pyct.core.entry import losses
 from pyct.core.entry.hashed import HASHABLE, NOT_FOUND, Tracked, element_pairs, found
 from pyct.core.foundation.branch import Downgrade, caller_site
 from pyct.core.foundation.escapes import escape_keys, lost
+from pyct.core.foundation.str_operands import literal
 from pyct.core.foundation.values import own
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt
-from pyct.core.strs.str_operands import literal
 from pyct.core.strs.strs import ConcolicStr
 
 # the most keys a lookup compares one by one; past it Python answers

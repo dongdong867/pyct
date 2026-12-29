@@ -5,8 +5,8 @@ answer with the operand written as its plain text."""
 import json
 
 from pyct.core.foundation.branch import SinkItem
+from pyct.core.foundation.str_operands import literal, within_cvc5
 from pyct.core.strs.str_joins import joined
-from pyct.core.strs.str_operands import literal, within_cvc5
 from pyct.core.strs.strs import ConcolicStr
 from tests.unit.core.entry.test_substitutes import expressions
 

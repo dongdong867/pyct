@@ -37,13 +37,17 @@ def shown_runs(runs: Sequence[CompleteRun]) -> tuple[AskedRun, ...]:
     return tuple(every[at] for at in picked[:SHOWN_RUNS])
 
 
-def _held_back(every: list[AskedRun]) -> tuple[str, ...] | None:
+# a run's values going in, each with the keyword it was passed by
+type _GoingInValues = tuple[tuple[str | None, str], ...]
+
+
+def _held_back(every: list[AskedRun]) -> _GoingInValues | None:
     """The values going in of the runs a request holds back; None when every run has the same
     values going in. The run picked is the latest whose answer no run with other values going in
     has, else the latest."""
     if len({_going_in(run) for run in every}) < 2:
         return None
-    going_in_of: dict[str, set[tuple[str, ...]]] = {}
+    going_in_of: dict[str, set[_GoingInValues]] = {}
     for run in every:
         going_in_of.setdefault(_answer(run), set()).add(_going_in(run))
     latest = list(reversed(every))
@@ -57,8 +61,8 @@ def not_shown(runs: Sequence[CompleteRun], shown: Sequence[AskedRun]) -> int:
     return sum(_going_in(each.run) not in seen for each in runs)
 
 
-def _going_in(run: AskedRun) -> tuple[str, ...]:
-    return tuple(each.value for each in run.going_in)
+def _going_in(run: AskedRun) -> _GoingInValues:
+    return tuple((each.keyword, each.value) for each in run.going_in)
 
 
 def _answer(run: AskedRun) -> str:

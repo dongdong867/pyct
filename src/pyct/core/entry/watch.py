@@ -4,12 +4,13 @@ and gives back a plain one.
 `pyct.intercept` writes such a call ``f(a, b)`` as
 ``__pyct_answer__(__pyct_called__(f)(__pyct_given__(a), __pyct_given__(b)), "f")``:
 ``called`` notes that a call starts and whether pyct can see inside its
-callee, each argument passes through ``given``, and ``answer`` reads the
-call's answer. The callee runs from the target's own frame, with no frame of
-pyct's above it, and every function here hands back what it was given, but
-for a plain dict's own `get`, which ``called`` hands back as the router that
-reads it as a lookup (`pyct.core.entry.lookups`), and that records the loss
-of a lookup it does not follow itself.
+callee, and takes the call's constant arguments, each by its place, and its
+keyword names, each argument that is not a constant passes through ``given``,
+and ``answer`` reads the call's answer. The callee runs from the target's own
+frame, with no frame of pyct's above it, and every function here hands back
+what it was given, but for a plain dict's own `get`, which ``called`` hands
+back as the router that reads it as a lookup (`pyct.core.entry.lookups`), and
+that records the loss of a lookup it does not follow itself.
 
 pyct sees inside a function of the target's package, whose module runs with
 the builtins pyct binds, so a call of one, reached directly or through at
@@ -67,6 +68,7 @@ from typing import cast
 
 from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
+from pyct.core.entry.going_in import Arguments, written
 from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import Downgrade, GoingIn, caller_site
@@ -99,7 +101,8 @@ class _Open:
     input records loss runs, its callee and its arguments as JSON text
     (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
     arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
-    place its next argument takes, the place of its first value and whether it checks the tracked
+    place its next argument takes, the constant arguments by place and how many of them that
+    place is past, the place of its first value and whether it checks the tracked
     lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
     own method (`pyct.core.entry.changed_arguments`)."""
 
@@ -107,18 +110,28 @@ class _Open:
         "at",
         "callee",
         "checks",
+        "constants",
         "count",
         "first",
         "frame",
         "given",
         "judged",
+        "keywords",
         "noted",
         "place",
+        "skipped",
         "tracked",
         "values",
     )
 
-    def __init__(self, frame: types.FrameType, judged: bool, count: int) -> None:
+    def __init__(
+        self,
+        frame: types.FrameType,
+        judged: bool,
+        count: int,
+        constants: tuple[tuple[int, object], ...],
+        keywords: tuple[str, ...],
+    ) -> None:
         self.frame = frame
         self.at = frame.f_lasti
         self.judged = judged
@@ -131,6 +144,9 @@ class _Open:
         self.checks = False
         self.place = 1
         self.first = 1
+        self.constants = constants
+        self.skipped = 0
+        self.keywords = keywords
 
 
 class _Calls(threading.local):
@@ -158,13 +174,21 @@ def forget() -> None:
     _ROUND[0] += 1
 
 
-def called[Callee](callee: Callee, /, *, _ending: Callable[[], bool] = sys.is_finalizing) -> Callee:
-    """A call's callee: the call starts, noting whether its callee is judged."""
+def called[Callee](
+    callee: Callee,
+    constants: tuple[tuple[int, object], ...] = (),
+    keywords: tuple[str, ...] = (),
+    /,
+    *,
+    _ending: Callable[[], bool] = sys.is_finalizing,
+) -> Callee:
+    """A call's callee: the call starts, noting whether its callee is judged. ``constants`` are
+    its constant arguments, each with its place, and ``keywords`` its keyword names."""
     if _ending():
         return callee
     calls = _calls()
     frame = sys._getframe(1)
-    call = _Open(frame, _judged(callee), escapes.RECORDED[0])
+    call = _Open(frame, _judged(callee), escapes.RECORDED[0], constants, keywords)
     if call.judged:
         call.values = losses.watching(frame, callee)
         call.callee = callee
@@ -194,15 +218,32 @@ def given[Value](value: Value, /, *, _ending: Callable[[], bool] = sys.is_finali
     if top.judged:
         if top.tracked is None:
             top.tracked = _tracked_in(value)
+        _pass_constants(top)
         if top.checks:
             top.noted = changed_arguments.noted(top.noted, top.place, value)
         top.place += 1
-    if top.values is not None:
-        top.values = losses.written(top.values, value)
-    if top.given is not None:
-        top.given.append(as_it_went_in(value))
+        _keep(top, value)
     top.count = escapes.RECORDED[0]
     return value
+
+
+def _pass_constants(call: _Open) -> None:
+    """Keep the constant arguments written before the next argument the watch is given, or after
+    the last one, and move the call's next place past them."""
+    constants = call.constants
+    while call.skipped < _len(constants) and constants[call.skipped][0] == call.place:
+        _keep(call, constants[call.skipped][1])
+        call.skipped += 1
+        call.place += 1
+
+
+def _keep(call: _Open, value: object) -> None:
+    """Add an argument to those the call keeps: as JSON text, while a live input records loss
+    runs, and as it went in, for a function with a version in use."""
+    if call.values is not None:
+        call.values = written(call.values, value)
+    if call.given is not None:
+        call.given.append(as_it_went_in(value))
 
 
 def answer[Result](
@@ -225,6 +266,7 @@ def answer[Result](
     changed = [] if top.noted is None else changed_arguments.changed(top.noted)
     if not shows and not changed:
         return result
+    _pass_constants(top)
     lost = Downgrade(name=name, site=caller_site())
     got = _heard(top, lost, result, changed)
     if not shows:
@@ -242,7 +284,7 @@ def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_argumen
     """What the target gets from the call's loss (`pyct.core.entry.losses.call_lost`); the change
     is recorded unless a version in use stood for it."""
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
-    arguments = losses.Arguments(top.given, at)
+    arguments = Arguments(top.given, at, top.keywords)
     got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
     if changed and not stood:
         changed_arguments.record(changed, top.callee, lost.name)

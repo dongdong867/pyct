@@ -7,6 +7,9 @@ with every pass of the loop that built it; walked by identity, each list is
 met once.
 """
 
+from collections.abc import Mapping
+from dataclasses import replace
+
 from pyct.core.foundation.branch import Branch, Expression, IsLeaf
 
 # a list of the path, as the walk meets it
@@ -39,6 +42,17 @@ def distinct(prefix: tuple[Branch, ...], is_leaf: IsLeaf) -> tuple[list[Node], d
             # the leftmost operand on top, so the walk meets the operands in written order
             stack.extend((part, False) for part in reversed(_held(node, holders, is_leaf)))
     return order, holders
+
+
+def rewritten(prefix: tuple[Branch, ...], written: Mapping[int, Expression]) -> tuple[Branch, ...]:
+    """The path with each fork's condition as ``written`` holds it, by its identity, and any
+    other as it is."""
+    return tuple(
+        replace(fork, expression=written.get(id(fork.expression), fork.expression))
+        if isinstance(fork.expression, list)
+        else fork
+        for fork in prefix
+    )
 
 
 def _held(node: Node, holders: dict[int, int], is_leaf: IsLeaf) -> list[Node]:

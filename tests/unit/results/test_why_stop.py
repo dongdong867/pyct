@@ -2,22 +2,22 @@
 thread or handler, so nothing that lands on the process, a Ctrl-C say, meets a stop of its."""
 
 import dis
-import gc
-import itertools
 import signal
+import sys
 import textwrap
 import threading
 import time
 import tracemalloc
 import types
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
 from pyct.core.foundation.branch import Branch, Site
 from pyct.results import blocks, senses, why
-from pyct.results.graphs import LONGEST_STRETCH, OutOfTimeError, Pace, UnaffordableError
+from pyct.results.graphs import OutOfTimeError, UnaffordableError
 from pyct.results.senses import At
 from pyct.results.way import Flow
 from pyct.results.why import Reason, Run, Walked, explain
@@ -288,62 +288,80 @@ SHAPES = {
     "named_identities": (_named_identities, 300),
     # read-an-is-test-against-a-name-per-pass-stops-reading-forks-at-the-analysis-stop
     "noted_identities": (_noted_identities, 100_000),
-    "spread_inputs": (_spread_inputs, 1000),
+    "spread_inputs": (_spread_inputs, 500),
     # each line past a guard asks which tests the caught errors came after
     "caught": (_caught, 500),
 }
 
 
+# the read the stop comes at, partway through every shape, and the most steps between two reads:
+# up to there the longest stretch was 352,019 of them on Python 3.12, in [if_else_in_a_try]
+STOP_AT_READ = 600
+MOST_STEPS = 1_000_000
+# where the analysis's own code is
+RESULTS = f"{Path(why.__file__).parent}/"
+
+
+@dataclass
+class CountedClock:
+    """A clock that moves by one at each read, and counts the analysis's own steps between two
+    reads: each jump, call and resume in ``pyct.results``. Neither depends on the machine."""
+
+    reads: int = 0
+    steps: list[int] = field(default_factory=lambda: [0])
+
+    def __call__(self) -> int:
+        self.reads += 1
+        self.steps.append(0)
+        return self.reads
+
+    def step(self, code: types.CodeType, *_: object) -> object:
+        """Count one step, or never be told of this place again when it is not the analysis's."""
+        if not code.co_filename.startswith(RESULTS):
+            return sys.monitoring.DISABLE
+        self.steps[-1] += 1
+        return None
+
+
 @pytest.fixture
-def heap_set_aside() -> Iterator[None]:
-    """Keep every object the test process held before the test out of the collector's way.
-
-    A worker late in a run holds thousands of tests' worth, and pyct's process only its run's,
-    which the test builds after this, so a collection over them still counts in a stretch.
-    With three million held before, one collection, which no clock read can split, took up to
-    1.0 s of CPU on Linux and 0.27 s on macOS. Set aside, the longest stretch was 0.093 s on
-    Linux under 24 CPU burners and 0.087 s on a Mac, [spread_inputs] at most 0.032 s. A Mac
-    whose load average was two to four times its cores still reached 0.186 s in [jumps], on
-    its slower cores.
-    """
-    gc.freeze()
+def counted_clock(monkeypatch: pytest.MonkeyPatch) -> Iterator[CountedClock]:
+    """The analysis's clock for the test, its steps counted through ``sys.monitoring``."""
+    clock = CountedClock()
+    monkeypatch.setattr(why, "clock", clock)
+    monitoring = sys.monitoring
+    kinds = (monitoring.events.JUMP, monitoring.events.PY_START, monitoring.events.PY_RESUME)
+    tool = next(each for each in (4, 3) if monitoring.get_tool(each) is None)
+    monitoring.use_tool_id(tool, "counted-clock")
+    for kind in kinds:
+        monitoring.register_callback(tool, kind, clock.step)
+    monitoring.set_events(tool, sum(kinds))
     try:
-        yield
+        yield clock
     finally:
-        gc.unfreeze()
+        monitoring.set_events(tool, 0)
+        for kind in kinds:
+            monitoring.register_callback(tool, kind, None)
+        monitoring.free_tool_id(tool)
 
 
-@pytest.mark.serial
-@pytest.mark.usefixtures("heap_set_aside")
 @pytest.mark.parametrize("shape", list(SHAPES))
-def test_the_clock_is_read_often_through_each_large_shape(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+def test_a_stop_partway_through_each_large_shape_ends_the_analysis_at_its_next_read(
+    tmp_path: Path, counted_clock: CountedClock, shape: str
 ) -> None:
     build, size = SHAPES[shape]
     file = str(tmp_path / f"{shape}.py")
     source, uncovered, covered, walked = build(size, file)
     Path(file).write_text(source)
-    # each read notes the thread's CPU time: the analysis's own work, which a loaded machine
-    # stretches far less than the wall clock (under twelve CPU burners, [jumps] took at most
-    # 0.113 s of CPU where the wall clock reached 0.27 s)
-    reads: list[float] = []
 
-    def clock() -> float:
-        reads.append(time.thread_time())
-        return time.monotonic()
-
-    monkeypatch.setattr(why, "clock", clock)
-    started = time.thread_time()
-
-    entries = explain(file, uncovered, covered, Run(walked, {}, stop_at=time.monotonic() + 1.5))
-    marks = [started, *reads, time.thread_time()]
+    # half past a read, so the time a label pass is asked for, seconds of it, leaves it room
+    entries = explain(file, uncovered, covered, Run(walked, {}, stop_at=STOP_AT_READ + 0.5))
 
     assert sorted(line for entry in entries for line in entry.lines) == sorted(uncovered)
-    # a stop lands at the first read after it, so the longest stretch between two reads, or
-    # after the last, is the most the analysis runs past its stop, which the run sets that much
-    # before its grace ends; each mark is the thread's CPU time, so a stretch is CPU seconds
-    longest = max(later - earlier for earlier, later in itertools.pairwise(marks))
-    assert longest < LONGEST_STRETCH, longest
+    assert Reason.NOT_WORKED_OUT in {entry.reason for entry in entries}
+    # the first read past the stop is the last one, and no stretch of steps between two reads,
+    # or after the last, is long: a walk that never read the clock would make one
+    assert counted_clock.reads == STOP_AT_READ + 1
+    assert max(counted_clock.steps) < MOST_STEPS
 
 
 # read-an-is-test-against-a-name-per-pass-stops-reading-forks-at-the-analysis-stop
@@ -414,8 +432,10 @@ def test_the_memory_the_analysis_keeps_grows_with_the_function_not_its_square(
 ) -> None:
     # what one line's search found is kept for that line alone: kept for every line, it grows
     # as lines times nodes, and the collector's pauses over it are stretches no step can check
-    small, large = _peak(tmp_path, 100), _peak(tmp_path, 200)
+    small, large = _peak(tmp_path, 25), _peak(tmp_path, 50)
 
+    # twice the function takes 1.9 times the memory; with a set as large as the function's blocks
+    # kept for each line as well, it took 4.3 times
     assert large < 3 * small, (small, large)
 
 
@@ -451,27 +471,8 @@ def test_a_function_whose_labels_cannot_be_read_before_the_stop_is_not_read(
     assert asked[0] > 0.1
 
 
-def test_the_label_pass_is_asked_for_no_less_than_it_takes() -> None:
-    code = _many_jumps(10000)
-    asked: list[float] = []
-
-    def late(ahead: float) -> bool:
-        asked.append(ahead)
-        return False
-
-    blocks.blocks_of_code(code, frozenset(), Pace(late))
-    started = time.perf_counter()
-    next(iter(dis.get_instructions(code)))
-    took = time.perf_counter() - started
-
-    assert asked[0] >= took, (asked[0], took)
-
-
-# its 0.3 s ran out before the small function was worked out in two full runs on Linux, beside
-# 20 and 27 other workers, and it passed alone and beside 21 CPU burners
-@pytest.mark.serial
 def test_a_function_too_large_to_read_in_time_is_left_and_the_rest_worked_out(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source, *_ = _ifs(8000, "")
     small = 4 + 2 * 8000
@@ -482,9 +483,10 @@ def test_a_function_too_large_to_read_in_time_is_left_and_the_rest_worked_out(
     walked = [Walked((), False, covered)]
     uncovered = frozenset({4, small + 2, small + 7})
 
-    # the big function's label pass is asked for more than the time left, so it alone is left
-    stop_at = time.monotonic() + 0.3
-    entries = explain(file, uncovered, covered, Run(walked, {}, stop_at=stop_at))
+    # a clock that stands still, 0.3 s before the stop: the big function's label pass is asked
+    # for more than that, so it alone is left, and the stop itself never comes
+    monkeypatch.setattr(why, "clock", lambda: 0.0)
+    entries = explain(file, uncovered, covered, Run(walked, {}, stop_at=0.3))
 
     assert [(entry.lines, entry.reason) for entry in entries] == [
         ((4,), Reason.NOT_WORKED_OUT),

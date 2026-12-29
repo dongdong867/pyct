@@ -11,8 +11,9 @@ starts from the number (`pyct.binding.bind.Seed.links`).
 A try fails, and the next ask carries its reason, when a build raises or does
 not finish, gives a value that is not an int, float, str or bool, or records a
 fork or a fact, since a term that holds on one side only would mislead later
-asks; or calls something pyct does not follow, and then the input still runs with
-the plain values and no terms. A build that cannot run ends the condition's tries.
+asks; or calls something pyct does not follow, or gives no built parameter a term on
+the number, and then the input still runs with the plain values and no terms. A build
+that cannot run ends the condition's tries.
 """
 
 from __future__ import annotations
@@ -78,6 +79,16 @@ class NumberTry:
     rewrite: NumberRewrite
     given: GivenUp
     around: Numbering
+
+    @property
+    def number(self) -> str:
+        """The number's name."""
+        return self.rewrite.name
+
+    @property
+    def built(self) -> tuple[str, ...]:
+        """The parameters built from the number."""
+        return self.rewrite.built
 
     @functools.cached_property
     def start(self) -> GivenUp:
@@ -145,8 +156,14 @@ class NumberTry:
         return values
 
     def _unfollowed(self, built: BuildRun) -> str | None:
-        """Why the try fails when the build's own code called something pyct does not follow."""
+        """Why the try fails when the build's own code called something pyct does not follow, or no
+        built parameter has a term on the number. The second does not say that the input never
+        changes: ``"abc"[:n]`` gives no term and no downgrade, yet changes with the number."""
         file = self.rewrite.build.co_filename
         downgrades = built.result.downgrades
         names = dict.fromkeys(entry.name for entry in downgrades if entry.site.file == file)
-        return f"pyct does not follow {', '.join(names)}" if names else None
+        if names:
+            return f"pyct does not follow {', '.join(names)}"
+        if not built.terms:
+            return f"pyct follows no value from {self.rewrite.name} into the input"
+        return None

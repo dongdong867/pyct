@@ -34,7 +34,7 @@ def code_of(text: str) -> types.CodeType:
     return code
 
 
-def ran(text: str, args: dict[str, object], seconds: float = 5.0, **names: object) -> ModelRun:
+def ran(text: str, args: dict[str, object], seconds: float = 30.0, **names: object) -> ModelRun:
     call = ModelCall(code_of(text), "f", args, names)
     done = run_model(call, time.monotonic() + seconds)
     assert isinstance(done, ModelRun)
@@ -75,7 +75,7 @@ def test_a_call_s_answer_names_each_tracked_value_s_term() -> None:
     text = "def f(n):\n    return {'s': str(n), 'k': n + 1, 'plain': 5}\n"
     call = ModelCall(code_of(text), "f", {"n": 7}, terms=True)
 
-    done = run_model(call, time.monotonic() + 5)
+    done = run_model(call, time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.answer == '{"s": "7", "k": 8, "plain": 5}'
@@ -104,7 +104,7 @@ def test_a_call_past_its_limit_is_ended_and_said_so() -> None:
 
     assert done.answer is None
     assert done.result.failure == Failure(kind=FailureKind.TIMEOUT, detail="deadline passed")
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < 8
 
 
 def test_a_crash_ends_the_child_alone() -> None:
@@ -152,7 +152,7 @@ def test_a_process_running_a_second_thread_cannot_fork() -> None:
     thread.start()
     try:
         done = run_model(
-            ModelCall(code_of("def f():\n    return 1\n"), "f", {}), time.monotonic() + 5
+            ModelCall(code_of("def f():\n    return 1\n"), "f", {}), time.monotonic() + 30
         )
     finally:
         release.set()

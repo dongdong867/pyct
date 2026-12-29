@@ -38,7 +38,7 @@ def test_pyct_s_process_waits_with_no_alarm_of_its_own(monkeypatch: pytest.Monke
     monkeypatch.setattr(signal, "setitimer", timer)
     monkeypatch.setattr(signal, "signal", handler)
 
-    waited = watched(lambda: sleeper(10), time.monotonic() + 0.05)
+    waited = watched(lambda: sleeper(60), time.monotonic() + 0.05)
 
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
     assert touched == []
@@ -54,10 +54,10 @@ def ended_before_the_wait() -> int:
 def test_a_process_that_ended_before_the_wait_is_read_at_once() -> None:
     started = time.monotonic()
 
-    waited = watched(ended_before_the_wait, started + 5)
+    waited = watched(ended_before_the_wait, started + 30)
 
     assert waited == Waited(signal=None, code=0, killed=False)
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 8
 
 
 @contextlib.contextmanager
@@ -86,18 +86,18 @@ def pidfds_only(monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[[float], 
 
 
 @pytest.mark.parametrize(
-    ("seconds", "expected"),
+    ("seconds", "limit", "expected"),
     [
-        (0.0, Waited(signal=None, code=0, killed=False)),
-        (10.0, Waited(signal=signal.SIGKILL, code=None, killed=True)),
+        (0.0, 30.0, Waited(signal=None, code=0, killed=False)),
+        (60.0, 0.1, Waited(signal=signal.SIGKILL, code=None, killed=True)),
     ],
     ids=["ends-before-the-kill", "runs-past-the-kill"],
 )
 def test_a_pidfd_says_when_the_process_ends(
-    monkeypatch: pytest.MonkeyPatch, seconds: float, expected: Waited
+    monkeypatch: pytest.MonkeyPatch, seconds: float, limit: float, expected: Waited
 ) -> None:
     with pidfds_only(monkeypatch) as start:
-        waited = watched(lambda: start(seconds), time.monotonic() + 0.05)
+        waited = watched(lambda: start(seconds), time.monotonic() + limit)
 
     assert waited == expected
 
@@ -120,11 +120,11 @@ def test_a_kqueue_that_cannot_watch_the_process_raises_and_ends_it(
     started: list[int] = []
 
     def start() -> int:
-        started.append(sleeper(10))
+        started.append(sleeper(60))
         return started[0]
 
     with pytest.raises(OSError, match="memory"):
-        watched(start, time.monotonic() + 5)
+        watched(start, time.monotonic() + 45)
 
     # the process was killed and reaped on the way out
     with pytest.raises(ChildProcessError):
@@ -143,10 +143,10 @@ def forbidden(pid: int) -> int:
 
 @pytest.mark.parametrize("pidfd_open", [refused, None], ids=["refused", "missing"])
 @pytest.mark.parametrize(
-    ("seconds", "expected"),
+    ("seconds", "limit", "expected"),
     [
-        (0.0, Waited(signal=None, code=0, killed=False)),
-        (10.0, Waited(signal=signal.SIGKILL, code=None, killed=True)),
+        (0.0, 30.0, Waited(signal=None, code=0, killed=False)),
+        (60.0, 0.1, Waited(signal=signal.SIGKILL, code=None, killed=True)),
     ],
     ids=["ends-before-the-kill", "runs-past-the-kill"],
 )
@@ -154,6 +154,7 @@ def test_a_system_with_no_exit_notice_is_asked_until_the_kill(
     monkeypatch: pytest.MonkeyPatch,
     pidfd_open: Callable[[int], int] | None,
     seconds: float,
+    limit: float,
     expected: Waited,
 ) -> None:
     monkeypatch.delattr(select, "kqueue", raising=False)
@@ -163,10 +164,10 @@ def test_a_system_with_no_exit_notice_is_asked_until_the_kill(
         monkeypatch.setattr(os, "pidfd_open", pidfd_open, raising=False)
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(seconds), started + 0.1)
+    waited = watched(lambda: sleeper(seconds), started + limit)
 
     assert waited == expected
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 8
 
 
 def test_a_pidfd_that_fails_otherwise_raises_and_ends_the_process(
@@ -177,11 +178,11 @@ def test_a_pidfd_that_fails_otherwise_raises_and_ends_the_process(
     started: list[int] = []
 
     def start() -> int:
-        started.append(sleeper(10))
+        started.append(sleeper(60))
         return started[0]
 
     with pytest.raises(OSError, match="files"):
-        watched(start, time.monotonic() + 5)
+        watched(start, time.monotonic() + 45)
 
     with pytest.raises(ChildProcessError):
         os.waitpid(started[0], os.WNOHANG)
@@ -191,8 +192,8 @@ def test_a_long_wait_waits_in_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(exits, "LONGEST_WAIT", 0.02)
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(10), started + 0.1)
+    waited = watched(lambda: sleeper(60), started + 0.1)
 
     took = time.monotonic() - started
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
-    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 0.5
+    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 6

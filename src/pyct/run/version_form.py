@@ -16,8 +16,8 @@ so none hides a name pyct writes in.
 pyct then writes a call of ``TICK`` at the start of the body and of each loop
 turn, so a call that runs too long ends at its next turn, and its driver
 functions after the version: ``PAST`` and ``FOLLOW`` call back into pyct's
-plain Python through ``RUNS`` and ``TRACKED``, which call the version by
-position.
+plain Python through ``RUNS`` and ``TRACKED``, which call the version with
+each argument by position or by keyword, as the recorded call passed it.
 """
 
 from __future__ import annotations
@@ -58,8 +58,8 @@ CALL = "__pyct_version__"
 PAST, FOLLOW = "__pyct_past__", "__pyct_follow__"
 RUNS, TRACKED = "__pyct_runs__", "__pyct_tracked__"
 _DRIVERS = f"""
-def {CALL}(*values):
-    return {{name}}(*values)
+def {CALL}(*__pyct_values, **__pyct_named):
+    return {{name}}(*__pyct_values, **__pyct_named)
 
 
 def {PAST}():

@@ -122,7 +122,7 @@ def test_a_field_read_runs_through_the_reader_on_the_object() -> None:
     assert isinstance(rewrite, Rewrite), rewrite
     call = ModelCall(rewrite.code, FUNCTION, {"order": Order("0")}, {READER: read_field})
 
-    done = run_model(call, time.monotonic() + 5)
+    done = run_model(call, time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.result.failure is None, done.result.failure
@@ -151,7 +151,7 @@ def test_a_parameter_named_as_a_name_pyct_writes_in_does_not_replace_it(name: st
     assert isinstance(rewrite, Rewrite), rewrite
     call = ModelCall(rewrite.code, FUNCTION, {name: CallRaises(), "s": "1"}, {READER: read_field})
 
-    done = run_model(call, time.monotonic() + 5)
+    done = run_model(call, time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.result.failure is None, done.result.failure
@@ -164,7 +164,7 @@ def test_a_plain_parameter_named_as_a_name_pyct_writes_in_is_read_as_its_value(n
     assert isinstance(rewrite, Rewrite), rewrite
     call = ModelCall(rewrite.code, FUNCTION, {name: 1, "s": 2})
 
-    done = run_model(call, time.monotonic() + 5)
+    done = run_model(call, time.monotonic() + 30)
 
     assert isinstance(done, ModelRun)
     assert done.result.failure is None, done.result.failure

@@ -19,7 +19,7 @@ from pyct.solver.answer import Answer, Sat, Unknown, Unsat
 from pyct.solver.cvc5 import solve
 from pyct.solver.declared import Program
 from pyct.solver.split_counts import input_value
-from tests.unit.solver.agreement import needs_cvc5
+from tests.unit.solver.agreement import LONG_SOLVE_SECONDS, needs_cvc5
 from tests.unit.solver.test_render import fork
 
 LINES: Expression = ["splitlines", "s"]
@@ -40,10 +40,10 @@ def test_the_last_of_many_lines_past_a_tracked_count_is_flipped(count: int) -> N
     )
     seed = Seed.of({"s": _many(count), "n": 0})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # the last line is read where the input's own count puts it, and the count that meets n is
-    # that count, where a tie to every line ran past the limit or kept the string
+    # that count, where a tie to every line ran past 10 s or kept the string
     assert isinstance(answer, Sat), answer
     args = apply(seed, answer.model).args
     lines, n = str(args["s"]).splitlines(), args["n"]
@@ -59,7 +59,7 @@ def test_the_last_of_the_rest_of_many_lines_is_flipped() -> None:
     )
     seed = Seed.of({"s": _many(12)})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # read where the input's twelve lines put it, through the slice that runs to their end
     assert isinstance(answer, Sat), answer
@@ -104,7 +104,7 @@ def test_a_piece_read_through_a_slice_keeps_the_condition_that_it_is_there(
     )
     seed = Seed.of({"s": _many(count)})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     assert isinstance(answer, Sat), answer
     lines = str(apply(seed, answer.model).args["s"]).splitlines()
@@ -250,10 +250,10 @@ def test_the_last_piece_of_an_rsplit_past_its_walk_is_read_where_c_star_puts_it(
     )
     seed = Seed.of({"s": ",".join("a" * count)})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # read by a walk of the reversed string, the count was free, and a later flip asking for
-    # more than ten pieces beside it ran past the limit; where c* puts it, it answers
+    # more than ten pieces beside it ran past 10 s; where c* puts it, it answers
     assert isinstance(answer, Sat), answer
     pieces = str(apply(seed, answer.model).args["s"]).rsplit(",", 20)
     assert pieces[-1] == "end" and len(pieces) > 10, pieces

@@ -20,11 +20,14 @@ from the answer, and the check builds each further input the same way; a number-
 kept with its first input, which holds the number (``pyct.rewrite.kept``). A reply that got no
 answer ends the condition's tries at this moment, and so does a rewrite pyct cannot run,
 found before an ask or after it, a spent budget, checked before the solver's
-ask, and an input that met the run's stop.
+ask, and an input that met the run's stop. A reply of ``impossible``
+(``pyct.rewrite.condition.says_impossible``), read before either form, is said and ends the tries
+with ``Tried.impossible``.
 For a condition with a fork, a rewrite whose input took the wanted side is
 kept only once its check keeps it (``pyct.rewrite.check``); a further input
-that took the other side, and the solver's ``timeout``, ``unknown`` or
-failure on a further ask, fail the try.
+that took the other side, the solver's ``timeout``, ``unknown`` or
+failure on a further ask, and a number whose every value builds the same
+input, fail the try.
 When no parameter is left that a rewrite may read, each holding an object
 inside a list, tuple or dict, the condition is given up before the first
 ask.
@@ -47,12 +50,19 @@ from pyct.intercept.model_code import Refused
 from pyct.results.llm_asks import Unanswered
 from pyct.rewrite.ask import GivenUp, Recorded, Unread, reached, recorded
 from pyct.rewrite.check import Checked, Making, Ran, check, solved
-from pyct.rewrite.condition import NO_EXPRESSION, Rewrite, expression_in, rewrite_code
+from pyct.rewrite.condition import (
+    NO_EXPRESSION,
+    Rewrite,
+    expression_in,
+    rewrite_code,
+    says_impossible,
+)
 from pyct.rewrite.kept import Kept
 from pyct.rewrite.kinds import Kind, Kinds
 from pyct.rewrite.notes import (
     RewriteFailed,
     RewriteGivenUp,
+    RewriteImpossible,
     RewriteRead,
     RewriteSkipped,
     RewriteTook,
@@ -90,14 +100,16 @@ class Around(Numbering, Protocol):
 class Tried:
     """How one condition's tries at a moment ended: whether a rewrite took the wanted side,
     whether the model was asked, and, when the tries ended early, the ask that got no answer
-    or why no try could go on. With neither, and nothing taken, the condition is given up at
-    this moment, one with no parameter a rewrite may read included. ``spent`` says the last
-    reply left no token under the limit."""
+    or why no try could go on. ``impossible`` says the model's last reply was that none of
+    its answers can take the wanted side. With none of these, and nothing taken, the condition is
+    given up at this moment, one with no parameter a rewrite may read included. ``spent`` says the
+    last reply left no token under the limit."""
 
     took: bool
     asked: bool
     unanswered: Unanswered | None = None
     ended: str | None = None
+    impossible: bool = False
     spent: bool = False
 
 
@@ -176,6 +188,7 @@ class Asking:
 
     def _tries(self, around: Around) -> Tried:
         """The asks, each carrying the earlier tries."""
+        site = self.given.condition.site
         earlier: list[EarlierTry] = []
         asked = spent = False
         while len(earlier) < ASKS and around.going():
@@ -186,12 +199,14 @@ class Asking:
             if isinstance(answer, Unanswered):
                 return Tried(False, asked, unanswered=answer)
             spent = answer.cost.tokens_left == 0
+            if says_impossible(answer.text, self.parameters):
+                around.note(RewriteImpossible(site, self.given.condition.side))
+                return Tried(False, asked, impossible=True, spent=spent)
             outcome = self._try(answer, around)
             if outcome is None:
                 return Tried(True, asked, spent=spent)
             if isinstance(outcome, TryEnded):
                 return Tried(False, asked, ended=outcome.reason, spent=spent)
-            site = self.given.condition.site
             around.note(RewriteFailed(site, answer.cost.attempt, outcome.reason))
             earlier.append(outcome)
         return Tried(False, asked, spent=spent)

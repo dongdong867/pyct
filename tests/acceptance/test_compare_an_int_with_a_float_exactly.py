@@ -18,7 +18,7 @@ def covering(stdout: str, name: str, file: str, line: int) -> list[int]:
 
 # compare-an-int-with-a-float-exactly-covers-large-int
 def test_covers_the_line_only_an_int_equal_to_a_large_double_reaches() -> None:
-    result = run_pyct("targets.floats.large_int::near", '{"n": 0}', "--budget", "5")
+    result = run_pyct("targets.floats.large_int::near", '{"n": 0}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     # 9007199254740995 rounds to the double 9007199254740996.0 but is not equal to it in Python

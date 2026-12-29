@@ -46,7 +46,8 @@ NUMBER_FORM = (
     " float, str or bool. Name the number with a name that is no parameter, and build no"
     " parameter that is an object or holds one. A parameter with no build line keeps the input's"
     " value. The condition and each build follow the rules of the first form, with the number as"
-    " the only name they read, and each build reads the number."
+    " the only name they read, and each build reads the number. Each different number must build"
+    ' a different input, as `value = str(n) + "@x"` does.'
 )
 # what the parser raises on text it refuses, a reply too deep for it included
 _REFUSALS = (SyntaxError, ValueError, RecursionError, MemoryError)

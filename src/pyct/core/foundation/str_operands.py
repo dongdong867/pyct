@@ -1,4 +1,4 @@
-"""What the solver reads of a tracked str's plain operands: a literal, a position, a flag."""
+"""What the solver reads of an operation's plain operands: a literal, a position, a flag."""
 
 from __future__ import annotations
 

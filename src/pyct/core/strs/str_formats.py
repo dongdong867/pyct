@@ -34,9 +34,9 @@ from typing import Any, NamedTuple, cast
 
 from pyct.core.foundation.branch import BranchSink, Downgrade, Expression, caller_site
 from pyct.core.foundation.escapes import lost
+from pyct.core.foundation.str_operands import within_cvc5
 from pyct.core.foundation.values import BASES, downgraded, own, plain
 from pyct.core.numbers import numbers
-from pyct.core.strs.str_operands import within_cvc5
 
 # a conversion Python reads with one operand and no key or `*`, as its flags, width, precision
 # and length, then its letter; or `%%`, a percent sign

@@ -18,6 +18,8 @@
 {"set": "v2", "target": "targets.bools.hashed_membership::pick", "seed": {"s": "none", "n": 0}, "status": "differs", "only_legacy": [11], "only_v2": [8]}
 {"set": "v2", "target": "targets.bools.hundred::within", "seed": {"n": -1}, "status": "differs", "only_legacy": [], "only_v2": [7]}
 {"set": "v2", "target": "targets.bools.identity::check", "seed": {"flag": false, "x": 0}, "status": "differs", "only_legacy": [5], "only_v2": [3, 6, 8]}
+{"set": "v2", "target": "targets.bools.left_out_flags::count", "seed": {"a": 1}, "status": "differs", "only_legacy": [], "only_v2": [9]}
+{"set": "v2", "target": "targets.bools.left_out_flags::shout", "seed": {"value": "a"}, "status": "differs", "only_legacy": [], "only_v2": [3]}
 {"set": "v2", "target": "targets.bools.two_flags::same", "seed": {"flag": true, "other": true}, "status": "differs", "only_legacy": [], "only_v2": [3]}
 {"set": "v2", "target": "targets.dicts.changes::assigned", "seed": {"config": {"a": 1, "b": 2}}, "status": "differs", "only_legacy": [], "only_v2": [10]}
 {"set": "v2", "target": "targets.dicts.changes::defaulted", "seed": {"config": {"a": 1, "b": 2}}, "status": "differs", "only_legacy": [], "only_v2": [41]}
@@ -305,6 +307,13 @@
 {"set": "v2", "target": "targets.strs.code_at_position::code_at", "seed": {"s": "abc", "n": 0}, "status": "differs", "only_legacy": [], "only_v2": [3]}
 {"set": "v2", "target": "targets.strs.count_beside_split::address", "seed": {"email": ""}, "status": "differs", "only_legacy": [], "only_v2": [9]}
 {"set": "v2", "target": "targets.strs.count_beside_split::fields", "seed": {"line": ""}, "status": "differs", "only_legacy": [], "only_v2": [16, 17, 19]}
+{"set": "v2", "target": "targets.strs.counted_repeats::by_a_bool", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [31]}
+{"set": "v2", "target": "targets.strs.counted_repeats::count_from_a_list", "seed": {"row": ["a", 1], "k": 0}, "status": "differs", "only_legacy": [], "only_v2": [44]}
+{"set": "v2", "target": "targets.strs.counted_repeats::count_on_the_left", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [13]}
+{"set": "v2", "target": "targets.strs.counted_repeats::count_on_the_right", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [19]}
+{"set": "v2", "target": "targets.strs.counted_repeats::long_address", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [37]}
+{"set": "v2", "target": "targets.strs.counted_repeats::long_enough", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [7]}
+{"set": "v2", "target": "targets.strs.counted_repeats::no_copies", "seed": {"n": 1}, "status": "differs", "only_legacy": [], "only_v2": [25]}
 {"set": "v2", "target": "targets.strs.deep_copy::check", "seed": {"name": "x"}, "status": "differs", "only_legacy": [], "only_v2": [7]}
 {"set": "v2", "target": "targets.strs.empty_needle::past", "seed": {"s": "abc", "n": 0}, "status": "differs", "only_legacy": [], "only_v2": [4]}
 {"set": "v2", "target": "targets.strs.index_out_of_range::pick", "seed": {"s": "ab", "n": 5}, "status": "differs", "only_legacy": [], "only_v2": [3, 4]}

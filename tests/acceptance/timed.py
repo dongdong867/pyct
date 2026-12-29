@@ -1,8 +1,8 @@
 """``pyct run`` measured from launch to exit, from outside: wall time, CPU time and peak memory.
 
-The criteria that bound a run's time bound its wall time from launch. A slow moment of a loaded
-machine can stretch one run past such a bound, so ``within`` runs again, up to ``TRIES`` runs,
-and hands back the first that fits, or the last: a run that is always late still fails.
+The criteria that bound a run's time bound its wall time from launch, a second or so past its
+budget. A test that a budget stops a target that would never end holds the run to ``ROOM``
+seconds past the budget instead, so a busy machine fails no test and a run no budget stops does.
 """
 
 import contextlib
@@ -11,7 +11,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,8 +41,8 @@ with open(used, "w") as file:
     file.write(f"{status} {wall!r} {usage.ru_utime + usage.ru_stime!r} {usage.ru_maxrss}")
 """
 
-# the runs a wall bound gets before a test fails
-TRIES = 3
+# the seconds past its budget a run gets to start, to print what it held and to exit
+ROOM = 15.0
 
 
 @dataclass(frozen=True)
@@ -91,15 +91,6 @@ def measured(tmp_path: Path, argv: Sequence[str], *, timeout: float = 45) -> Mea
         float(cpu),
         int(peak) * unit,
     )
-
-
-def within(tmp_path: Path, argv: Sequence[str], fits: Callable[[Measured], bool]) -> Measured:
-    """The first of up to ``TRIES`` runs that ``fits``, or the last run."""
-    for _ in range(TRIES - 1):
-        run = measured(tmp_path, argv)
-        if fits(run):
-            return run
-    return measured(tmp_path, argv)
 
 
 def _waited(starter: subprocess.Popen[bytes], used: Path, until: float) -> None:

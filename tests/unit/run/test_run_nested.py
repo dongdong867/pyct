@@ -121,8 +121,12 @@ def test_run_passes_a_positional_only_parameter_by_position(isolation: Isolation
 
     result = run(target, {"value": "x"}, setup=Setup(isolation=isolation))
 
-    assert [record.failure for record in result.records] == [None, None]
-    assert [record.args["value"] for record in result.records] == ["x", "abc"]
+    # the left-out strict takes its default and forks too, so one input turns it on
+    seeded, strict, matched = result.records
+    assert [record.failure for record in result.records] == [None, None, None]
+    assert seeded.args == {"value": "x", "strict": False}
+    assert strict.args["strict"] is True and strict.args["value"] != "abc"
+    assert matched.args == {"value": "abc", "strict": False}
 
 
 class Holder:

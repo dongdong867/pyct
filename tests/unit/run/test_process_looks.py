@@ -1,7 +1,7 @@
 """pyct's process looks at an input's facts while it waits for the input's process to end."""
 
+import itertools
 import mmap
-import os
 import signal
 import time
 from collections.abc import Callable
@@ -29,7 +29,7 @@ def test_pyct_looks_while_the_process_runs() -> None:
     looks: list[float] = []
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(0.3), None, _noting(looks))
+    waited = watched(lambda: sleeper(1.0), None, _noting(looks))
 
     waited_for = time.monotonic() - started
     assert waited == Waited(signal=None, code=0, killed=False)
@@ -41,12 +41,13 @@ def test_pyct_looks_until_it_kills_a_process_past_its_deadline() -> None:
     looks: list[float] = []
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(10), started + 0.05, _noting(looks))
+    # three seconds, so a busy machine takes a look before the kill
+    waited = watched(lambda: sleeper(60), started + 3, _noting(looks))
 
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
     # looks stop at the kill, give or take how late a loaded machine wakes pyct's process
     assert looks
-    assert looks[-1] < started + 0.05 + KILL_GRACE + 0.25
+    assert looks[-1] < started + 3 + KILL_GRACE + 6
 
 
 def test_pyct_looks_where_the_system_gives_no_notice_of_an_exit(
@@ -55,7 +56,7 @@ def test_pyct_looks_where_the_system_gives_no_notice_of_an_exit(
     monkeypatch.setattr(process, "ends_by", lambda pid, instant: None)
     looks: list[float] = []
 
-    waited = watched(lambda: sleeper(0.2), None, _noting(looks))
+    waited = watched(lambda: sleeper(1.0), None, _noting(looks))
 
     assert waited == Waited(signal=None, code=0, killed=False)
     assert len(looks) >= 2
@@ -67,10 +68,10 @@ def test_a_look_that_raises_ends_the_process_on_the_way_out() -> None:
 
     started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
-        watched(lambda: sleeper(10), None, broken)
+        watched(lambda: sleeper(60), None, broken)
 
     # the process was killed and reaped at once, not waited for
-    assert time.monotonic() - started < 5
+    assert time.monotonic() - started < 8
 
 
 def _journal_of_lines(count: int) -> bytes:
@@ -81,25 +82,29 @@ def _journal_of_lines(count: int) -> bytes:
     return bytes(header) + records
 
 
-def test_the_kill_lands_on_time_while_the_looks_fall_behind() -> None:
-    # about 96 MB of records, which one look took about 1.3 s to read through
-    written = _journal_of_lines(6_000_000)
+def test_the_kill_lands_between_two_looks_while_they_fall_behind() -> None:
+    # about 24 MB of records, some 90 looks of 0.1 s or more each: over twice what the kill is due
+    # in on any machine
+    written = _journal_of_lines(1_500_000)
     with mmap.mmap(-1, len(written)) as buffer:
+        # written before the process starts, so the first looks find them on a busy machine too
+        buffer[:] = written
         reader = JournalReader(buffer)
+        ends = [reader._at]
 
-        def writes_then_hangs() -> int:
-            pid = os.fork()
-            if pid == 0:  # pragma: no cover
-                buffer[:] = written
-                time.sleep(10)
-                os._exit(0)
-            return pid
+        def look() -> bool:
+            behind = reader.look()
+            time.sleep(0.1)
+            ends.append(reader._at)
+            return behind
 
-        started = time.monotonic()
-        waited = watched(writes_then_hangs, started + 0.05, reader.look)
-        took = time.monotonic() - started
+        waited = watched(lambda: sleeper(60), time.monotonic() + 3, look)
         reader.finish()
 
     assert waited.killed
-    # the kill waits for one look at most, and a look reads a bounded stretch
-    assert took < 0.05 + KILL_GRACE + 0.3, took
+    # the kill waits for one look at most, a look reads a bounded stretch, and the kill left
+    # records no look had read: a count of bytes, which a slow machine only makes smaller. A look
+    # stops just past 256 KiB; written out, so a much longer look fails
+    read = [later - earlier for earlier, later in itertools.pairwise(ends)]
+    assert 0 < max(read) <= 300_000, max(read)
+    assert ends[-1] < len(written)

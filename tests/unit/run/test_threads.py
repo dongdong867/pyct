@@ -79,7 +79,7 @@ def test_counting_threads_leaves_neither_ctypes_nor_sysconfig_in_sys_modules() -
         capture_output=True,
         text=True,
         check=True,
-        timeout=30,
+        timeout=45,
     )
 
     assert imported.stdout == "[]\n", imported.stdout

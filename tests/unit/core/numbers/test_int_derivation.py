@@ -3,7 +3,7 @@ import sys
 import pytest
 
 from pyct.core.foundation import values, walk_key_escapes
-from pyct.core.numbers import ints, numbers, texts
+from pyct.core.numbers import ints, numbers, repeats, texts
 from pyct.core.numbers.ints import ConcolicInt
 from tests.unit.core.own_scan import without_the_helper, written_in
 
@@ -53,18 +53,17 @@ def test_the_derivation_wraps_every_untaught_operation_and_nothing_kept() -> Non
 
 def test_every_operation_that_reaches_ints_own_goes_through_the_helper() -> None:
     # a call into int written without the helper leaves its raise blamed on pyct, silently.
-    # ConcolicInt's dunders are written in four files: its own, numbers for the operations it
-    # shares with a bool, values for the downgrade closures and texts for its text, so the scan
-    # covers all four. An operation hands the call to a closure it holds, so what a function
-    # holds counts
+    # ConcolicInt's dunders are written in these files: its own, numbers for the operations it
+    # shares with a bool, values for the downgrade closures, texts for its text, repeats for a
+    # str it repeats and walk_key_escapes for its hash and compares, so the scan covers them
+    # all. An operation hands the call to a closure it holds, so what a function holds counts
     files = {ints.__file__, numbers.__file__, values.__file__, texts.__file__}
-    files |= {walk_key_escapes.__file__}
+    files |= {walk_key_escapes.__file__, repeats.__file__}
 
     # the scan read the compares, the arithmetic and a derived downgrade, so an empty answer
     # is not an empty scan
-    assert {"__lt__", "__add__", "__divmod__", "__pow__", "__bool__", "__and__", "__str__"} <= (
-        written_in(ConcolicInt, files).keys()
-    )
+    scanned = {"__lt__", "__add__", "__mul__", "__divmod__", "__pow__", "__bool__", "__and__"}
+    assert scanned | {"__str__"} <= written_in(ConcolicInt, files).keys()
     # these hand the value itself back and never call int, so they have nothing to guard
     rounding = {"__trunc__", "__floor__", "__ceil__"}
     assert (

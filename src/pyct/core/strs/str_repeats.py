@@ -7,7 +7,8 @@ copies of s joined. A count of zero or less gives Python's empty string,
 which holds nothing of s, so it is plain and loses nothing. A larger count,
 a tracked count and a count of any other type Python takes are str's own
 answer and a downgrade named `__mul__` or `__rmul__`, as is any other
-operand Python refuses, with Python's own error.
+operand Python refuses, with Python's own error. A plain str repeated a
+tracked number of times is the count's own `*` (`pyct.core.numbers.repeats`).
 """
 
 from __future__ import annotations

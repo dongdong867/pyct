@@ -28,11 +28,11 @@ from dataclasses import dataclass, field
 
 from pyct.core.foundation.branch import Expression
 from pyct.core.foundation.spans import proves
+from pyct.core.foundation.str_operands import literal, plain, position
 from pyct.core.foundation.values import forked, held, own
 from pyct.core.numbers.bools import ConcolicBool
 from pyct.core.numbers.ints import ConcolicInt, known_range
 from pyct.core.strs.str_cases import Tracked, piece
-from pyct.core.strs.str_operands import literal, plain, position
 
 # the splits built by steps
 STEPPED = frozenset({"split", "rsplit"})

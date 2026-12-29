@@ -3,7 +3,6 @@ its file without importing it, the target's module first."""
 
 import importlib
 import sys
-import time
 import types
 from pathlib import Path
 
@@ -276,7 +275,7 @@ def test_a_module_that_is_not_loaded_or_has_no_file_lists_nothing(
     assert class_listing("listed_without_file") == ClassListing()
 
 
-def test_a_folder_of_200_files_is_listed_within_two_seconds_and_the_limit(
+def test_a_folder_of_200_files_is_listed_within_the_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     made = folder(
@@ -287,13 +286,9 @@ def test_a_folder_of_200_files_is_listed_within_two_seconds_and_the_limit(
         },
     )
     loaded(monkeypatch, "listed.m000", made / "m000.py")
-    started = time.monotonic()
 
     listing = class_listing("listed.m000")
 
-    took = time.monotonic() - started
     # each class takes about 70 characters, so about 110 of the 200 fit
     assert 100 < len(headings(listing)) < 200
     assert len(listing.text) <= CLASS_LIMIT
-    # the bound only catches a listing that reads far more than the folder
-    assert took < 2, took

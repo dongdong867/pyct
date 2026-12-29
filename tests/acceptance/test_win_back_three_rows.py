@@ -36,7 +36,7 @@ def solver_counts(stdout: str) -> dict[str, object]:
 
 
 def test_flips_every_fork_of_a_long_string_one_check_reads() -> None:
-    result = run_pyct(LONG_DIGITS, '{"number": "4111111111111111"}', "--budget", "5")
+    result = run_pyct(LONG_DIGITS, '{"number": "4111111111111111"}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     assert covered_in(result.stdout, LONG_DIGITS_FILE) >= LONG_DIGITS_RETURNS, result.stdout
@@ -47,7 +47,8 @@ def test_flips_every_fork_of_a_long_string_one_check_reads() -> None:
 def test_a_timeout_sends_the_next_input_to_the_seed_s_first_fork() -> None:
     seed = '{"n": 1, "s": "a", "t": "b", "u": "c"}'
 
-    result = run_pyct(HARD_FORKS_LAST, seed, "--budget", "3", "--solver-timeout", "1")
+    # some asks run out of 10 s too, and the others take about 0.01 s
+    result = run_pyct(HARD_FORKS_LAST, seed, "--budget", "9", "--solver-timeout", "3")
 
     assert result.returncode == 0, result.stderr
     # the order below rests on the seed's deepest fork running to the solver's limit
