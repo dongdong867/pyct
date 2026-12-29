@@ -62,13 +62,16 @@ class Source:
     A loop's ``site`` is its own ``for`` or ``while``, or its comprehension's
     start. A lost one's is the call's, and ``call`` names the downgrade the
     call recorded. A changed one's is the call that changed the list or dict
-    the name holds, and ``call`` names it as its downgrade does.
+    the name holds, and ``call`` names it as its downgrade does. A lost one's
+    ``not_plain`` says every downgrade recorded there answered something other
+    than plain data (``Downgrade.not_plain``), which no line prints.
     """
 
     kind: SourceKind
     name: str
     site: Site
     call: str | None = None
+    not_plain: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,3 +92,11 @@ class WhyEntry:
     tries: Tries | None = None
     at_yield: int | None = None
     sources: tuple[Source, ...] | None = None
+
+    def rewritable_losses(self) -> tuple[Source, ...]:
+        """The sources lost or changed at a call a rewrite of its function can answer for: every
+        one but a call whose answers were all not plain data, such as None or an object, which
+        leaves its line to the tool it would have without that call (PYCT-60 ends this)."""
+        return tuple(
+            each for each in self.sources or () if each.kind in LOSS_KINDS and not each.not_plain
+        )

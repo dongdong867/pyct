@@ -38,7 +38,8 @@ def sources(
     at: tuple[int, int],
     lost: Mapping[tuple[int, int], tuple[str, ...]] | None = None,
 ) -> tuple[Source, ...]:
-    origins = Origins(file, lost or {}, step=lambda: None)
+    held = {at: dict.fromkeys(names, False) for at, names in (lost or {}).items()}
+    origins = Origins(file, held, step=lambda: None)
     return origins.of(code_named(file, function), *at)
 
 

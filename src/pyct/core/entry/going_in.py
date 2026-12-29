@@ -19,12 +19,14 @@ _type = type
 class Arguments:
     """A call's arguments besides what the watch wrote: as it was given them, for a function with
     a version in use, each list or dict it changed, by its position among them, a receiver
-    first (`pyct.core.entry.changed_arguments`), and the names of the last ones, which the call
-    passed by keyword."""
+    first (`pyct.core.entry.changed_arguments`), the names of the last ones, which the call
+    passed by keyword, and whether one the watch was writing was not kept, which leaves it none
+    written."""
 
     given: Sequence[object] | None = None
     changed: tuple[tuple[int, object], ...] = ()
     keywords: tuple[str, ...] = ()
+    unkept: bool = False
 
 
 def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:

@@ -226,3 +226,14 @@ def test_a_version_that_ignores_a_keyword_argument_is_refused_with_the_call() ->
     assert reason == (
         "split(',', 'a,b,c', maxsplit=1) was ['a', 'b,c'], the version gave ['a', 'b', 'c']"
     )
+
+
+def test_a_note_in_a_version_s_own_code_gives_no_reason_to_refuse_it() -> None:
+    # the plain list's append takes the tracked value and answers None, which the code reads
+    runs = (call(1, "0b101", (5, True)),)
+
+    reason = checked(
+        "def bin(number):\n    seen = [].append(number)\n    return '0b101'", runs, "bin"
+    )
+
+    assert reason == "its answer on bin(5) is not tracked"

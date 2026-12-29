@@ -10,8 +10,13 @@ holds, with each site that called it, in the order recorded (``CalledFunctions``
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
-A function is skipped with no ask when no run of it kept its values going in, a receiver, a
-lookup's container or an argument pyct cannot write as JSON, when Python converts its answer to a
+A run whose answer is not plain data, as None or an object (``LossRun.unfit``), and a run that
+kept no values going in, as for a receiver, a lookup's container or an argument pyct cannot write
+as JSON, is no run to ask about or to check a version on. A function waits for its turn only once
+it has a run that is neither; one that never does is said skipped once, as the run ends, with why
+its first recorded run is none.
+
+A function is skipped with no ask at its turn when Python converts its answer to a
 plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
 one a version cannot stand for (`pyct.core.entry.in_use.stands_for`), but when that run changed a
 list or dict, whatever its answer. Its ask shows its source, when it is a Python function whose
@@ -43,7 +48,7 @@ CONVERTS = frozenset(
 )
 # why a function whose answer Python converts gets no ask
 CONVERTED = "Python converts its answer"
-# why a function gets no ask when each run of it kept no values going in
+# why a function gets no ask when no run of it kept its values going in
 NO_RECORDED_RUN = "no recorded run"
 
 
@@ -56,24 +61,44 @@ def function_name(run: LossRun) -> str:
 
 @dataclass
 class CalledFunctions:
-    """The functions the run's inputs recorded runs of, in the order first recorded, each with the
-    sites that called it, in the order first recorded, and those that had their turn this run."""
+    """The functions the run's inputs recorded runs of, each with the sites that called it, in the
+    order first recorded, those with a run to ask about, in the order first recorded, and those
+    that had their turn this run."""
 
     sites: dict[str, list[Site]] = field(default_factory=dict)
     turned: set[str] = field(default_factory=set)
+    # the functions with a run to ask about
+    ready: dict[str, None] = field(default_factory=dict)
+    # why the first run that was none to ask about was none, of each function that recorded one
+    aside: dict[str, str] = field(default_factory=dict)
+
+    def never_ready(self) -> list[tuple[str, str]]:
+        """Each function with no run to ask about, with why its first run was none: it waits for
+        no turn and gets no ask."""
+        return [(name, why) for name, why in self.aside.items() if name not in self.ready]
 
     def heard(self, record: InputRecord) -> None:
         """Note each function, and each site that called it, whose first recorded run the input
         holds."""
         for run in record.losses:
-            sites = self.sites.setdefault(function_name(run), [])
+            name = function_name(run)
+            if run.unfit is not None:
+                self.aside.setdefault(name, f"the answer is {run.unfit}")
+                continue
+            # a run with no values still says the site called the function
+            sites = self.sites.setdefault(name, [])
             if run.site not in sites:
                 sites.append(run.site)
+            if run.going_in:
+                self.ready[name] = None
+            else:
+                self.aside.setdefault(name, NO_RECORDED_RUN)
 
     def waiting(self) -> list[str]:
-        """The noted functions that had no turn this run, in the order noted. A function past the
-        token limit whose kept version was looked up and found none had a turn, but stays here."""
-        return [name for name in self.sites if name not in self.turned]
+        """The functions with a run to ask about that had no turn this run, in the order their
+        first such run was noted. A function past the token limit whose kept version was looked
+        up and found none had a turn, but stays here."""
+        return [name for name in self.ready if name not in self.turned]
 
     def calling(self, site: Site) -> str | None:
         """The function the loss site at ``site`` called, or None when no input recorded it."""
@@ -113,11 +138,9 @@ def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
 
 
 def skipped_because(function: AskedFunction) -> str | None:
-    """Why a function gets no ask, or None when it gets one: no run of it kept its values, Python
+    """Why a function with a run gets no ask at its turn, or None when it gets one: Python
     converts its answer, or the first answer it recorded is one a version cannot stand for, when
     that run changed no list or dict."""
-    if not function.runs:
-        return NO_RECORDED_RUN
     if function.name.rsplit(".", 1)[-1] in CONVERTS:
         return CONVERTED
     first = function.runs[0].run

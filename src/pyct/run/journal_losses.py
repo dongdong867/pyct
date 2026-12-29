@@ -30,8 +30,8 @@ from pyct.core.foundation.branch import (
 )
 
 # a recorded run's site's line and column, how many values went in, how many arguments it changed
-# and whether it names a callee
-RUN_HEAD = struct.Struct("<qqIII")
+# whether it names a callee, and whether it holds what an unfit answer was in place of one
+RUN_HEAD = struct.Struct("<qqIIII")
 
 # how a reader makes the one ``Site`` of a place from its file, line and column
 type Sites = Callable[[str, int, int], Site]
@@ -41,19 +41,23 @@ def loss_payload(run: LossRun) -> bytes:
     """A recorded run of a loss site, as its record's payload."""
     site, callee = run.site, run.callee
     fields = [site.file, run.name, run.kind.value, *_written(run.going_in)]
-    answer, *arguments = run.changed
+    # a run whose answer is unfit holds what it was in the answer's field, and no argument
+    answer, *arguments = run.changed or (Changed(ANSWER, run.unfit or ""),)
     fields.append(answer.value)
     fields += [field for each in arguments for field in (each.name, each.value)]
     if callee is not None:
         line = "" if callee.line is None else str(callee.line)
         fields += [callee.module, callee.qualname, callee.file or "", line]
-    head = RUN_HEAD.pack(site.line, site.col, len(run.going_in), len(arguments), callee is not None)
+    named = callee is not None
+    head = RUN_HEAD.pack(
+        site.line, site.col, len(run.going_in), len(arguments), named, run.unfit is not None
+    )
     return head + _joined(fields)
 
 
 def loss_run(payload: bytes, sites: Sites) -> LossRun:
     """A recorded run of a loss site, read from its record's payload."""
-    line, col, going_in, arguments, named = RUN_HEAD.unpack_from(payload)
+    line, col, going_in, arguments, named, unfit = RUN_HEAD.unpack_from(payload)
     file, name, kind, *fields = _fields(payload)
     held = 4 * going_in
     if named not in (0, 1) or len(fields) != held + 1 + 2 * arguments + 4 * named:
@@ -63,9 +67,10 @@ def loss_run(payload: bytes, sites: Sites) -> LossRun:
         )
     ins = _going_in(fields[:held])
     answer, *rest = fields[held:]
-    changed = (Changed(ANSWER, answer), *_arguments(rest[: 2 * arguments]))
+    changed = () if unfit else (Changed(ANSWER, answer), *_arguments(rest[: 2 * arguments]))
     called = _callee(rest[2 * arguments :]) if named else None
-    return LossRun(sites(file, line, col), name, LossKind(kind), ins, changed, called)
+    words = answer if unfit else None
+    return LossRun(sites(file, line, col), name, LossKind(kind), ins, changed, called, words)
 
 
 def _written(going_in: Sequence[GoingIn]) -> list[str]:
