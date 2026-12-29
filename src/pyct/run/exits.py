@@ -4,7 +4,8 @@ kqueue tells of it where the system has kqueue, macOS and the BSDs, and a
 pidfd elsewhere, Linux 5.3 or later. A system that has neither, or refuses
 the call, as an older kernel or a container's syscall filter does, gives no
 notice, and the caller asks the process itself instead. Nothing here reaps
-the process, so its pid stays its own until the caller reaps it.
+the process, so its pid stays its own until the caller reaps it, or the system does, as Linux does
+with SIGCHLD ignored.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ _NO_PIDFD = frozenset({errno.ENOSYS, errno.EPERM})
 
 
 def ends_by(pid: int, instant: float) -> bool | None:
-    """Whether the process ``pid``, one of pyct's not yet reaped, ends by the monotonic ``instant``.
+    """Whether ``pid``, a process pyct started and has not reaped, ends by monotonic ``instant``.
 
     None when the system gives no notice.
     """

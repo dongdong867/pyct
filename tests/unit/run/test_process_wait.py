@@ -189,7 +189,7 @@ def test_a_pidfd_that_fails_otherwise_raises_and_ends_the_process(
 
 
 def gone(pid: int) -> int:
-    """A pidfd_open for a process that ended and was reaped, so has no pidfd to open."""
+    """A pidfd_open that fails with ESRCH, as it does for a process that is gone."""
     raise OSError(errno.ESRCH, os.strerror(errno.ESRCH))
 
 
@@ -217,8 +217,12 @@ def test_a_process_gone_before_the_watch_counts_as_ended(monkeypatch: pytest.Mon
     monkeypatch.delattr(select, "kqueue", raising=False)
     monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
 
-    waited = watched(lambda: exited(3), time.monotonic() + 30)
+    pid = exited(3)
 
+    noticed = exits.ends_by(pid, time.monotonic() + 30)
+    waited = watched(lambda: pid, time.monotonic() + 30)
+
+    assert noticed is True
     assert waited == Waited(signal=None, code=3, killed=False)
 
 
