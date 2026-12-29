@@ -68,7 +68,7 @@ class Endings:
 
     def any_went_past(self, side: Place, endings: tuple[Ending, ...]) -> bool:
         """Whether an input reached the side's test and did not end past it: it did not stop,
-        and caught no raise it could have entered after the test.
+        and caught no raise it could have entered after the test. Which side it took is not asked.
 
         An input that caught such a raise is not counted, even when the raise came before
         the test, as in one input with a bad row and then a good one in a loop: line coverage

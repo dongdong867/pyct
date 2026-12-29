@@ -6,10 +6,9 @@ one the import called; otherwise the line's way, from ``way``, is
 walked in the order the function tests it, and the first place no input
 got past names the cause, when an input reached it. Failing that, a side
 past the deepest place on the way an input reached is named: one shown not
-taken ahead of an ending, and one only knowable ahead of an ending only when
-some input reached its test and did not end past it, and ahead of a yield an
-input was left at
-(``README.md › Rules › the summary line``).
+taken ahead of an ending. One only knowable is passed over when every input
+that reached its test ended past it. A side only knowable is also named ahead
+of a yield an input was left at (``README.md › Rules › the summary line``).
 """
 
 from __future__ import annotations
@@ -277,16 +276,16 @@ class _Walk:
 
     def cause(self, line: int) -> WhyEntry:
         """The first place on the line's way no input got past, else a side shown not taken,
-        else a handler no raise reached, else a side only knowable that some input went past,
-        else the inputs that ended before the line, else the yield an input was left at, else
-        what ``_first_unshown`` picks."""
+        else a handler no raise reached, else a side only knowable whose test an input reached
+        and did not end past, else the inputs that ended before the line, else the yield an
+        input was left at, else what ``_first_unshown`` picks."""
         found = self._on_the_way(line) or self._first_untaken(line, self._shown_untaken)
         if found is not None:
             return found
         if self._no_raise_reached(line):
             return self._entry(Reason.HANDLER)
-        # an input that ended past a test may have taken its side only knowable and not got to
-        # the line that would show it, so the side is named only for an input that did not
+        # a side only knowable is passed over when every input that reached its test ended
+        # past it
         endings = self.endings.before(line)
         found = self._first_untaken(
             line,
