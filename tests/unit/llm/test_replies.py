@@ -16,7 +16,14 @@ def test_the_array_may_sit_in_text_or_a_fence() -> None:
     assert json_items(reply) == ('{"x": 1}', "2")
 
 
-@pytest.mark.parametrize("reply", ["x should be 1234", "[1, 2", '{"x": 1}', "", "[" * 100_000])
+# nested too deep under one "[": json_items reads again from each "[" in a reply
+TOO_DEEP = "[" + '{"x": ' * 100_000
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["x should be 1234", "[1, 2", '{"x": 1}', "", pytest.param(TOO_DEEP, id="nested too deep")],
+)
 def test_a_reply_with_no_array_python_reads_has_none(reply: str) -> None:
     assert json_items(reply) is None
 
