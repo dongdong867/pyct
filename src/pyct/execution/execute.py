@@ -24,6 +24,7 @@ from pyct.execution.tally import Tally, Watch, too_long
 from pyct.results.coverage import Reach
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.record import DowngradeCount
+from pyct.results.test_sides import CodeSides
 
 
 @dataclass(frozen=True)
@@ -63,12 +64,12 @@ class ExecutionContext:
 class ExecutionResult:
     """What one call did: the lines it reached, the forks it took, and how it ended.
 
-    On a failure the lines, forks and facts are those reached before it. ``facts`` are what its
-    path holds beside the forks, each placed after the forks recorded before it. ``reach`` is
-    the functions of the file it entered and the ways their branches went. ``losses`` are the
-    recorded runs of its loss sites, in the order recorded, none with the context's ``losses``
-    off (`pyct.core.entry.losses`), and ``drops`` the called functions' versions dropped in it
-    (`pyct.core.entry.calls_in_use`).
+    On a failure the lines, forks and facts are those reached before it. ``facts`` are what its path
+    holds beside the forks, each placed after the forks recorded before it. ``reach`` is the
+    functions of the file it entered, the ways their branches went and the sides it took at their
+    tests. ``losses`` are the recorded runs of its loss sites, in the order recorded, none with the
+    context's ``losses`` off (`pyct.core.entry.losses`), and ``drops`` the called functions'
+    versions dropped in it (`pyct.core.entry.calls_in_use`).
     """
 
     lines: frozenset[int]
@@ -278,7 +279,8 @@ class _LineTracer:
 
     A code object of the file is entered when one of its lines is first
     seen, or when its first branch event comes: its bytecode is read then,
-    once (``CodeWays``), and each branch event in it is read through that.
+    once (``CodeWays``), and each branch event in it is read through that, and
+    through its tests (``CodeSides``) for the side the event took.
     """
 
     def __init__(self, file: str, tally: Tally) -> None:
@@ -288,6 +290,8 @@ class _LineTracer:
         self.tool_id: int | None = None
         # each code object entered, by id, kept beside its ways so the id stays its own
         self.entered: dict[int, tuple[types.CodeType, CodeWays]] = {}
+        # the tests of each code object entered, by the same id
+        self.tests: dict[int, CodeSides] = {}
         # each branch event already read, by its code's id, test and target: a loop's test
         # reports the same few on every pass, and one seen before costs one lookup
         self.read: set[tuple[int, int, int]] = set()
@@ -320,6 +324,9 @@ class _LineTracer:
         went = self._ways(code).way(test, target)
         if went is not None:
             self.tally.went(*went)
+        side = self.tests[id(code)].side(test, target)
+        if side is not None:
+            self.tally.side(side)
         return None
 
     def _ways(self, code: types.CodeType) -> CodeWays:
@@ -329,5 +336,6 @@ class _LineTracer:
             return known[1]
         ways = CodeWays(code)
         self.entered[id(code)] = (code, ways)
+        self.tests[id(code)] = CodeSides(code, ways.instructions)
         self.tally.enter(ways.lines, ways.branches)
         return ways

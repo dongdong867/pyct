@@ -26,6 +26,7 @@ from pyct.core.foundation.branch import (
 from pyct.results.coverage import Reach
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.record import DowngradeCount
+from pyct.results.test_sides import Side
 
 # the tally of the call running now in this process, if one is
 _LIVE: list[Tally | None] = [None]
@@ -49,16 +50,15 @@ def too_long() -> Failure:
 class Watch(Protocol):
     """Who hears each fact of one call, the moment the call makes it.
 
-    A fork as it is taken, a fact as the path comes to hold it, and a line the
-    first time the call reaches it. A function of the file as the call first
-    enters it, with its lines and branches, and a way a branch went the first
-    time it goes that way. A downgrade comes with its site, its count so far and the places of
-    the arguments a call changed (``Downgrade.changed``): a count of 1 starts an entry, and a
-    higher count means the last entry grew by one. The tally decides what an entry is; a watch
-    only mirrors it. ``bound`` comes once, when the call goes past the forks it
-    keeps, with the words its line ends on. A recorded run of a loss site comes as it is
-    recorded (`pyct.core.entry.losses`), and a called function's version dropped in the call as
-    it is dropped (`pyct.core.entry.calls_in_use`).
+    A fork as it is taken, a fact as the path comes to hold it, and a line the first time the call
+    reaches it. A function of the file as the call first enters it, with its lines and branches, and
+    a way a branch went and a side taken at a test the first time the call goes that way. A
+    downgrade comes with its site, its count so far and the places of the arguments a call changed
+    (``Downgrade.changed``): a count of 1 starts an entry, and a higher count means the last entry
+    grew by one. The tally decides what an entry is; a watch only mirrors it. ``bound`` comes once,
+    when the call goes past the forks it keeps, with the words its line ends on. A recorded run of a
+    loss site comes as it is recorded (`pyct.core.entry.losses`), and a called function's version
+    dropped in the call as it is dropped (`pyct.core.entry.calls_in_use`).
     """
 
     def fork(self, branch: Branch) -> None: ...
@@ -70,6 +70,8 @@ class Watch(Protocol):
     def entered(self, lines: frozenset[int], branches: Mapping[int, frozenset[int]]) -> None: ...
 
     def went(self, line: int, to: int) -> None: ...
+
+    def side(self, side: Side) -> None: ...
 
     def downgrade(
         self, name: str, site: Site, count: int, changed: tuple[int, ...], not_plain: bool
@@ -84,8 +86,8 @@ class Watch(Protocol):
 
 class Tally:
     """What one call did so far: its lines, its forks, its facts and its downgrades, in call order,
-    the functions it entered and the ways their branches went, and the recorded runs of its loss
-    sites.
+    the functions it entered, the ways their branches went and the sides it took at their tests,
+    and the recorded runs of its loss sites.
 
     It is the call's sink, so core pushes forks and downgrades into it, and
     the line tracer feeds it lines. Consecutive downgrades of one name at one
@@ -108,6 +110,7 @@ class Tally:
         self._entered: set[int] = set()
         self._branches: dict[int, frozenset[int]] = {}
         self._went: set[tuple[int, int]] = set()
+        self._sides: set[Side] = set()
         # each fact as the path came to hold it, placed after the forks recorded before it
         self.facts: list[Fact] = []
         # each recorded run of a loss site (`pyct.core.entry.losses`)
@@ -220,12 +223,21 @@ class Tally:
         if self.watch is not None:
             self.watch.went(line, to)
 
+    def side(self, side: Side) -> None:
+        """Keep a side taken at a test. Only its first time reaches the watch."""
+        if side in self._sides:
+            return
+        self._sides.add(side)
+        if self.watch is not None:
+            self.watch.side(side)
+
     def reach(self) -> Reach:
         """What the call reached beyond its lines, so far."""
         return Reach(
             function_lines=frozenset(self._entered),
             branches=dict(self._branches),
             went=frozenset(self._went),
+            sides=frozenset(self._sides),
         )
 
     def go_live(self, *, alone: bool = False, losses_on: bool = False) -> None:

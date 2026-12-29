@@ -82,7 +82,7 @@ class InputRecord:
     ``aim`` is the fork the solver was asked for, and ``mismatch_at`` the
     first position where the run left that plan. A seed is aimed at nothing,
     so both stay ``None``. ``facts`` are what its path held beside the forks,
-    and ``reach`` the functions it entered and the ways their branches went,
+    and ``reach`` what it reached beyond its lines (``results.coverage.Reach``),
     neither of which a line prints.
 
     ``solver_seconds`` is how long the ask that gave the input took, from the

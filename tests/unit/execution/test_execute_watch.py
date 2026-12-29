@@ -6,6 +6,7 @@ from pyct.core.foundation.branch import Branch, Fact, LossRun, Site, VersionDrop
 from pyct.execution.execute import ExecutionContext, execute
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.record import DowngradeCount
+from pyct.results.test_sides import Side
 
 
 class Heard:
@@ -38,6 +39,9 @@ class Heard:
 
     def went(self, line: int, to: int) -> None:
         self.reached.append(("went", line, to))
+
+    def side(self, side: Side) -> None:
+        self.reached.append(("side", side))
 
     def loss(self, run: LossRun) -> None:
         self.told.append(("loss", run))

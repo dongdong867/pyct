@@ -40,6 +40,7 @@ from pyct.core.foundation.branch import (
 from pyct.results.coverage import Reach
 from pyct.results.failure import Failure, FailureKind
 from pyct.results.record import DowngradeCount
+from pyct.results.test_sides import Side
 from pyct.run.journal import (
     BOUNDED,
     CARRY_ON,
@@ -62,6 +63,7 @@ from pyct.run.journal import (
     OPEN,
     PART,
     RECORDS,
+    SIDE,
     START,
     STATE,
     UNENCODABLE,
@@ -72,6 +74,7 @@ from pyct.run.journal import (
     padded,
 )
 from pyct.run.journal_losses import loss_run
+from pyct.run.journal_reach import function_read, side_read
 
 _DECODER = json.JSONDecoder()
 
@@ -102,8 +105,8 @@ class Reading:
     fault: the writer met a fact it could not encode, or a record could not
     be read. ``bound`` says the writer stopped at the bound on what pyct
     keeps for one input, which is the input's own ending. ``reach`` is the
-    functions the call entered and the ways their branches went,
-    ``losses`` the recorded runs of its loss sites, and ``drops`` the called
+    functions the call entered, the ways their branches went and the sides taken at their
+    tests, ``losses`` the recorded runs of its loss sites, and ``drops`` the called
     functions' versions dropped in the call.
     """
 
@@ -229,6 +232,7 @@ class _Facts:
     entered_lines: set[int] = field(default_factory=set)
     entered_branches: dict[int, frozenset[int]] = field(default_factory=dict)
     went: set[tuple[int, int]] = field(default_factory=set)
+    sides: set[Side] = field(default_factory=set)
     # the facts the path holds, each placed after the fork records read before it
     facts: list[Fact] = field(default_factory=list)
     downgrades: list[DowngradeCount] = field(default_factory=list)
@@ -273,7 +277,7 @@ class _Facts:
             self._written(kind, _decoded(payload))
         elif kind == LINE:
             self.lines.add(NUMBER.unpack(payload)[0])
-        elif kind in (ENTERED, WENT):
+        elif kind in (ENTERED, WENT, SIDE):
             self._reached(kind, payload)
         elif kind in (DOWNGRADE, CARRY_ON):
             # the entry before stopped growing when the writer began this one
@@ -290,11 +294,14 @@ class _Facts:
             raise ValueError(f"no record of kind {kind}")
 
     def _reached(self, kind: int, payload: memoryview) -> None:
-        """Add a function the call entered, or a way a branch went."""
+        """Add a function the call entered, a way a branch went, or a side taken at a test."""
         if kind == WENT:
             self.went.add(WAY.unpack(payload))
             return
-        lines, branches = _function(_decoded(payload))
+        if kind == SIDE:
+            self.sides.add(side_read(_decoded(payload)))
+            return
+        lines, branches = function_read(_decoded(payload))
         self.entered_lines.update(lines)
         self.entered_branches.update(branches)
 
@@ -426,7 +433,10 @@ class _Facts:
             problem=problem,
             bound=bound,
             reach=Reach(
-                frozenset(self.entered_lines), dict(self.entered_branches), frozenset(self.went)
+                frozenset(self.entered_lines),
+                dict(self.entered_branches),
+                frozenset(self.went),
+                frozenset(self.sides),
             ),
         )
 
@@ -434,30 +444,6 @@ class _Facts:
 def _decoded(payload: memoryview) -> object:
     """A record's JSON, which the writer wrote as ASCII, read as ``json.loads`` reads its bytes."""
     return _DECODER.decode(str(payload, "utf-8", "surrogatepass"))
-
-
-def _function(value: object) -> tuple[list[int], dict[int, frozenset[int]]]:
-    """A function the call entered, as written: its lines, and each branch line with the lines
-    its ways lead to."""
-    match value:
-        case [list() as lines, list() as branches]:
-            return [_number(line) for line in lines], dict(_branch(item) for item in branches)
-    raise ValueError("an entered function is [lines, branches]")
-
-
-def _branch(value: object) -> tuple[int, frozenset[int]]:
-    """A branch as written: its line, and the lines its ways lead to."""
-    match value:
-        case [line, list() as leads] if leads:
-            return _number(line), frozenset(_number(lead) for lead in leads)
-    raise ValueError("a branch is [line, ways]")
-
-
-def _number(value: object) -> int:
-    """A line number as written. A bool is no line."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
-    raise ValueError("a line is a whole number")
 
 
 def _numbered(value: object) -> tuple[int, list[object]]:

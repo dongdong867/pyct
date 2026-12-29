@@ -22,6 +22,7 @@ from pyct.core.lists.lists import ConcolicList
 from pyct.core.numbers.ints import ConcolicInt
 from pyct.execution.tally import Tally
 from pyct.results.record import DowngradeCount
+from pyct.results.test_sides import JumpTest, Side
 from tests.unit.core.dicts.test_dict_walk_keys import in_the_target
 from tests.unit.core.dicts.test_dicts import decided, tracked
 from tests.unit.interrupted import Interrupt, at_every_line
@@ -60,6 +61,9 @@ class Heard:
 
     def went(self, line: int, to: int) -> None:
         self.told.append(("went", line, to))
+
+    def side(self, side: Side) -> None:
+        self.told.append(("side", side))
 
     def loss(self, run: LossRun) -> None:
         self.told.append(("loss", run))
@@ -188,6 +192,19 @@ def test_a_line_seen_before_is_not_told_again() -> None:
     tally.line(4)
 
     assert heard.told == [("line", 4)]
+
+
+def test_a_side_reaches_the_watch_only_the_first_time() -> None:
+    # two code objects can report one side, as a lambda in a `finally` body's two copies does
+    heard = Heard()
+    tally = Tally(heard)
+    side = Side(JumpTest("f", 1, 2, 4, from_end=0, at_place=1), jumped=True)
+
+    tally.side(side)
+    tally.side(side)
+
+    assert heard.told == [("side", side)]
+    assert tally.reach().sides == {side}
 
 
 def test_an_alarm_between_a_downgrade_s_steps_leaves_the_tally_readable() -> None:
