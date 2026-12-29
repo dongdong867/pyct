@@ -88,18 +88,31 @@ def test_the_timer_is_off_once_the_target_caught_the_alarm() -> None:
     assert settled_then(catch_the_alarm) == 0
 
 
-def early_alarm() -> None:
+def under_the_block() -> None:
+    os.kill(os.getpid(), signal.SIGALRM)
+    for _ in range(1000):
+        pass
+
+
+def outside_the_block_s_frames() -> None:
+    # a frame with a chain of its own, as a greenlet's is, handed to the handler by hand
+    elsewhere = (number for number in ()).gi_frame  # pyrefly: ignore[missing-attribute]
+    deadline_module._owned(signal.SIGALRM, elsewhere)
+
+
+def early_alarm(land: Callable[[], None]) -> None:
     with deadline(time.monotonic() + 60):
         # an earlier block's signal, come late, into a block whose instant is far off
-        os.kill(os.getpid(), signal.SIGALRM)
-        for _ in range(1000):
-            pass
+        land()
         in_block = timer()
     child._EXIT(0 if in_block != OFF and timer() == OFF else 2)
 
 
-def test_an_alarm_before_the_instant_leaves_the_timer_on_until_the_block_ends() -> None:
-    assert settled_then(early_alarm) == 0
+@pytest.mark.parametrize("land", [under_the_block, outside_the_block_s_frames])
+def test_an_alarm_before_the_instant_leaves_the_timer_on_until_the_block_ends(
+    land: Callable[[], None],
+) -> None:
+    assert settled_then(lambda: early_alarm(land)) == 0
 
 
 def ctrl_c_as_the_timer_is_canceled() -> None:

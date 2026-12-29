@@ -147,8 +147,8 @@ class _Owner:
     out, for up to ``_HOLD_AT_MOST``; one that lands where no stop shows waits a few milliseconds
     (``_held_back``). A signal the timer of an earlier block posts late, into a later block,
     comes before that block's instant, since a timer never fires early, and leaves the later
-    block's timer alone. A Ctrl-C that cuts a block's way out short can leave its timer on: the
-    next signal lands outside the block's frames, or once none runs, and switches it off.
+    block's timer alone. A Ctrl-C that cuts a block's way out short can leave its timer on: that
+    timer's next signal lands outside the block's frames, or once none runs, and switches it off.
     """
 
     owns: bool = False
@@ -180,10 +180,10 @@ _BRIEF_HOLD = 0.003
 # the tests that fire the alarm run without coverage, which a raise here can hang
 def _owned(signal_number: int, frame: types.FrameType | None) -> None:  # pragma: no cover
     """SIGALRM's handler in a process that owns it: raise once, only inside a block, in time."""
+    if _OWNER.running and time.monotonic() < _OWNER.at - _EARLY:
+        return
     if not (_OWNER.running and _under(frame, _OWNER.home)):
         signal.setitimer(signal.ITIMER_REAL, 0)
-        return
-    if time.monotonic() < _OWNER.at - _EARLY:
         return
     if _held_back(frame, _OWNER.hold):
         signal.setitimer(signal.ITIMER_REAL, _AGAIN, _RESEND)
