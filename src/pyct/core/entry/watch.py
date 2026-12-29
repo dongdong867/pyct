@@ -33,11 +33,12 @@ only those (`losses.is_plain_data`). Unless the call is a statement by itself, a
 that changed a tracked list or dict, a None answer is a loss too, and so is
 any other that is none of the call's arguments nor its receiver and gives no
 tracked value back, as far as `pyct.core.entry.carried` can tell. No rewrite stands for
-an answer that is not plain: its run says only what it was (`losses.unfit_call`). The loss is a
+an answer that is not plain: its run says what it was, under the call's name, with the tracked
+values going in (`losses.unfit_call`). The loss is a
 downgrade named by the callee as the call writes it, at the call's site, in
 the sink of the call's first tracked value. While a live input records loss
-runs, a judged call keeps its callee and writes each argument as JSON text
-as it is given, its receiver first when its callee is a bound method or a
+runs, a judged call keeps its callee and writes each argument, as JSON text and as
+the call's name takes it, as it is given, its receiver first when its callee is a bound method or a
 method written in C that belongs to an object, while the call has started
 fewer than 3 times in the input, and a loss records its run
 (`pyct.core.entry.losses`). A judged call of a function with a version in use also keeps its
@@ -76,10 +77,10 @@ from typing import cast
 from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
 from pyct.core.entry.carried import MRO_OF, NAMESPACE_OF, may_carry
-from pyct.core.entry.going_in import Arguments, written
+from pyct.core.entry.going_in import Arguments, Written
 from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.foundation import escapes
-from pyct.core.foundation.branch import Downgrade, GoingIn, caller_site
+from pyct.core.foundation.branch import Downgrade, caller_site
 from pyct.core.foundation.package_builtins import binds
 
 # Python's own, which each watched call reads: the target may put others in `builtins` while
@@ -100,18 +101,16 @@ _chain, _islice = itertools.chain, itertools.islice
 
 
 class _Open:
-    """One call that started and has not answered: the frame that started it and the instruction
-    it started at, whether its callee is judged, its first tracked value, how many forks and
-    downgrades the process had recorded when its last argument was in hand, and, while a live
-    input records loss runs, its callee and its arguments as JSON text
-    (`pyct.core.entry.losses`), and, for a function with a version in use, its receiver and
-    arguments as it was given them (`pyct.core.entry.calls_in_use`), and, for a judged call, the
-    place its next argument takes, the constant arguments by place and how many of them that
-    place is past, the place of its first value and whether it checks the tracked
-    lists and dicts it is given, which it does unless its callee is a tracked list's or dict's
-    own method (`pyct.core.entry.changed_arguments`), and the identity of each argument it is
-    given that is not a constant, and whether an argument it was writing as JSON text was not
-    kept."""
+    """One call that started and has not answered: the frame that started it and the instruction it
+    started at, whether its callee is judged, its first tracked value, how many forks and downgrades
+    the process had recorded when its last argument was in hand, and, while a live input records
+    loss runs, its callee and what it writes of its arguments (`pyct.core.entry.going_in.Written`),
+    and, for a function with a version in use, its receiver and arguments as it was given them
+    (`pyct.core.entry.calls_in_use`), and, for a judged call, the place its next argument takes, the
+    constant arguments by place and how many of them that place is past, the place of its first
+    value and whether it checks the tracked lists and dicts it is given, which it does unless its
+    callee is a tracked list's or dict's own method (`pyct.core.entry.changed_arguments`), and the
+    identity of each argument it is given that is not a constant."""
 
     __slots__ = (
         "at",
@@ -129,8 +128,7 @@ class _Open:
         "place",
         "skipped",
         "tracked",
-        "unkept",
-        "values",
+        "written",
     )
 
     def __init__(
@@ -147,8 +145,7 @@ class _Open:
         self.tracked: object = None
         self.count = count
         self.callee: object = None
-        self.values: list[GoingIn] | None = None
-        self.unkept = False
+        self.written: Written | None = None
         self.given: list[object] | None = None
         # identities alone: the caller holds each argument until the call returns
         self.passed: list[int] = []
@@ -202,7 +199,7 @@ def called[Callee](
     frame = sys._getframe(1)
     call = _Open(frame, _judged(callee), escapes.RECORDED[0], constants, keywords)
     if call.judged:
-        call.values = losses.watching(frame, callee)
+        call.written = losses.watching(frame, callee)
         call.callee = callee
         call.checks = not changed_arguments.follows(callee)
         receivers = losses.receivers_of(callee)
@@ -251,11 +248,10 @@ def _pass_constants(call: _Open) -> None:
 
 
 def _keep(call: _Open, value: object) -> None:
-    """Add an argument to those the call keeps: as JSON text, while a live input records loss
+    """Add an argument to those the call keeps: written, while a live input records loss
     runs, and as it went in, for a function with a version in use."""
-    if call.values is not None:
-        call.values = written(call.values, value)
-        call.unkept = call.values is None
+    if call.written is not None:
+        call.written.add(value, _tracked_in(value) is not None)
     if call.given is not None:
         call.given.append(as_it_went_in(value))
 
@@ -333,7 +329,8 @@ def _lose_not_plain(top: _Open, name: str, result: object) -> None:
     for (`pyct.core.entry.losses.unfit_call`). It is a note alone (`Downgrade`), so it goes into
     the sink as it is, past `escapes.lost`: no walk key escapes, and no call around counts it."""
     lost = Downgrade(name=name, site=caller_site(), not_plain=True)
-    losses.unfit_call(lost, top.callee, result)
+    _pass_constants(top)
+    losses.unfit_call(lost, top.callee, result, top.written, top.keywords)
     top.tracked.sink.append(lost)  # pyrefly: ignore[missing-attribute]
 
 
@@ -342,8 +339,10 @@ def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_argumen
     is recorded unless a version in use stood for it."""
     _pass_constants(top)
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
-    arguments = Arguments(top.given, at, top.keywords, top.unkept)
-    got, stood = losses.call_lost(lost, top.values, result, top.callee, arguments)
+    held = top.written
+    values, unkept = (None, False) if held is None else (held.values, held.unkept)
+    arguments = Arguments(top.given, at, top.keywords, unkept)
+    got, stood = losses.call_lost(lost, values, result, top.callee, arguments)
     if changed and not stood:
         changed_arguments.record(changed, top.callee, lost.name)
     return got

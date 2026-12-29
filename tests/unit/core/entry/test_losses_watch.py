@@ -159,7 +159,7 @@ def test_with_the_recording_off_a_watched_loss_records_no_run() -> None:
     assert len(sink) == 1
 
 
-def test_an_answer_no_version_stands_for_is_recorded_once_for_its_site_and_callee() -> None:
+def test_an_answer_no_version_stands_for_is_recorded_once_for_each_call() -> None:
     with live() as sink:
         x = ConcolicInt.made(3, expression="x", sink=sink)
         for turn in range(MOST_RUNS):
@@ -167,8 +167,8 @@ def test_an_answer_no_version_stands_for_is_recorded_once_for_its_site_and_calle
             _ = answer(called(boxed_first)(given(x), given(turn)), "boxed_first")
 
     recorded = [(run.unfit, len(run.going_in)) for run in runs(sink)]
-    # one run for the Nones, then the plain answer's own
-    assert recorded == [("None", 0), (None, 2)]
+    # one run for each None, as each call is another by its `turn`, then the plain answer's own
+    assert recorded == [("None", 1), ("None", 1), (None, 2)]
 
 
 def test_a_bound_method_of_a_receiver_json_cannot_hold_records_a_run_with_no_values() -> None:

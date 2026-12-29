@@ -8,6 +8,7 @@ import dataclasses
 from collections.abc import Sequence
 
 from pyct.core.entry.bases import TRACKED_CLASSES
+from pyct.core.entry.call_names import fixed_text
 from pyct.core.entry.plain_json import json_text
 from pyct.core.entry.recorded import MOST_VALUE
 from pyct.core.foundation.branch import Changed, GoingIn
@@ -38,6 +39,39 @@ def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:
             values.append(GoingIn(f"arg{len(values) + 1}", text, _type(value) in TRACKED_CLASSES))
             return values
     return None
+
+
+class Written:
+    """What a watched call writes of its arguments, as it is given them, while a live input
+    records loss runs: each as JSON text, ``values``, None once one is not kept, which ``unkept``
+    says of an argument past the receiver, and each as the part of the call's name it makes,
+    ``parts``, for an answer that is not plain data (`pyct.core.entry.call_names`)."""
+
+    __slots__ = ("parts", "unkept", "values")
+
+    def __init__(self, receivers: Sequence[object]) -> None:
+        self.values: list[GoingIn] | None = []
+        self.parts: list[GoingIn | str | None] = []
+        self.unkept = False
+        for receiver in receivers:
+            self.values = written([], receiver)
+            self.parts.append(_part(receiver, _type(receiver) in TRACKED_CLASSES))
+
+    def add(self, value: object, holds_tracked: bool) -> None:  # noqa: FBT001
+        """Write an argument, which is or holds a tracked value when ``holds_tracked``."""
+        if self.values is not None:
+            self.values = written(self.values, value)
+            self.unkept = self.values is None
+        self.parts.append(_part(value, holds_tracked))
+
+
+def _part(value: object, holds_tracked: bool) -> GoingIn | str | None:  # noqa: FBT001
+    """An argument as a call's name takes it: a value going in when it is or holds a tracked
+    one, else its text; None when pyct cannot write it down."""
+    if not holds_tracked:
+        return fixed_text(value)
+    values = written([], value)
+    return None if values is None else values[0]
 
 
 def changes_of(

@@ -3,8 +3,9 @@
 
 A loss record holds a recorded run of a loss site (``LossRun``): its site's
 line and column as two i64, how many values went in, how many arguments the
-call changed and whether it names a callee as three u32, then its file, its
-name and its kind, for each value going in its name, ``1`` or ``0`` for
+call changed, whether it names a callee and whether it holds what an unfit
+answer was in place of one as four u32, then its file, its name, its kind,
+its call's name, empty when it has none, for each value going in its name, ``1`` or ``0`` for
 whether it was tracked, the keyword it was passed by or nothing, and its JSON
 text, then the answer's JSON text, for
 each changed argument its name and its JSON text, and, for a callee, its
@@ -40,7 +41,7 @@ type Sites = Callable[[str, int, int], Site]
 def loss_payload(run: LossRun) -> bytes:
     """A recorded run of a loss site, as its record's payload."""
     site, callee = run.site, run.callee
-    fields = [site.file, run.name, run.kind.value, *_written(run.going_in)]
+    fields = [site.file, run.name, run.kind.value, run.call or "", *_written(run.going_in)]
     # a run whose answer is unfit holds what it was in the answer's field, and no argument
     answer, *arguments = run.changed or (Changed(ANSWER, run.unfit or ""),)
     fields.append(answer.value)
@@ -58,7 +59,7 @@ def loss_payload(run: LossRun) -> bytes:
 def loss_run(payload: bytes, sites: Sites) -> LossRun:
     """A recorded run of a loss site, read from its record's payload."""
     line, col, going_in, arguments, named, unfit = RUN_HEAD.unpack_from(payload)
-    file, name, kind, *fields = _fields(payload)
+    file, name, kind, call, *fields = _fields(payload)
     held = 4 * going_in
     if named not in (0, 1) or len(fields) != held + 1 + 2 * arguments + 4 * named:
         raise ValueError(
@@ -70,7 +71,8 @@ def loss_run(payload: bytes, sites: Sites) -> LossRun:
     changed = () if unfit else (Changed(ANSWER, answer), *_arguments(rest[: 2 * arguments]))
     called = _callee(rest[2 * arguments :]) if named else None
     words = answer if unfit else None
-    return LossRun(sites(file, line, col), name, LossKind(kind), ins, changed, called, words)
+    site, lost = sites(file, line, col), LossKind(kind)
+    return LossRun(site, name, lost, ins, changed, called, words, call or None)
 
 
 def _written(going_in: Sequence[GoingIn]) -> list[str]:

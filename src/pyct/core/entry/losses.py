@@ -40,7 +40,8 @@ the run's position among the input's recorded runs of the site. While a version 
 recorded.
 
 A watched call whose answer is not plain data, as None or an object, goes to no version: its
-run says only what the answer was (`unfit_call`).
+run says what the answer was, under the call's name with its fixed arguments written in
+(`pyct.core.entry.call_names`), and holds the tracked values going in (`unfit_call`).
 """
 
 from __future__ import annotations
@@ -52,8 +53,15 @@ import types
 from collections.abc import Callable
 
 from pyct.core.entry import in_use
+from pyct.core.entry.call_names import (
+    DESCRIPTORS,
+    TYPE_MODULE,
+    TYPE_QUALNAME,
+    named_call,
+)
 from pyct.core.entry.going_in import (
     Arguments,
+    Written,
     all_written,
     by_keyword,
     changes_of,
@@ -109,8 +117,8 @@ class _Losses:
         self.calls: dict[tuple[int, int], int] = {}
         # each code a watched call's start is counted by, held so its id stays its own
         self.codes: list[types.CodeType] = []
-        # each site and callee whose unfit answer is recorded
-        self.unfit: set[tuple[Site, Callee | None]] = set()
+        # each site and callee's unfit runs recorded, by what tells one from another
+        self.unfit: dict[tuple[Site, Callee | None], set[object]] = {}
 
 
 _LOSSES = _Losses()
@@ -267,11 +275,10 @@ def receivers_of(callee: object) -> list[object]:
     return [] if owner is None or issubclass(_type(owner), (types.ModuleType, type)) else [owner]
 
 
-def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
-    """A watched call of ``callee`` starts in ``frame``: the list its arguments are written into
-    as the watch is given them, its receiver in first, while the call has started fewer than
-    `MOST_RUNS` times in the live input; else None, which is also the answer when its receiver
-    is not kept."""
+def watching(frame: types.FrameType, callee: object) -> Written | None:
+    """A watched call of ``callee`` starts in ``frame``: what its arguments are written into as
+    the watch is given them, its receiver in first, while the call has started fewer than
+    `MOST_RUNS` times in the live input; else None."""
     if _LOSSES.sink is None:
         return None
     with contextlib.suppress(Exception):
@@ -283,26 +290,45 @@ def watching(frame: types.FrameType, callee: object) -> list[GoingIn] | None:
         if not started:
             _LOSSES.codes.append(code)
         _LOSSES.calls[key] = started + 1
-        receivers = receivers_of(callee)
-        return written([], receivers[0]) if receivers else []
+        return Written(receivers_of(callee))
     return None
 
 
-def unfit_call(lost: Downgrade, callee: object, answer: object) -> None:
+def unfit_call(
+    lost: Downgrade,
+    callee: object,
+    answer: object,
+    written: Written | None,
+    keywords: tuple[str, ...],
+) -> None:
     """Record that a watched call of ``callee`` answered something other than plain data, which
-    no rewrite stands for: a run with what the answer was and no values, once a site and callee
-    in the live input, and outside the count of the site's runs. None while a version runs, whose
-    calls the target does not make."""
+    no rewrite stands for: a run with what the answer was, the call's name and its tracked
+    values going in (`pyct.core.entry.call_names`), each different one once in the live input,
+    outside the count of the site's runs and within `MOST_TEXT`. It has no name and no values
+    when pyct cannot write the call down. Past the call's first starts, ``written`` None, only
+    the first run of a site and callee is recorded, so too with neither. None while a version
+    runs, whose calls the target does not make."""
     sink = _LOSSES.sink
     if sink is None or in_use.USING.forming:
         return
     with contextlib.suppress(Exception):
         found = callee_of(callee)
-        if (lost.site, found) in _LOSSES.unfit:
+        seen = _LOSSES.unfit.get((lost.site, found))
+        if written is None and seen is not None:
             return
-        _LOSSES.unfit.add((lost.site, found))
+        made = None
+        if written is not None and found is not None:
+            made = named_call(callee, found, written.parts, keywords)
+        name, values = made or (None, ())
         words = "None" if answer is None else answer_kind(answer)
-        sink.append(LossRun(lost.site, lost.name, LossKind.CALL, (), (), found, words))
+        seen = _LOSSES.unfit.setdefault((lost.site, found), set())
+        if (words, name, values) in seen:
+            return
+        run = LossRun(lost.site, lost.name, LossKind.CALL, values, (), found, words, name)
+        if _LOSSES.text + size(run) <= MOST_TEXT:
+            seen.add((words, name, values))
+            _LOSSES.text += size(run)
+            sink.append(run)
 
 
 def call_lost(
@@ -432,14 +458,14 @@ def callee_of(callee: object) -> Callee | None:
     else the callee's own type's names."""
     target = callee.__func__ if _type(callee) is types.MethodType else callee  # pyrefly: ignore[missing-attribute]
     kind = _type(target)
-    if kind is types.FunctionType or kind in _DESCRIPTORS:
+    if kind is types.FunctionType or kind in DESCRIPTORS:
         return _named_by_identity(target)
     if issubclass(kind, types.BuiltinFunctionType):
         owner = target.__self__  # pyrefly: ignore[missing-attribute]
         module = target.__module__ or _type(owner).__module__  # pyrefly: ignore[missing-attribute]
         return Callee(str(module), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
     named = target if issubclass(kind, type) else kind
-    return Callee(_TYPE_MODULE(named), _TYPE_QUALNAME(named))
+    return Callee(TYPE_MODULE(named), TYPE_QUALNAME(named))
 
 
 @functools.lru_cache(maxsize=1024)
@@ -452,21 +478,12 @@ def _named_by_identity(target: object) -> Callee:
         qualname = target.__qualname__  # pyrefly: ignore[missing-attribute]
         return Callee(str(module), str(qualname), code.co_filename, code.co_firstlineno)
     owner = target.__objclass__  # pyrefly: ignore[missing-attribute]
-    return Callee(_TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
-
-
-# the methods written in C that a class holds, which name the class they belong to
-_DESCRIPTORS = frozenset(
-    {types.MethodDescriptorType, types.WrapperDescriptorType, types.ClassMethodDescriptorType}
-)
-# a class's module and qualified name, read as `type` keeps them, past any metaclass's lookup
-_TYPE_MODULE = type.__dict__["__module__"].__get__
-_TYPE_QUALNAME = type.__dict__["__qualname__"].__get__
+    return Callee(TYPE_MODULE(owner), str(target.__qualname__))  # pyrefly: ignore[missing-attribute]
 
 
 def size(run: LossRun) -> int:
     """What a run counts against `MOST_TEXT`: the characters of its file,
-    its name, its kind, its names, keywords and values and its callee's names,
+    its name, its kind, its call's name, its names, keywords and values and its callee's names,
     `RUN_COUNT` for the run and `VALUE_COUNT` for each value."""
     values = [(each.name, each.value) for each in run.going_in]
     values += [(each.name, each.value) for each in run.changed]
@@ -475,5 +492,5 @@ def size(run: LossRun) -> int:
     callee = run.callee
     named = 0 if callee is None else len(callee.module) + len(callee.qualname)
     named += 0 if callee is None or callee.file is None else len(callee.file) + 20
-    fixed = RUN_COUNT + len(run.site.file) + len(run.name) + len(run.kind)
+    fixed = RUN_COUNT + len(run.site.file) + len(run.name) + len(run.kind) + len(run.call or "")
     return fixed + counted + named

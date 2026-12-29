@@ -10,11 +10,11 @@ holds, with each site that called it, in the order recorded (``CalledFunctions``
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
-A run whose answer is not plain data, as None or an object (``LossRun.unfit``), and a run that
-kept no values going in, as for a receiver, a lookup's container or an argument pyct cannot write
-as JSON, is no run to ask about or to check a version on. A function waits for its turn only once
-it has a run that is neither; one that never does is said skipped once, as the run ends, with why
-its first recorded run is none.
+A run whose answer is not plain data, as None or an object (``LossRun.unfit``), whatever values
+it holds, and a run that kept no values going in, as for a receiver, a lookup's container or an
+argument pyct cannot write as JSON, is no run to ask about or to check a version on. A function
+waits for its turn only once it has a run that is neither; one that never does is said skipped
+once, as the run ends, with why its first recorded run is none.
 
 A function is skipped with no ask at its turn when Python converts its answer to a
 plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
@@ -122,12 +122,13 @@ class AskedFunction:
 
 
 def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
-    """The function ``name`` with its runs in the records, oldest first."""
+    """The function ``name`` with its runs in the records that answered plain data, oldest
+    first."""
     found = [
         (number, each)
         for number, record in enumerate(records, start=1)
         for each in record.losses
-        if function_name(each) == name
+        if function_name(each) == name and each.unfit is None
     ]
     runs = tuple(
         CompleteRun(number, AskedRun(each.going_in, each.changed))

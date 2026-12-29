@@ -252,7 +252,10 @@ class LossRun:
     with the answer's JSON text. A watched call's run names its callee.
 
     A run with ``unfit`` set records a call whose answer was not plain data, by what it was,
-    such as ``None`` or ``a Decimal``: it names the callee and holds no value and no answer."""
+    ``None`` or an object's words such as ``a Decimal``: it names the callee and holds no answer.
+    ``call`` is the call with its fixed arguments written in and ``_`` for each tracked one, such
+    as ``re.match('a+b', _)``, and ``going_in`` holds the tracked ones alone, in the order of
+    those ``_``. A run with no ``call`` holds no value (`pyct.core.entry.call_names`)."""
 
     site: Site
     name: str
@@ -261,6 +264,7 @@ class LossRun:
     changed: tuple[Changed, ...]
     callee: Callee | None = None
     unfit: str | None = None
+    call: str | None = None
 
 
 class DropReason(StrEnum):

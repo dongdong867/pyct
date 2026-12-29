@@ -3,6 +3,7 @@ and it never takes the room of the input's own facts nor stops the writer. A los
 formula crosses it among the input's own facts. An input forked or in a fresh interpreter hands its
 loss runs to pyct's process when the run records them, and none when it does not."""
 
+import dataclasses
 import struct
 
 import pytest
@@ -65,11 +66,16 @@ def test_a_loss_run_reads_back_as_it_was_written_among_the_other_facts() -> None
 
 def test_a_run_whose_answer_is_unfit_reads_back_with_what_it_was() -> None:
     unfit = LossRun(SITE, "re.match", LossKind.CALL, (), (), Callee("re", "match"), "None")
+    named = dataclasses.replace(
+        unfit, going_in=(GoingIn("arg1", '"ab"', tracked=True),), call="re.match('é', _)"
+    )
     buffer = bytearray(RECORDS + 8192 + ROOM)
+    writer = JournalWriter(buffer, runs=ROOM)
 
-    JournalWriter(buffer, runs=ROOM).loss(unfit)
+    writer.loss(unfit)
+    writer.loss(named)
 
-    assert read(buffer).losses == (unfit,)
+    assert read(buffer).losses == (unfit, named)
 
 
 def test_a_keyword_argument_s_name_crosses_the_journal() -> None:

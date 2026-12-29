@@ -2,6 +2,7 @@
 run of, and asks for a version of each once per run, in the order noted, while it can still ask,
 skipping the functions a version cannot stand for; given records made by hand."""
 
+import dataclasses
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
@@ -335,3 +336,17 @@ def test_a_site_whose_runs_kept_no_values_names_its_function_once_another_keeps_
     # no turn is waited for until a run keeps values; then both sites wait with the function
     assert before is Outcome.GAVE_UP
     assert summaries.calls.came(without) is summaries.calls.came(with_values) is Outcome.SKIPPED
+
+
+def test_an_unfit_run_with_values_is_none_of_the_calls_asked_about() -> None:
+    held = (GoingIn("arg1", "[9]", tracked=True),)
+    named = dataclasses.replace(unfit("None"), going_in=held, call="helper.grow(_)")
+    fake = Fake()
+    summaries = tool(fake, [])
+    records = [record(grown(kept=True), named)]
+
+    summaries.between(heard(summaries, records))
+    summaries.close()
+
+    [request] = fake.requests
+    assert request.calls == ("grow([1]) -> 7",)
