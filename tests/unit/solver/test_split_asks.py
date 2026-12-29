@@ -13,7 +13,7 @@ from pyct.solver.answer import Sat, Unsat
 from pyct.solver.cvc5 import solve
 from pyct.solver.lists import Origin
 from pyct.solver.render import program
-from tests.unit.solver.agreement import needs_cvc5
+from tests.unit.solver.agreement import LONG_SOLVE_SECONDS, needs_cvc5
 from tests.unit.solver.test_render import fork
 
 
@@ -119,9 +119,9 @@ def test_the_last_of_many_lines_is_read_where_the_input_s_count_puts_it() -> Non
     )
     seed = Seed.of({"s": "a\n" * 12})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
-    # chosen among every count up to 14 this ran past the limit; read where the input's own
+    # chosen among every count up to 14 this ran past 10 s; read where the input's own
     # twelve lines put it, cvc5 answers
     assert isinstance(answer, Sat), answer
     assert str(apply(seed, answer.model).args["s"]).splitlines()[-1] == "z"
@@ -137,7 +137,7 @@ def test_the_last_of_several_lines_is_flipped(count: int) -> None:
     )
     seed = Seed.of({"s": "a\n" * (count - 1) + "x"})
 
-    answer = solve(path, seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # read first where the input's own count puts the last line, which answers
     assert isinstance(answer, Sat), answer
@@ -222,7 +222,7 @@ def test_a_piece_from_the_end_of_a_separator_split_is_answered(
         path.append(fork(["==", ["len", split], "n"], taken=True))
     seed = Seed.of({"s": text, "n": 0})
 
-    answer = solve(tuple(path), seed.leaves, 10.0, seed.lists, seed.values)
+    answer = solve(tuple(path), seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # read where the input's own count puts it, and a count tied by one replace term
     assert isinstance(answer, Sat), answer
@@ -293,11 +293,10 @@ def test_the_last_line_is_read_at_the_count_the_forks_allow_nearest_the_input_s(
     )
     seed = Seed.of({"s": "a\n" * 11 + "x"})
 
-    # about 4 s on a quiet 530Lab, past 10 s at a third of a thread
-    answer = solve(path, seed.leaves, 30.0, seed.lists, seed.values)
+    answer = solve(path, seed.leaves, LONG_SOLVE_SECONDS, seed.lists, seed.values)
 
     # twelve lines, moved to ten or kept, where a count walked beside the last line ran past
-    # the limit
+    # 10 s
     assert isinstance(answer, Sat), answer
     text = str(apply(seed, answer.model).args["s"]).splitlines()
     assert text[-1] == "end" and (len(text) > number) is taken, text

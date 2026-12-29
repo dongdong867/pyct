@@ -24,6 +24,11 @@ SITE = Site("m.py", 2, 7)
 
 needs_cvc5 = pytest.mark.skipif(shutil.which("cvc5") is None, reason="cvc5 is not installed")
 
+# the limit of one solve that takes over a second on a quiet Mac and whose answer the test needs:
+# those of 4 s there ran past 10 s on a busy 530Lab. Under the 60 s a test gets, so a test makes
+# one such solve
+LONG_SOLVE_SECONDS = 40.0
+
 # the characters random fixed strings are made of: ASCII letters, the edges of what cvc5 holds,
 # a letter past ASCII, a lone surrogate and an emoji
 ALPHABET = ["a", "b", "z", "\x00", "\x7f", "é", "\ud800", "\U0001f600", "\U0002ffff"]

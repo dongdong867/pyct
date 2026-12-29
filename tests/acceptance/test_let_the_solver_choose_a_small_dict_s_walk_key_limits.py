@@ -6,6 +6,7 @@ a walk the target grows raises as Python does. Each test runs pyct through the c
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -101,21 +102,35 @@ def test_falls_back_when_chosen_keys_are_given_up() -> None:
     reached(input_lines(result.stdout))
 
 
+# `int_only` with a flag that takes any value: only the first key is then read before line 5
+INT_ONLY_FROM = """\
+def int_only_from(d: dict[int, int], any_value: bool):
+    least = -1 if any_value else 5
+    for k in d:
+        if d[k] > least:
+            if 1 not in d:
+                return 1
+    return 0
+"""
+
+
 # let-the-solver-choose-a-small-dict-s-walk-key-falls-back-past-one-second
-@pytest.mark.serial
-@pytest.mark.timeout(110)
-def test_falls_back_past_one_second() -> None:
-    # 21 chosen keys in 100 int keys would run past the second the ask with chosen keys gets, as
-    # 11 do, so the step guard skips it: the line-11 flip at pass 20. The run ends once every
-    # line is covered, after about 180 inputs: 10 to 20 s on a loaded Mac
-    seed = led_by_zeros(20, keys=100)
-    result = run_pyct(f"{SETTLED}::int_only", seed, "--budget", "80", timeout=100)
+def test_falls_back_past_one_second(tmp_path: Path) -> None:
+    # 21 chosen keys in 100 int keys would run past the second the ask with chosen keys gets, so
+    # the step guard skips it: the line-5 flip at pass 20. With the flag on, that flip chooses one
+    # key, in 0.04 s on a quiet Mac. `int_only` itself reaches such a flip by way of asks that
+    # take most of that second, and two that run past it end the asks with chosen keys there, so a
+    # busy machine lost the line
+    file = tmp_path / "flagged.py"
+    file.write_text(INT_ONLY_FROM)
+    seed = json.dumps({**json.loads(led_by_zeros(20, keys=100)), "any_value": False})
+    result = run_pyct("flagged::int_only_from", seed, "--budget", "30", cwd=tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert f"missed {F}:11:15 unknown" in missed_lines(result.stderr)
-    assert (11, 15, "timeout") not in misses_of(result.stdout)
+    assert f"missed {file}:5:15 unknown" in missed_lines(result.stderr)
+    assert (5, 15, "timeout") not in misses_of(result.stdout)
     lines = input_lines(result.stdout)
-    assert 12 in covered(lines, F)
+    assert 6 in covered(lines, str(file))
     reached(lines)
 
 

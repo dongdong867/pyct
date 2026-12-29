@@ -89,6 +89,7 @@ def _declared_program(values: list[tuple[str, str]]) -> list[str]:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_title_and_swapcase() -> None:
     rng = random.Random(0)
     # most within the characters written one by one, and some past them into the declared rest
