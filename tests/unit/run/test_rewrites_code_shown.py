@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from pyct.llm.rewrites import request_text
+from pyct.results.llm_asks import AskCost, Unanswered, Why
 from tests.acceptance.llm_rewrites import (
     FakeRewrites,
     one_thread,  # noqa: F401
@@ -163,13 +164,14 @@ def test_a_request_says_a_parameter_the_input_leaves_out_stays_at_its_default() 
 
 def test_a_parameter_tested_for_none_is_asked_about_once_in_the_whole_run() -> None:
     seed = {"value": "a", "n": 0}
-    unread, impossible = FakeRewrites(["no idea"]), FakeRewrites(["impossible"])
+    unanswered = FakeRewrites([Unanswered(Why.TIMED_OUT, "timed out", AskCost(1))])
+    impossible = FakeRewrites(["impossible"])
 
-    run_rewrites("code_shown::looped", seed, unread, LONG)
+    run_rewrites("code_shown::looped", seed, unanswered, LONG)
     run_rewrites("code_shown::looped", seed, impossible, LONG)
 
-    # a moment asks 4 times, so more asks than that come of later moments
-    assert len(unread.requests) > 4
+    # an ask with no answer ends its moment's tries, so more asks than one come of later moments
+    assert len(unanswered.requests) > 1
     [request] = impossible.requests
     assert (request.condition.text, request.condition.side) == ("value is None", True)
     assert request.answer == "no fork"
