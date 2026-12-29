@@ -136,12 +136,19 @@ def refused(pid: int) -> int:
     raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
 
 
+def invalid(pid: int) -> int:
+    """A pidfd_open that fails with EINVAL, as Linux before 6.16 can for a process that is gone."""
+    raise OSError(errno.EINVAL, os.strerror(errno.EINVAL))
+
+
 def forbidden(pid: int) -> int:
     """A pidfd_open that fails for a reason other than a missing or refused call."""
     raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
 
 
-@pytest.mark.parametrize("pidfd_open", [refused, None], ids=["refused", "missing"])
+@pytest.mark.parametrize(
+    "pidfd_open", [refused, invalid, None], ids=["refused", "invalid", "missing"]
+)
 @pytest.mark.parametrize(
     ("seconds", "limit", "expected"),
     [
@@ -229,6 +236,16 @@ def test_a_process_gone_before_the_watch_counts_as_ended(monkeypatch: pytest.Mon
 def test_a_process_reaped_before_the_watch_is_no_child(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delattr(select, "kqueue", raising=False)
     monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
+
+    with pytest.raises(ChildProcessError):
+        watched(reaped, time.monotonic() + 30)
+
+
+def test_a_reaped_process_pidfd_open_calls_invalid_is_no_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", invalid, raising=False)
 
     with pytest.raises(ChildProcessError):
         watched(reaped, time.monotonic() + 30)
