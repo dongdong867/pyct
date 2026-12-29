@@ -123,7 +123,7 @@ def test_a_build_of_two_inputs_is_kept_as_the_only_ones() -> None:
 def test_a_build_of_one_input_fails_each_try_and_keeps_nothing() -> None:
     fake = Numbered(builds={"s": constant})
 
-    assert fake.tried() == Tried(False, True)
+    assert fake.tried() == Tried(False, True, all_failed=True)
 
     assert failed(fake) == [SAME_INPUT] * ASKS
     assert fake.values() == ["0"] * ASKS
@@ -230,7 +230,7 @@ def test_a_nan_is_the_same_input_as_a_nan() -> None:
     nan = math.nan
     fake = Numbered(builds={"s": lambda n: (n * nan, ["*", ["float", "n"], nan])})
 
-    assert fake.tried() == Tried(False, True)
+    assert fake.tried() == Tried(False, True, all_failed=True)
 
     assert failed(fake) == [SAME_INPUT] * ASKS
 

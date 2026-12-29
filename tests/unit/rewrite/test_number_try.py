@@ -184,7 +184,7 @@ def test_a_term_on_one_built_parameter_is_enough() -> None:
 def test_a_build_with_no_term_fails_each_try_on_its_first_solver_ask(given: GivenUp) -> None:
     fake = Fake(build_run=NO_TERM)
 
-    assert tried(fake, given) == Tried(False, True)
+    assert tried(fake, given) == Tried(False, True, all_failed=True)
 
     failed = [note for note in fake.notes if isinstance(note, RewriteFailed)]
     assert [note.reason for note in failed] == [FOLLOWS_NOTHING] * ASKS

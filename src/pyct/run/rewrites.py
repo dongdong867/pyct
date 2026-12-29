@@ -11,7 +11,13 @@ whose value was not lost at a call, in line order, one condition at a time,
 and ask about each up to 4 times (``pyct.rewrite.tries``). A reply of
 ``impossible`` ends the asks about that condition and side for the rest of the
 run: each later moment gets ``impossible`` back for it, unasked and unsaid.
-The solver still tries its fork, since the model can be wrong. A ``no fork``
+The solver still tries its fork, since the model can be wrong. When all 4
+tries about a condition and side failed, a later moment asks about it again
+only once its first request differs from the one those tries began with, such
+as when the solver has since given up on a condition that recorded no fork.
+While the two are equal it is skipped, unasked and unsaid. Tries that ended
+early, such as on an ask that got no answer, do not count as all failed, so
+the same request is asked again. A ``no fork``
 entry is asked about from the first input in run order that ran its
 condition's line, its path that input's forks; with no such input it is
 given up, said, unasked. An ask that got no answer is said and ends that
@@ -64,7 +70,7 @@ from pyct.rewrite.kept import Kept
 from pyct.rewrite.notes import RewriteDropped, RewriteGivenUp, RewriteNote
 from pyct.rewrite.number import BUILD
 from pyct.rewrite.number_try import BuildRun
-from pyct.rewrite.provider import RewriteProvider
+from pyct.rewrite.provider import RewriteProvider, RewriteRequest
 from pyct.rewrite.request import About
 from pyct.rewrite.tries import Asking, Tried
 from pyct.run.code_context import code_around, function_around
@@ -94,8 +100,9 @@ NO_INPUT_RAN = "no input ran the condition"
 
 class Rewrites(Asker):
     """The rewrites tool for one run: the picks whose asks gave up, by condition, the rewrites
-    kept, the conditions the model called impossible, the conditions the last pass's kept rewrites
-    stood in for, and the solves the tries made."""
+    kept, the conditions the model called impossible, the first request of the latest tries that
+    all failed, by condition, the conditions the last pass's kept rewrites stood in for, and the
+    solves the tries made."""
 
     kind = Kind.REWRITES
 
@@ -113,6 +120,7 @@ class Rewrites(Asker):
         self.given_up: dict[Condition, GivenUp] = {}
         self.kept = Kept(target.self_name)
         self.impossible: set[Condition] = set()
+        self.all_failed: dict[Condition, RewriteRequest] = {}
         self._used: tuple[Condition, ...] = ()
         self._solves: list[tuple[Answer, float]] = []
         context = execution_context(target)
@@ -126,32 +134,42 @@ class Rewrites(Asker):
         return not self.limit.reached
 
     def take(self, entries: tuple[WhyEntry, ...], moment: Moment) -> Handled:
-        """Ask about each entry's condition in turn, but one called impossible, at this moment or
-        an earlier one; ``took``, ``gave up``, ``skipped`` or ``impossible`` each."""
+        """Ask about each entry's condition in turn, but one ``_to_ask`` gives an outcome
+        unasked; ``took``, ``gave up``, ``skipped`` or ``impossible`` each."""
         outcomes: list[Outcome] = []
         asked = False
         for entry in entries:
-            if entry.condition in self.impossible:
-                outcomes.append(Outcome.IMPOSSIBLE)
+            asking = self._to_ask(entry, moment.run)
+            if isinstance(asking, Outcome):
+                outcomes.append(asking)
                 continue
-            if self.limit.reached or not going(moment.run):
-                outcomes.append(Outcome.SKIPPED)
-                continue
-            given = self._given(entry, moment.run)
-            if isinstance(given, Outcome):
-                outcomes.append(given)
-                continue
-            tried = self._asking(given).tries(
-                _Around(moment.run, self.told, self.building, self._solves)
-            )
+            tried = asking.tries(_Around(moment.run, self.told, self.building, self._solves))
             asked = asked or tried.asked
-            outcomes.append(self._outcome(given.condition, tried))
+            outcomes.append(self._outcome(asking, tried))
         return Handled(tuple(outcomes), asked)
 
     def tally(self) -> SolverTally | None:
         """The solves the tries made this run, by answer, or None when they made none. A pass's
         ask, a kept rewrite's included, is never among them."""
         return solver_tally(self._solves)
+
+    def _to_ask(self, entry: WhyEntry, run: Running) -> Asking | Outcome:
+        """The tries an entry's condition gets, or its outcome with none: ``impossible`` for one
+        called so, at this moment or an earlier one, ``skipped`` once the run or its tokens are
+        spent, what ``_given`` says of one with nothing to ask about, and ``skipped`` for one
+        whose first request is still the one its tries all failed on."""
+        if entry.condition in self.impossible:
+            return Outcome.IMPOSSIBLE
+        if self.limit.reached or not going(run):
+            return Outcome.SKIPPED
+        given = self._given(entry, run)
+        if isinstance(given, Outcome):
+            return given
+        asking = self._asking(given)
+        failed = self.all_failed.get(given.condition)
+        if failed is not None and failed == asking.first_request:
+            return Outcome.SKIPPED
+        return asking
 
     def _given(self, entry: WhyEntry, run: Running) -> GivenUp | Outcome:
         """What an entry's tries are about: the plan kept for a ``not taken`` entry's condition,
@@ -248,10 +266,12 @@ class Rewrites(Asker):
         parameters = tuple(given.origin.args)
         return Asking(self.provider, given, about, parameters, self.kept, target.self_class)
 
-    def _outcome(self, condition: Condition, tried: Tried) -> Outcome:
+    def _outcome(self, asking: Asking, tried: Tried) -> Outcome:
         """What the tries come to, said: an ask that got no answer is skipped, once the token
-        limit is reached, by a reply or a refused ask, no tool asks again, and a condition the
-        model called impossible is kept as such."""
+        limit is reached, by a reply or a refused ask, no tool asks again, a condition the model
+        called impossible is kept as such, and the first request of tries that all failed is kept
+        for later moments to compare theirs with."""
+        condition = asking.given.condition
         if tried.spent:
             self.limit.reach()
         unanswered = tried.unanswered
@@ -264,6 +284,8 @@ class Rewrites(Asker):
         if tried.impossible:
             self.impossible.add(condition)
             return Outcome.IMPOSSIBLE
+        if tried.all_failed:
+            self.all_failed[condition] = asking.first_request
         if tried.took:
             return Outcome.TOOK
         return Outcome.SKIPPED if tried.ended is not None else Outcome.GAVE_UP
