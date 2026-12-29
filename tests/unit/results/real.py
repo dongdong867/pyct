@@ -1,7 +1,8 @@
 """One input of a why test, run for real: what the analysis reads is what the call recorded.
 
-The module is compiled as pyct's import hook compiles it, and each call's values are ones pyct
-does not track, so it records the sides its tests took and no fork.
+The module is compiled as pyct's import hook compiles it. The values a call writes out are ones
+pyct does not track, so it records the sides its tests took; the values in ``args`` it tracks, so
+it records their forks too.
 """
 
 import asyncio
@@ -49,8 +50,9 @@ async def get(value: object) -> object:
     return value
 
 
-def real(file: str, call: str) -> Walked:
-    """One input: ``call``, evaluated for real against the module in ``file``."""
+def real(file: str, call: str, **args: object) -> Walked:
+    """One input: ``call``, evaluated for real against the module in ``file``, which reads each of
+    ``args`` as a value pyct tracks."""
     names: dict[str, object] = {
         "asyncio": asyncio,
         "contextlib": contextlib,
@@ -61,6 +63,10 @@ def real(file: str, call: str) -> Walked:
         "LOCK": Lock(),
     }
     exec(substituted_code(Path(file).read_bytes(), file), names)
-    result = execute(ExecutionContext(fn=lambda: eval(call, names), file=file), {})
+
+    def run(**tracked: object) -> object:
+        return eval(call, {**names, **tracked})
+
+    result = execute(ExecutionContext(fn=run, file=file), args)
     failed = result.failure is not None
     return Walked(result.branches, failed, result.lines, result.facts, result.reach.sides)

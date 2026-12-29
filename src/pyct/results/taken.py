@@ -3,7 +3,9 @@ which of its sides an input took.
 
 The sides each input recorded say both (``results.test_sides``). A test the record says
 nothing about, such as one an input ran in code pyct cannot match with the source's, is
-read from the forks recorded at its site, and with none it is not named.
+read from the forks recorded at its site, and with none it is not named. Where a test has a
+recorded side, the record alone says its sides: an operation can record forks at that place
+that are not the test's, as a join's length checks are.
 """
 
 from __future__ import annotations
@@ -38,6 +40,24 @@ class Taken:
         """The side nodes these sides took."""
         pace = self._flow.pace
         return frozenset(node for side in pace.each(sides) for node in self._nodes.get(side, ()))
+
+    def proving(self, forks: Iterable[Fork]) -> tuple[Fork, ...]:
+        """The forks that can prove a side: those at no site where a test has a recorded side.
+        A raising fork's site is an operation's, which no record names, so each one is kept."""
+        return tuple(
+            fork
+            for fork in self._flow.pace.each(forks)
+            if (fork[0], fork[1], fork[3]) not in self._recorded_sites
+        )
+
+    @functools.cached_property
+    def _recorded_sites(self) -> frozenset[Site]:
+        steps = self._flow.sides()
+        return frozenset(
+            _test(steps[node])[0]
+            for side in self._flow.pace.each(self._sides)
+            for node in self._nodes.get(side, ())
+        )
 
     def untaken(self, node: int) -> bool:
         """Whether the node's test ran and no input took this side of it, asked once the sides
@@ -74,7 +94,11 @@ class Taken:
             if step.jump is None:
                 continue
             test = self._flow.tests.test_at(step.jump.offset)
-            if test is None or ran.get(_place(test), test.at_place) == test.at_place:
+            # a test that reads nothing before it, as an `any` written out has several of,
+            # shows no copy: the written-out `any` of a `finally` body shows by its first test
+            if test is None or not _reads(step):
+                continue
+            if ran.get(_place(test), test.at_place) == test.at_place:
                 continue
             held = copies.setdefault(_test(step), set())
             held.add(step.jump.offset)
@@ -87,8 +111,7 @@ class Taken:
         """The sides an input took at each test, read once, when first asked: after the sides of
         each `in` and `is` test are read as they are named.
 
-        A fork at a site says a side too, where the site holds one test or the record says
-        nothing about any test there.
+        A fork at a site says a side too, where the record says nothing about any test there.
         """
         steps = self._flow.sides()
         taken: dict[Test, set[bool]] = {}
@@ -101,7 +124,7 @@ class Taken:
             for node in self._nodes.get(side, ()):
                 taken.setdefault(_test(steps[node]), set()).add(steps[node].side)
         for site, tests in self._flow.pace.each(at_site.items()):
-            if len(tests) == 1 or not any(taken[test] for test in tests):
+            if not any(taken[test] for test in tests):
                 for test in tests:
                     taken[test] |= self._forks.get(site, set())
         return taken
@@ -110,6 +133,11 @@ class Taken:
 def _test(step: Step) -> Test:
     value = () if step.jump is None else step.jump.value
     return (step.line, step.col, step.raising), value
+
+
+def _reads(step: Step) -> bool:
+    """Whether the step's test has an instruction before it that made its value."""
+    return step.jump is not None and len(step.jump.value) > 1
 
 
 def _place(test: JumpTest) -> tuple[object, ...]:

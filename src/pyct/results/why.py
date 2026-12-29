@@ -21,7 +21,7 @@ import logging
 import time
 import types
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pyct.core.foundation.branch import Branch, Fact, ForkSite, Site
 from pyct.results.blocks import owners
@@ -266,10 +266,11 @@ class _Walk:
         # each `in` and `is` test's sides read as the forks recorded there, before any is marked
         inputs = [(taken.nodes(one.sides), one.forks) for one in each(seen.inputs)]
         flow.swap(against_the_forks(flow, seen.heads, inputs, seen.own))
-        passed = flow.marked(seen.covered, forks, taken.nodes(sides))
+        passed = flow.marked(seen.covered, taken.proving(forks), taken.nodes(sides))
         stops = flow.stops(flow.ran(seen.covered, passed), taken.untaken)
         forked = frozenset((line, col, is_raising) for line, col, _, is_raising in each(forks))
-        endings = Endings(flow, seen.inputs, passed, taken.nodes, seen.run.late)
+        proved = tuple(replace(one, forks=taken.proving(one.forks)) for one in each(seen.inputs))
+        endings = Endings(flow, proved, passed, taken.nodes, seen.run.late)
         return cls(seen, code, flow, stops, forked, endings)
 
     def cause_of(self, line: int) -> WhyEntry:

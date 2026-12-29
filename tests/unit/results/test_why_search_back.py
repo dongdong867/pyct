@@ -115,6 +115,17 @@ SEARCHED_BACK: dict[str, tuple[str, list[str], dict[int, At | Reason]]] = {
         ["f(5)"],
         {6: (5, 11, True), 7: Reason.ENDED_BEFORE},
     ),
+    # 3.14 writes the any() out in place, with tests of its own at the statement's column
+    "an any() that was never true": (
+        """\
+        def f(d):
+            if any(d for _ in (1,)):
+                return 1
+            return 0
+        """,
+        ["f(False)"],
+        {3: (2, 7, True)},
+    ),
     "a plain and": (
         """\
         def f(a, b):
