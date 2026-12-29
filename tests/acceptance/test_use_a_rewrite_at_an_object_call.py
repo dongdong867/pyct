@@ -39,6 +39,17 @@ def matches(s):
 
 
 MATCHES = rewrite("a", "b")
+# right for the texts its own two forks give, with no loop, so a run's forks come to an end
+TWO_STARTS = """\
+```python
+def matches(s):
+    if s.startswith("ab"):
+        return True
+    if s.startswith("aab"):
+        return True
+    return None
+```
+"""
 # wrong for a text that starts with `a` and has no `b` after
 STARTS_WITH_A = """\
 ```python
@@ -95,8 +106,8 @@ def test_from_no_match_the_run_reaches_the_line_of_a_match(tmp_path: Path) -> No
     assert done.lost(seed) == ["re.match"]
     matched = [each for each in later if 8 in done.covered(each)]
     assert matched
-    # an object answer is noted as lost, a None answer the version stood for is not
-    assert all(done.lost(each) == (["re.match"] if each in matched else []) for each in later)
+    # a None answer is noted as lost as an object answer is
+    assert all(done.lost(each) == ["re.match"] for each in later)
     assert done.summary["stopped"] == "every line and branch covered"
 
 
@@ -107,7 +118,7 @@ def test_from_a_match_the_run_reaches_the_line_of_no_match(tmp_path: Path) -> No
 
     unmatched = [each for each in done.inputs if 7 in done.covered(each)]
     assert unmatched
-    assert all(done.lost(each) == [] for each in unmatched)
+    assert all(done.lost(each) == ["re.match"] for each in unmatched)
     assert done.summary["stopped"] == "every line and branch covered"
 
 
@@ -165,6 +176,18 @@ def test_a_line_behind_the_test_of_the_answer_still_names_the_call(tmp_path: Pat
 
     [why] = [line for line in done.why if line.startswith("why 41 in ")]
     assert "never true, no fork; s lost in re.match at " in why
+
+
+def test_a_call_first_reached_with_the_version_in_use_is_still_named(tmp_path: Path) -> None:
+    # line 49 runs `re.match` only once the version is in use, on texts of one character
+    with serving(Stub(TWO_STARTS)) as stub:
+        done = ran(stub, tmp_path, f"{OBJECTS}::second_site", '{"s": "xx"}')
+
+    assert not [line for line in done.llm if " dropped " in line or " not used" in line]
+    assert done.summary["stopped"] == "no fork to flip"
+    [why] = [line for line in done.why if line.startswith("why 51 in ")]
+    assert "never true, no fork; s lost in re.match at " in why
+    assert why.endswith("targets/summaries/objects.py:49:11")
 
 
 def test_an_input_in_a_fresh_interpreter_uses_the_version(tmp_path: Path) -> None:

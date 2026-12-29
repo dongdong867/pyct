@@ -96,7 +96,7 @@ class WhyEntry:
     def rewritable_losses(self) -> tuple[Source, ...]:
         """The sources lost or changed at a call a rewrite of its function can answer for: every
         one but a call whose answers were all not plain data, such as None or an object, which
-        leaves its line to the tool it would have without that call (PYCT-60 ends this)."""
+        leaves its line to the tool it would have without that call."""
         return tuple(
             each for each in self.sources or () if each.kind in LOSS_KINDS and not each.not_plain
         )

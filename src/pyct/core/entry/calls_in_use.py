@@ -205,17 +205,17 @@ def _versioned(site: Site, name: str, arguments: Arguments, real: object) -> Ans
     return Answered(_tracked_answer(name, got, real), None, bool(stood) and all(stood))
 
 
-def answered_unfit(site: Site, name: str, arguments: Arguments, real: object) -> Answered:
-    """What comes of a call that answered None or an object, by its name: the version under the
-    name, run on a copy of each tracked value going in, those ``arguments`` names with ``_``, says
-    which of the two the call gave. The target gets ``real`` itself; the version stood for the
-    call when it said the same, and is dropped when it said otherwise, raised or ran too long."""
+def answered_unfit(site: Site, name: str, arguments: Arguments, real: object) -> VersionDrop | None:
+    """Try the version under a call's name on a call that answered None or an object: it runs on a
+    copy of each tracked value going in, those ``arguments`` names with ``_``, and says which of
+    the two the call gave. It is dropped when it says the other one, raises or runs too long:
+    its drop, else None, as when it was not tried."""
     with contextlib.suppress(Exception):
         given, parts = arguments.given, arguments.parts
         if not in_use_now(name) or in_use.USING.forming is not None:
-            return Answered(real)
+            return None
         if given is None or parts is None:
-            return Answered(real)
+            return None
         places = tracked_places(parts, arguments.keywords)
         ran = [in_use.as_it_went_in(given[at]) for at in places]
 
@@ -226,11 +226,10 @@ def answered_unfit(site: Site, name: str, arguments: Arguments, real: object) ->
 
         got, drop = placed_at(site, lambda: _tried(name, ran, (), dropped))
         if drop is not None:
-            return Answered(real, drop)
+            return drop
         if answer_text(got) != ("null" if real is None else "true"):
-            return Answered(real, dropped(_written(got), DropReason.MISMATCH))
-        return Answered(real, stood=True)
-    return Answered(real)
+            return dropped(_written(got), DropReason.MISMATCH)
+    return None
 
 
 def _tried(

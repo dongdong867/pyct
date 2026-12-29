@@ -40,3 +40,13 @@ def one_character(s: str) -> str:
     if held:
         return "found"
     return "none"
+
+
+def second_site(s: str) -> str:
+    if len(s) != 1:
+        held = re.match("a+b", s)
+        return "many"
+    held = re.match("a+b", s)
+    if held:
+        return "found"
+    return "none"

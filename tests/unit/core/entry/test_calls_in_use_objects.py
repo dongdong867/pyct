@@ -76,13 +76,15 @@ def of[Item](sink: list[SinkItem], kind: type[Item]) -> list[Item]:
     return [item for item in sink if isinstance(item, kind)]
 
 
-def test_a_version_stands_for_none_and_leaves_no_note() -> None:
+def test_a_version_that_stands_for_none_keeps_the_note() -> None:
     with using(LOOK, says) as sink:
         got = looked(tracked("x", sink))
 
     assert got is None
-    assert of(sink, Downgrade) == []
+    [note] = of(sink, Downgrade)
+    assert note.not_plain
     assert len(of(sink, Branch)) == 1
+    assert of(sink, VersionDrop) == []
 
 
 def test_an_object_answer_is_the_call_s_own_and_keeps_its_note() -> None:
@@ -147,7 +149,7 @@ def test_each_call_of_a_loop_uses_the_version_and_a_late_drop_records_its_call()
 
     [drop] = of(sink, VersionDrop)
     runs = of(sink, LossRun)
-    assert len(of(sink, Downgrade)) == 1
+    assert len(of(sink, Downgrade)) == len(texts)
     assert len(runs) == MOST_RUNS + 1
     assert drop.run is not None
     assert [each.value for each in runs[drop.run].going_in] == ['"ab"']

@@ -972,6 +972,7 @@
     {"set": "v2", "target": "targets.summaries.objects::looked_up", "seed": {"s": "q"}},
     {"set": "v2", "target": "targets.summaries.objects::one_character", "seed": {"s": "q"}},
     {"set": "v2", "target": "targets.summaries.objects::passed_on", "seed": {"s": "x"}},
+    {"set": "v2", "target": "targets.summaries.objects::second_site", "seed": {"s": "xx"}},
     {"set": "v2", "target": "targets.summaries.objects::two_patterns", "seed": {"s": "aab", "t": "aab"}},
     {"set": "v2", "module": "targets.sweep.bound", "left_out": "a sweep fixture"},
     {"set": "v2", "module": "targets.sweep.borrowed.inside.v1", "left_out": "a sweep fixture"},

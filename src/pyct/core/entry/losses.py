@@ -297,7 +297,7 @@ def unfit_call(
     answer: object,
     written: Written | None,
     arguments: Arguments,
-) -> bool:
+) -> None:
     """A watched call of ``callee`` answered something other than plain data: the version in use
     under the call's name is tried on it (`calls_in_use.answered_unfit`), and a run is recorded
     with what the answer was, the call's name and its tracked values going in
@@ -305,42 +305,37 @@ def unfit_call(
     of the site's runs and within `MOST_TEXT`. It has no name and no values when pyct cannot
     write the call down. Past the call's first starts, ``written`` None, only the first run of a
     site and callee is recorded, so too with neither, but for the call a version is dropped on.
-    Nothing while a version runs, whose calls the target does not make. Whether the loss is
-    still to be noted: not for a None answer a version stood for."""
+    Nothing while a version runs, whose calls the target does not make."""
     sink = _LOSSES.sink
     if sink is None or in_use.USING.forming:
-        return True
-    noted = True
+        return
     with contextlib.suppress(Exception):
         found = callee_of(callee)
         parts = arguments.parts if written is None else written.parts
         made = None
         if parts is not None and found is not None:
             made = named_call(callee, found, parts, arguments.keywords)
-        drop, noted = _version_of(lost.site, made and made[0], arguments, answer)
+        drop = _version_of(lost.site, made and made[0], arguments, answer)
         if written is None and drop is None:
             made = None
             if (lost.site, found) in _LOSSES.unfit:
-                return noted
+                return
         words = "None" if answer is None else answer_kind(answer)
         name, values = made or (None, ())
         run = LossRun(lost.site, lost.name, LossKind.CALL, values, (), found, words, name)
         at = _record_unfit(run)
         if drop is not None:
             sink.append(dataclasses.replace(drop, run=at))
-    return noted
 
 
 def _version_of(
     site: Site, call: str | None, arguments: Arguments, answer: object
-) -> tuple[VersionDrop | None, bool]:
-    """What the version in use under the name ``call`` makes of a call that answered None or an
-    object (`calls_in_use.answered_unfit`): its drop, and whether the loss is still to be
-    noted."""
+) -> VersionDrop | None:
+    """The drop of the version in use under the name ``call``, tried on a call that answered
+    None or an object (`calls_in_use.answered_unfit`), or None when it was not dropped."""
     if call is None or arguments.parts is None:
-        return None, True
-    used = load_calls_in_use().answered_unfit(site, call, arguments, answer)
-    return used.drop, not (used.stood and answer is None)
+        return None
+    return load_calls_in_use().answered_unfit(site, call, arguments, answer)
 
 
 def _record_unfit(run: LossRun) -> int | None:
