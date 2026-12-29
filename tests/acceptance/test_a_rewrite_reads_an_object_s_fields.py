@@ -18,6 +18,7 @@ from pyct.results.record import Source
 from pyct.run import run as run_module
 from tests.acceptance.harness import input_lines, numbers_of, run_pyct, stderr_lines
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -150,8 +151,9 @@ def test_a_method_of_a_field_s_value_is_called() -> None:
 def test_a_field_is_read_as_the_constructor_stored_it() -> None:
     ran = run_rewrites(PAY, order_seed("Trimmed"), FakeRewrites(['order.code == "1E-30"']))
 
-    # the constructor stores "1e-30" and "1E-30" both as "1E-30"
-    assert f"{PAY_AT}: took the wanted side on all 2 inputs it holds for" in llm_said(ran.said)
+    # the constructor stores "1e-30" and "1E-30" both as "1E-30", and strips a leading space, so
+    # they are not all the inputs the rewrite holds for
+    assert f"{PAY_AT}: took the wanted side on 2 inputs" in llm_said(ran.said)
     found = covers(ran, 6)
     assert len(found) == 2
     for args in found:
@@ -171,7 +173,7 @@ def test_a_field_is_not_read_as_the_seed_wrote_it() -> None:
 
 # llm-rewrite-object-fields-runs-the-constructor-in-the-child
 def test_the_constructor_runs_once_more_in_the_rewrite_s_child(noisy: Path) -> None:
-    ran = run_rewrites(PAY, order_seed("Noisy"), FakeRewrites([READS_CODE]))
+    ran = run_rewrites(PAY, order_seed("Noisy"), FakeRewrites([READS_CODE, FIXED_STANDS]))
 
     assert f"{PAY_AT}: {TOOK}" in llm_said(ran.said)
     assert builds_by(noisy) == (len(ran.records), 1)

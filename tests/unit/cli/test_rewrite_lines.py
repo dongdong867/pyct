@@ -8,6 +8,7 @@ from pyct.rewrite.check import Checked
 from pyct.rewrite.notes import (
     RewriteDropped,
     RewriteFailed,
+    RewriteFixed,
     RewriteGivenUp,
     RewriteImpossible,
     RewriteNote,
@@ -27,6 +28,10 @@ SITE = Site("/t/m.py", 7, 7)
         (
             RewriteTook(SITE, Checked(4, False)),
             "llm: summary for /t/m.py:7:7: took the wanted side on 4 inputs",
+        ),
+        (
+            RewriteTook(SITE, Checked(1, False)),
+            "llm: summary for /t/m.py:7:7: took the wanted side on 1 input",
         ),
         (
             RewriteTook(SITE, Checked(2, True)),
@@ -54,6 +59,10 @@ SITE = Site("/t/m.py", 7, 7)
             RewriteImpossible(SITE, False),
             "llm: summary for /t/m.py:7:7: the model says it cannot make this condition false, so"
             " it is not asked about that again",
+        ),
+        (
+            RewriteFixed(SITE),
+            "llm: summary for /t/m.py:7:7: ended on a fixed input, not a symbolic summary",
         ),
         (
             RewriteDropped(SITE, 5),

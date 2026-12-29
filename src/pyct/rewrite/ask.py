@@ -6,7 +6,8 @@ whose path the given-up plan extends, each operation's fork before a raise
 kept on the side that did not raise, and its own branch taken true. It
 holds none of the path's forks and none of pyct's facts at the condition's
 place. What the rewrite's child recorded outside the rewrite's own code, as
-it built the objects the rewrite reads fields of, is left out too.
+it built the objects the rewrite reads fields of, is left out too, and
+the ask says when there was any (``Recorded.left_out``).
 """
 
 from __future__ import annotations
@@ -92,17 +93,22 @@ class GivenUp:
 @dataclass(frozen=True)
 class Recorded:
     """What a rewrite's run on an input puts in an ask, in the order it recorded it, its own
-    branch taken true, and whether the input already took that branch's true side (``met``)."""
+    branch taken true, whether the input already took that branch's true side (``met``), and
+    whether the run recorded a fork, fact or downgrade outside the rewrite's own code
+    (``left_out``): another input can go another way there, as in an object's constructor, and
+    hand the rewrite other values than the ask's expressions say."""
 
     items: tuple[Branch | Fact, ...]
     met: bool
+    left_out: bool
 
 
 def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | str:
     """What a rewrite's run on an input puts in an ask, or why the run gives none: the reader
     read no field, it raised or did not finish, its own code called something pyct does not
     follow, or it read no argument, or no value an input sets of the fields it reads. Only the
-    forks and facts the rewrite's own code recorded go in."""
+    forks and facts the rewrite's own code recorded go in, and ``Recorded.left_out`` says whether
+    the run recorded any other."""
     if isinstance(result, Unread):
         return result.reason
     if result.failure is not None:
@@ -127,7 +133,16 @@ def recorded(result: ExecutionResult | Unread, rewrite: Rewrite) -> Recorded | s
     forks = (*kept, dataclasses.replace(last, taken=True))
     # a plan only to merge the facts in among the forks; nothing aims at its aim
     aim = Aim(last.site, len(forks) - 1)
-    return Recorded(Plan(forks, aim, facts=_own_facts(result, file)).asked, last.taken)
+    asked = Plan(forks, aim, facts=_own_facts(result, file)).asked
+    return Recorded(asked, last.taken, _left_out(result, file))
+
+
+def _left_out(result: ExecutionResult, file: str) -> bool:
+    """Whether the run recorded a fork, a fact or a downgrade outside the rewrite's own code. A
+    fork before a raise counts, since the code there may catch the raise, and so does a call
+    that answered None, since it may answer another input otherwise."""
+    noted = (*result.branches, *result.facts, *result.downgrades)
+    return any(each.site.file != file for each in noted)
 
 
 def _not_followed(result: ExecutionResult, file: str) -> str | None:

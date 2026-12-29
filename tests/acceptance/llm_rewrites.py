@@ -40,6 +40,11 @@ from tests.acceptance.harness import REPO_ROOT
 SHORT = Limits(solver_timeout=SolverTimeout(3.0))
 # the tokens in and out each reply the fake gives costs
 TOKENS = (120, 30)
+# the reply after a fixed answer, one that holds for one input only, that leaves it standing with
+# no other input run and no line said
+FIXED_STANDS = "impossible"
+# how stderr ends what it says of a condition whose tries end on a fixed answer
+FIXED_SAID = "ended on a fixed input, not a symbolic summary"
 
 
 def file_of(name: str) -> str:

@@ -10,7 +10,7 @@ from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.results.record import Source
 from tests.acceptance.harness import REPO_ROOT
-from tests.acceptance.llm_rewrites import FakeRewrites, llm_said, run_rewrites
+from tests.acceptance.llm_rewrites import FIXED_STANDS, FakeRewrites, llm_said, run_rewrites
 from tests.acceptance.llm_summaries import (
     FakeSummaries,
     one_thread,  # noqa: F401
@@ -28,16 +28,17 @@ LIMITS = Limits(plateau=Plateau(10))
 
 # llm-rewrite-no-fork-loop-sources-go-to-rewrites
 def test_a_no_fork_line_whose_sources_are_loops_covers_its_line() -> None:
-    provider = FakeRewrites([MANY])
+    provider = FakeRewrites([MANY, FIXED_STANDS])
 
     ran = run_rewrites(COUNTS, {"s": "a"}, provider, LIMITS)
 
-    [request] = provider.requests
+    request, _ = provider.requests
     assert (request.condition.text, request.condition.side) == ("t > 25", True)
     assert request.place == "targets.why.stuck:13:7"
     assert request.answer == "no fork"
     assert request.args == (("s", '"a"'),)
-    assert f"llm: summary for {STUCK}:13:7: took the wanted side" in llm_said(ran.said)
+    took = "took the wanted side on the only input it holds for"
+    assert f"llm: summary for {STUCK}:13:7: {took}" in llm_said(ran.said)
     [line_14] = [record for record in ran.records if 14 in record.covered_lines]
     assert line_14.source is Source.SUMMARY
 

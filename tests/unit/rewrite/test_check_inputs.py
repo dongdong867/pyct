@@ -133,9 +133,10 @@ def test_a_build_of_one_input_fails_each_try_and_keeps_nothing() -> None:
 def test_a_number_ruled_out_by_the_condition_alone_keeps_the_one_input() -> None:
     fake = Numbered(condition=("n == 1", ["==", "n", 1]), builds={"s": digits})
 
-    assert fake.tried() == Tried(True, True)
+    assert fake.tried() == Tried(True, True, fixed=True)
 
-    assert fake.values() == ["1@x"]
+    # the one input of each of the two answers, the second asked for as the first is fixed
+    assert fake.values() == ["1@x"] * 2
     assert fake.notes[-1] == RewriteTook(SITE, Checked(1, True))
 
 
@@ -254,6 +255,25 @@ def test_two_inputs_not_shown_to_be_the_only_ones_are_not_said_to_be() -> None:
     assert fake.tried() == Tried(True, True)
 
     assert fake.values("t") == ["a", "ab"]
+    assert fake.notes[-1] == RewriteTook(SITE, Checked(2, False))
+
+
+def test_two_inputs_on_one_side_of_an_own_fork_are_not_said_to_be_the_only_ones() -> None:
+    @dataclass
+    class Sided(Numbered):
+        """The condition's run records a fork of its own before its last one."""
+
+        def run_rewrite(self, code: types.CodeType, args: Mapping[str, object]) -> ExecutionResult:
+            [own] = super().run_rewrite(code, args).branches
+            before = Branch(["<", "n", 9], True, Site(code.co_filename, HELD_LINE, HELD_COL + 1))
+            return ExecutionResult(frozenset(), (before, own))
+
+    fake = Sided(
+        builds={"s": lambda n: (str(n % 2), ["str", ["%", "n", 2]])}, numbers=[1, 2, 3, Unsat()]
+    )
+
+    assert fake.tried() == Tried(True, True)
+
     assert fake.notes[-1] == RewriteTook(SITE, Checked(2, False))
 
 

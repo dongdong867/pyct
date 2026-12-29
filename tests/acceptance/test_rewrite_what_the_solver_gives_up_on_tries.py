@@ -10,8 +10,7 @@ from pathlib import Path
 import pytest
 
 from pyct.core.foundation.branch import Site
-from pyct.llm import rewrites as llm_rewrites
-from pyct.llm.rewrites import CONCRETE, TIGHT, request_text
+from pyct.llm.rewrites import SOLVER_HANDLES, TIGHT, TOO_SLOW, request_text
 from pyct.results.causes import Condition
 from pyct.results.record import Source, StopKind
 from pyct.rewrite.condition import Rewrite, rewrite_code
@@ -19,6 +18,8 @@ from pyct.rewrite.kept import Kept
 from pyct.run import loop as loop_module
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -49,7 +50,10 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_with_it() -> None:
     [earlier] = provider.requests[1].tries
     assert earlier.rewrite == 's == "1e-29"'
     assert '{"s": "1e-29"}' in earlier.reason
-    assert llm_said(ran.said)[-1] == f"{AT}: took the wanted side on the only input it holds for"
+    assert llm_said(ran.said)[-2:] == [
+        f"{AT}: took the wanted side on the only input it holds for",
+        f"{AT}: {FIXED_SAID}",
+    ]
 
 
 # llm-rewrite-retried-sends-the-solver-s-answer
@@ -69,7 +73,7 @@ def test_a_try_the_solver_cannot_answer_is_asked_again_with_its_answer() -> None
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_a_try_the_solver_cannot_answer_is_asked_again_for_concrete_values() -> None:
+def test_a_try_the_solver_cannot_answer_is_asked_again_for_a_tighter_one() -> None:
     provider = FakeRewrites(["float(s) == 1e-30", 's == "1e-30"'])
 
     run_rewrites(TEXT, {"s": "0"}, provider)
@@ -77,8 +81,9 @@ def test_a_try_the_solver_cannot_answer_is_asked_again_for_concrete_values() -> 
     [earlier] = provider.requests[1].tries
     assert earlier.solver_gave_up is True
     text = request_text(provider.requests[1])
-    assert CONCRETE in text
-    assert TIGHT not in text
+    assert TIGHT in text
+    assert SOLVER_HANDLES in text
+    assert TOO_SLOW in text
 
 
 # llm-rewrite-when-the-solver-gives-up
@@ -91,8 +96,8 @@ def test_a_try_whose_input_took_the_other_side_is_asked_again_for_a_tight_rewrit
     assert earlier.solver_gave_up is False
     text = request_text(provider.requests[1])
     assert TIGHT in text
-    assert llm_rewrites.SOLVER_HANDLES in text
-    assert "concrete" not in text
+    assert SOLVER_HANDLES in text
+    assert TOO_SLOW not in text
 
 
 def test_a_try_the_solver_answered_unsat_on_is_asked_again_for_a_tight_rewrite() -> None:
@@ -150,14 +155,15 @@ def test_a_reply_pyct_cannot_use_counts_as_a_try(monkeypatch: pytest.MonkeyPatch
 
 # llm-rewrite-input-reuses-a-kept-rewrite
 def test_a_kept_rewrite_stands_in_for_its_condition_in_a_later_ask() -> None:
-    provider = FakeRewrites(['s == "1e-30"'])
+    provider = FakeRewrites(['s == "1e-30"', FIXED_STANDS])
 
     ran = run_rewrites(COUNTED, {"s": "0", "n": 0}, provider)
 
     [line_4] = [record for record in ran.records if 4 in record.covered_lines]
     assert line_4.source is Source.SUMMARY
     assert line_4.args == {"s": "1e-30", "n": 1}
-    assert len(provider.requests) == 1
+    # the ask, and the one a fixed answer gets
+    assert len(provider.requests) == 2
     # the pass's sat ask counts as the solver's sat, as its seconds do
     asked = [record for record in ran.records if record.solver_seconds is not None]
     assert line_4 in asked

@@ -126,7 +126,7 @@ def test_unsat_for_another_input_keeps_the_rewrite() -> None:
     found = asking(fake, kept).tries(fake)
 
     # Then the rewrite is kept after its one input, the only one it holds for
-    assert found == Tried(True, True)
+    assert found == Tried(True, True, fixed=True)
     assert CONDITION in kept.rewrites
     assert fake.notes[-1] == RewriteTook(SITE, Checked(1, True))
 
@@ -267,17 +267,3 @@ def test_a_solver_failure_in_the_check_fails_the_try() -> None:
 
     # Then try 1 fails with what the solver said
     assert failed(fake)[0] == "the solver failed: cvc5 said no"
-
-
-def test_a_condition_with_no_fork_is_kept_with_no_check() -> None:
-    # Given a condition that recorded no fork, and an input that runs a line its side guards
-    given = GivenUp(CONDITION, None, Seed.of({"s": "0"}), None, forks=(FORK,), lines=(3,))
-    fake = Checking(records=[took("1e-30")])
-
-    # When the tries run
-    found = Asking(fake, given, ABOUT, ("s",), Kept()).tries(fake)
-
-    # Then the rewrite is kept after the one ask, with no check
-    assert found == Tried(True, True)
-    assert len(fake.asks) == 1
-    assert fake.notes[-1] == RewriteTook(SITE, None)

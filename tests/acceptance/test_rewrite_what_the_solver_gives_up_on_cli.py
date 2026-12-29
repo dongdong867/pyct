@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.acceptance.harness import REPO_ROOT, input_lines, summary_line
+from tests.acceptance.llm_rewrites import FIXED_SAID, FIXED_STANDS
 from tests.acceptance.llm_stub import (
     Stub,
     closed_port,
@@ -38,7 +39,7 @@ def rewritten(stdout: str) -> list[dict[str, object]]:
 
 # llm-rewrite-switch-alone
 def test_llm_summaries_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_path: Path) -> None:
-    stub.reply = 's == "1e-30"'
+    stub.replies = ('s == "1e-30"', FIXED_STANDS)
 
     result = llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=TEXT)
 
@@ -48,6 +49,7 @@ def test_llm_summaries_asks_for_a_rewrite_and_runs_its_input(stub: Stub, tmp_pat
     assert [line for line in lines if line.startswith(AT)] == [
         f'{AT}: s == "1e-30"',
         f"{AT}: took the wanted side on the only input it holds for",
+        f"{AT}: {FIXED_SAID}",
     ]
     assert not any(line.startswith("llm: version of") for line in lines)
     [found] = rewritten(result.stdout)
@@ -61,7 +63,7 @@ def test_the_digits_input_that_covers_return_1_prints_source_summary(
     stub: Stub, tmp_path: Path
 ) -> None:
     # Given `big`, whose `int(s) > 10**30` the solver gives up on, and a rewrite of it
-    stub.reply = 's == "1000000000000000000000000000001"'
+    stub.replies = ('s == "1000000000000000000000000000001"', FIXED_STANDS)
 
     # When pyct runs it from `{"s": "5"}` with the condition tool
     result = llm_run(stub.port, tmp_path, '{"s": "5"}', "--llm", "summaries", *SHORT, target=DIGITS)
@@ -106,9 +108,9 @@ def test_the_summary_counts_the_seconds_waited_past_the_budget(stub: Stub, tmp_p
     stub.reply = 's == "1e-30"'
     stub.delay = 12.0
 
-    result = llm_run(
-        stub.port, tmp_path, SEED, "--llm", "summaries", "--budget", "10", *SHORT, target=TEXT
-    )
+    # the one reply spends the token limit, so no second ask waits
+    flags = ("--llm", "summaries", "--llm-limit", "150", "--budget", "10", *SHORT)
+    result = llm_run(stub.port, tmp_path, SEED, *flags, target=TEXT)
 
     assert result.returncode == 0, result.stderr
     summary = summary_line(result.stdout)
@@ -122,15 +124,13 @@ def test_the_summary_counts_the_seconds_waited_past_the_budget(stub: Stub, tmp_p
 
 # llm-rewrite-input-says-rewrite, through a replay of a recorded run
 def test_a_recorded_summaries_run_replays_with_no_model(stub: Stub, tmp_path: Path) -> None:
-    stub.reply = 's == "1e-30"'
+    stub.replies = ('s == "1e-30"', FIXED_STANDS)
     llm_run(stub.port, tmp_path, SEED, "--llm", "summaries", *SHORT, target=TEXT)
     [recording] = recordings(tmp_path)
-    [_, reply] = read_recording(recording)
-    assert (reply["tool"], reply["place"], reply["try"]) == (
-        "summaries",
-        "targets.rewrites.text:2:7",
-        1,
-    )
+    [_, *replies] = read_recording(recording)
+    assert [(reply["tool"], reply["place"], reply["try"]) for reply in replies] == [
+        ("summaries", "targets.rewrites.text:2:7", number) for number in (1, 2)
+    ]
 
     replayed = llm_run(
         closed_port(),
@@ -145,12 +145,12 @@ def test_a_recorded_summaries_run_replays_with_no_model(stub: Stub, tmp_path: Pa
     )
 
     assert replayed.returncode == 0, replayed.stderr
-    assert len(stub.received) == 1
+    assert len(stub.received) == 2
     [found] = rewritten(replayed.stdout)
     assert found["args"] == {"s": "1e-30"}
     llm = summary_line(replayed.stdout)["llm"]
     assert isinstance(llm, dict)
-    assert (llm["model"], llm["asks"], llm["replayed"]) == ("openai:gpt-6-luna", 0, 1)
+    assert (llm["model"], llm["asks"], llm["replayed"]) == ("openai:gpt-6-luna", 0, 2)
 
 
 def test_a_rewrite_s_ask_is_dumped_beside_the_run_s_own(stub: Stub, tmp_path: Path) -> None:

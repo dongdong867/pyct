@@ -11,6 +11,8 @@ import dataclasses
 from pyct.config.budget import Budget
 from pyct.results.record import Source
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
+    FIXED_STANDS,
     SHORT,
     FakeRewrites,
     file_of,
@@ -31,7 +33,7 @@ LOOPED = dataclasses.replace(SHORT, budget=Budget(30))
 
 # llm-rewrite-visit-an-input-can-meet-covers-the-loop-s-line
 def test_a_rewrite_for_a_check_in_a_loop_covers_its_line() -> None:
-    provider = FakeRewrites([WANTED])
+    provider = FakeRewrites([WANTED, FIXED_STANDS])
 
     ran = run_rewrites(EACH, {"s": "0", "items": [1, 2, 3]}, provider, LOOPED)
 
@@ -55,17 +57,18 @@ AT_PICK = f"llm: summary for {file_of('later_visit')}:3:34"
 
 # llm-rewrite-visit-an-input-can-meet-covers-a-line-only-the-second-visit-reaches
 def test_a_rewrite_solved_alone_covers_a_line_only_the_second_visit_reaches() -> None:
-    provider = FakeRewrites([WANTED])
+    provider = FakeRewrites([WANTED, FIXED_STANDS])
 
     ran = run_rewrites(PICK, {"s": "2"}, provider, LOOPED)
 
-    # one try: asked about the first visit, the expression solved alone gives an input that
-    # takes the wanted side on the second
-    [request] = provider.requests
+    # one try, then the ask a fixed answer gets: asked about the first visit, the expression
+    # solved alone gives an input that takes the wanted side on the second
+    request, _ = provider.requests
     assert request.args == (("s", '"2"'),)
     assert llm_said(ran.said) == [
         f"{AT_PICK}: {WANTED}",
         f"{AT_PICK}: took the wanted side on the only input it holds for",
+        f"{AT_PICK}: {FIXED_SAID}",
     ]
     found = [record for record in ran.records if 4 in record.covered_lines]
     assert found[0].source is Source.SUMMARY

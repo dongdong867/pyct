@@ -15,6 +15,7 @@ from pyct.run import loop as loop_module
 from pyct.run import rewrites as rewrites_module
 from pyct.solver.answer import Answer
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     SHORT,
     FakeRewrites,
     one_thread,  # noqa: F401
@@ -77,7 +78,7 @@ def test_each_solve_a_rewrite_s_tries_make_counts_in_its_own_tally(seen_solves: 
 # Then the sat and the check's unsat count in the rewrite tally, and the two tallies hold every
 # solve the run made
 def test_a_rewrite_s_sat_solve_and_its_check_count_in_its_own_tally(seen_solves: Seen) -> None:
-    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites(['s == "1e-30"']))
+    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites(['s == "1e-30"', FIXED_STANDS]))
 
     tally = ran.result.rewrite_solves
     assert tally is not None

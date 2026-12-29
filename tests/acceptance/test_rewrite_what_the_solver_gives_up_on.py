@@ -20,7 +20,10 @@ from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_SAID,
+    FIXED_STANDS,
     SHORT,
+    TOKENS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -35,11 +38,12 @@ WANTED = 's == "1e-30"'
 
 # llm-rewrite-when-the-solver-gives-up-keeps-an-input-that-takes-the-side
 def test_a_rewrite_s_input_that_takes_the_side_covers_the_line() -> None:
-    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED]))
+    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED, FIXED_STANDS]))
 
     assert llm_said(ran.said) == [
         f"llm: summary for {F}:2:7: {WANTED}",
         f"llm: summary for {F}:2:7: took the wanted side on the only input it holds for",
+        f"llm: summary for {F}:2:7: {FIXED_SAID}",
     ]
     [found] = [record for record in ran.result.records if record.args == {"s": "1e-30"}]
     assert 3 in found.covered_lines
@@ -52,12 +56,13 @@ ONE_VALUE = 's == "1000000000000000000000000000001"'
 
 # llm-rewrite-when-the-solver-gives-up
 def test_a_reply_of_one_exact_value_covers_the_digits_line() -> None:
-    ran = run_rewrites(DIGITS, {"s": "5"}, FakeRewrites([ONE_VALUE]))
+    ran = run_rewrites(DIGITS, {"s": "5"}, FakeRewrites([ONE_VALUE, FIXED_STANDS]))
 
     at = f"llm: summary for {file_of('digits')}:2:23"
     assert llm_said(ran.said) == [
         f"{at}: {ONE_VALUE}",
         f"{at}: took the wanted side on the only input it holds for",
+        f"{at}: {FIXED_SAID}",
     ]
     [line_3] = [record for record in ran.records if 3 in record.covered_lines]
     assert line_3.source is Source.SUMMARY
@@ -171,7 +176,8 @@ def test_a_condition_whose_ask_got_no_answer_is_asked_about_at_the_next_moment()
 # llm-rewrite-when-the-solver-gives-up-pauses-the-budget-while-waiting
 @pytest.mark.serial
 def test_the_budget_clock_pauses_while_the_provider_answers() -> None:
-    provider = FakeRewrites([WANTED], delay=12.0)
+    # the one reply spends the token limit, so no second ask waits
+    provider = FakeRewrites([WANTED], delay=12.0, limit=sum(TOKENS))
     limits = Limits(budget=Budget(10), solver_timeout=SHORT.solver_timeout)
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider, limits)
@@ -227,7 +233,7 @@ def test_a_failed_ask_is_skipped_and_the_run_goes_on() -> None:
 
 # llm-rewrite-input-says-rewrite
 def test_the_rewrite_s_input_says_summary_and_aims_at_the_condition() -> None:
-    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED]))
+    ran = run_rewrites(TEXT, {"s": "0"}, FakeRewrites([WANTED, FIXED_STANDS]))
 
     [found] = [record for record in ran.records if record.source is Source.SUMMARY]
     assert found.args == {"s": "1e-30"}

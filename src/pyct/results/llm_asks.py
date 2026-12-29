@@ -87,6 +87,16 @@ class LlmUse:
     seconds: float = 0.0
 
 
+@dataclass(frozen=True)
+class KeptAnswers:
+    """The conditions whose tries at a stuck moment ended with a kept answer, as the summary line's
+    ``llm.summaries`` counts them: ``fixed`` those whose answer the solver showed to hold for one
+    input only, ``symbolic`` every other. A condition counts at each moment that ends so."""
+
+    symbolic: int = 0
+    fixed: int = 0
+
+
 class SummaryState(StrEnum):
     """What came of the last ask summaries sent about a called function.
 

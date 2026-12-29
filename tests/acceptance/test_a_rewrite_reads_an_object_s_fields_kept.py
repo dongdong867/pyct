@@ -13,6 +13,7 @@ import pytest
 from pyct.results.record import Source
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -39,14 +40,15 @@ PICK = f"{OBJECTS}::pick"
 
 # llm-rewrite-object-fields-kept-reused
 def test_a_kept_field_read_stands_in_for_its_condition_in_a_later_ask() -> None:
-    provider = FakeRewrites([READS_CODE])
+    provider = FakeRewrites([READS_CODE, FIXED_STANDS])
     seed = {"order": form("Order", code="0"), "n": 0}
 
     ran = run_rewrites(PAY_THEN, seed, provider)
 
     assert f"llm: summary for {file_of('objects')}:35:7: {TOOK}" in llm_said(ran.said)
     assert covers(ran, 37)
-    assert len(provider.requests) == 1
+    # the ask, and the one a fixed answer gets
+    assert len(provider.requests) == 2
 
 
 # llm-rewrite-object-fields-kept-builds-the-object-again
@@ -73,10 +75,11 @@ def test_each_run_of_a_kept_field_read_builds_the_object_again(
 
 # llm-rewrite-object-fields-kept-covers-a-line-only-the-second-visit-reaches
 def test_a_field_read_covers_a_line_only_the_condition_s_second_visit_reaches() -> None:
-    provider = FakeRewrites([READS_CODE])
+    provider = FakeRewrites([READS_CODE, FIXED_STANDS])
 
     ran = run_rewrites(PICK, {"order": form("Order", code="2")}, provider)
 
     rewritten = [record for record in ran.records if record.source is Source.SUMMARY]
     assert any(44 in record.covered_lines for record in rewritten)
-    assert len(provider.requests) == 1
+    # the ask, and the one a fixed answer gets
+    assert len(provider.requests) == 2

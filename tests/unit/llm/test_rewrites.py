@@ -8,10 +8,9 @@ from dataclasses import dataclass, field
 import pytest
 
 from pyct.config.llm import DEFAULT_LIMIT
-from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.connection import Connection
 from pyct.llm.rewrites import (
-    CONCRETE,
+    SOLVER_HANDLES,
     SUMMARIES,
     TIGHT,
     LlmRewrites,
@@ -88,11 +87,12 @@ def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> No
     assert "third form" not in text
 
 
-CONCRETE_TRY = EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True)
+SLOW_TRY = EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True)
+OTHER_SIDE_TRY = EarlierTry('s == "-1e-29"', 'the input {"s": "-1e-29"} took the other side')
 
 
 @pytest.mark.parametrize("answer", ["timeout", "no fork"])
-@pytest.mark.parametrize("tries", [(), (CONCRETE_TRY,)], ids=["first", "retry"])
+@pytest.mark.parametrize("tries", [(), (SLOW_TRY,)], ids=["first", "retry"])
 def test_a_request_tells_the_tested_function_s_parameters_from_those_of_the_code_it_shows(
     answer: str, tries: tuple[EarlierTry, ...]
 ) -> None:
@@ -168,8 +168,15 @@ FIXED = re.compile(
 
 
 @pytest.mark.parametrize("answer", ["timeout", "unknown", "unsat", "no fork"])
-def test_a_first_request_asks_for_many_inputs_and_never_for_a_fixed_value(answer: str) -> None:
-    text = request_text(dataclasses.replace(REQUEST, answer=answer))
+@pytest.mark.parametrize(
+    "tries",
+    [(), (SLOW_TRY,), (OTHER_SIDE_TRY,), (SLOW_TRY, OTHER_SIDE_TRY)],
+    ids=["first", "too slow", "other side", "both"],
+)
+def test_a_request_asks_for_many_inputs_and_never_for_a_fixed_value(
+    answer: str, tries: tuple[EarlierTry, ...]
+) -> None:
+    text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=tries))
 
     # the bound on the condition comes first, and the many inputs stay within it
     bound, _, after = text.partition("never wider than the condition")
@@ -178,7 +185,7 @@ def test_a_first_request_asks_for_many_inputs_and_never_for_a_fixed_value(answer
     assert '`value = str(n) + "@x"`' in text
 
     # no line offers a fixed value, in words or as an example that sets a name equal to one
-    examples = re.findall(r"`[^`]+`", text.replace(REQUEST.code, ""))
+    examples = re.findall(r"`[^`]+`", text.replace(f"```python\n{REQUEST.code}\n```", ""))
     assert FIXED.findall(text) == []
     assert [example for example in examples if "==" in example] == []
 
@@ -216,31 +223,64 @@ def test_a_retry_s_request_holds_each_earlier_try_and_why_it_failed() -> None:
     assert "before it" not in text
 
 
-OTHER_SIDE = 'the input {"s": "-1e-29"} took the other side'
-
-
 # llm-rewrite-when-the-solver-gives-up
-def test_a_retry_after_the_solver_gave_up_on_an_earlier_try_asks_for_concrete_values() -> None:
-    tried = (
-        EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True),
-        EarlierTry('s == "-1e-29"', OTHER_SIDE),
-    )
+@pytest.mark.parametrize("answer", ["timeout", "unknown"])
+def test_a_retry_after_the_solver_gave_up_asks_for_a_tighter_condition(answer: str) -> None:
+    slow = EarlierTry("float(s) == -1e-30", f"the solver answered {answer}", solver_gave_up=True)
+    tried = (slow, OTHER_SIDE_TRY)
 
     text = request_text(dataclasses.replace(REQUEST, tries=tried))
 
-    assert CONCRETE in text
-    assert MANY_INPUTS not in text
+    assert TIGHT in text
+    assert SOLVER_HANDLES in text
+    assert (
+        "The solver was too slow on an earlier answer of yours, so write a tighter condition it"
+        " can answer, such as `n > 10**30` with `s = str(n)`."
+    ) in text
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_a_retry_after_the_solver_gave_up_names_no_operations() -> None:
-    tried = (EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True),)
+@pytest.mark.parametrize("tries", [(), (OTHER_SIDE_TRY,)], ids=["first", "other side"])
+def test_a_request_with_no_try_the_solver_gave_up_on_says_nothing_of_a_slow_answer(
+    tries: tuple[EarlierTry, ...],
+) -> None:
+    text = request_text(dataclasses.replace(REQUEST, tries=tries))
 
-    text = request_text(dataclasses.replace(REQUEST, tries=tried))
+    assert TIGHT in text
+    assert SOLVER_HANDLES in text
+    assert "too slow" not in text
 
-    assert CONCRETE in text
-    assert llm_rewrites.SOLVER_HANDLES not in text
-    assert llm_rewrites.SOLVER_HANDLES in request_text(REQUEST)
+
+FIXED_SAID = (
+    "Your last answer works, but it allows one input only. Write a different one that allows many"
+    " inputs, all of them taking the wanted side."
+)
+
+
+@pytest.mark.parametrize("answer", ["timeout", "unknown", "unsat", "no fork"])
+@pytest.mark.parametrize("before", [(), (SLOW_TRY,)], ids=["alone", "after a slow one"])
+def test_a_request_after_a_fixed_answer_says_so_and_shows_no_fixed_value(
+    answer: str, before: tuple[EarlierTry, ...]
+) -> None:
+    fixed = EarlierTry('s == "-1e-30"', "it holds for one input only", fixed=True)
+    text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=(*before, fixed)))
+
+    assert FIXED_SAID in text
+    assert ("too slow" in text) is bool(before)
+    # the answer is listed with what was wrong with it, and nothing else offers a fixed value
+    listed = 's == "-1e-30"  ->  it holds for one input only'
+    assert "what was wrong with each:\n" in text
+    rest = text.replace(FIXED_SAID, "").replace(listed, "")
+    assert listed in text
+    assert FIXED.findall(rest) == []
+    assert '"-1e-30"' not in rest
+
+
+def test_a_request_with_no_fixed_answer_says_nothing_of_one() -> None:
+    tried = (SLOW_TRY, OTHER_SIDE_TRY)
+
+    assert FIXED_SAID not in request_text(REQUEST)
+    assert FIXED_SAID not in request_text(dataclasses.replace(REQUEST, tries=tried))
 
 
 # what a request says once the solver answered unsat for the condition on the input's path

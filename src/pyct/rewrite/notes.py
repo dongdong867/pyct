@@ -20,7 +20,8 @@ class RewriteRead:
 @dataclass(frozen=True)
 class RewriteTook:
     """The rewrite's input took the side the missed line needs at ``site``: the rewrite is kept,
-    and ``checked`` says how its check ended, None for a condition with no fork."""
+    and ``checked`` says how its check ended, None when no check counted its inputs: for a
+    condition with no fork, unless the solver showed that the rewrite holds for that input only."""
 
     site: Site
     checked: Checked | None
@@ -42,6 +43,14 @@ class RewriteImpossible:
 
     site: Site
     side: bool
+
+
+@dataclass(frozen=True)
+class RewriteFixed:
+    """The tries for the condition at ``site`` ended with a kept rewrite that the solver showed to
+    hold for one input only."""
+
+    site: Site
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,7 @@ type RewriteNote = (
     | RewriteTook
     | RewriteFailed
     | RewriteImpossible
+    | RewriteFixed
     | RewriteSkipped
     | RewriteGivenUp
     | RewriteDropped

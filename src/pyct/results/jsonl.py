@@ -3,11 +3,11 @@
 import json
 from collections.abc import Mapping
 
-from pyct.config.llm import REWRITES_TOOL
+from pyct.config.llm import REWRITES_TOOL, SUMMARIES_TOOL
 from pyct.core.foundation.branch import Branch, Expression, as_the_code_read_it
 from pyct.results.coverage import Coverage
 from pyct.results.failure import Failure
-from pyct.results.llm_asks import LlmUse, VersionSummary
+from pyct.results.llm_asks import KeptAnswers, LlmUse, VersionSummary
 from pyct.results.printed import CUT, PrintedForks, printed_forks
 from pyct.results.record import (
     Aim,
@@ -53,8 +53,8 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
     carries. The coverage is written the way an input line writes its own,
     and ``uncovered`` is keyed like ``total``: a file with nothing left over
     carries an empty list rather than dropping out. ``llm`` is what the
-    run's LLM tools did, with each called function a version was asked for, null for a
-    run with no ``--llm``.
+    run's LLM tools did, with each called function a version was asked for and the counts of
+    kept answers, null for a run with no ``--llm``.
     """
     payload = {
         "stopped": result.stopped.reason,
@@ -69,14 +69,17 @@ def render_summary(result: RunResult, llm: LlmUse | None = None) -> str:
         "uncovered": _numbers(result.coverage.uncovered),
         "why_uncovered": [why_json(entry) for entry in result.why_uncovered],
         "environment": _environment(result.environment),
-        "llm": None if llm is None else _llm(llm, result.summaries),
+        "llm": None if llm is None else _llm(llm, result.summaries, result.kept_answers),
     }
     return json.dumps(payload)
 
 
-def _llm(use: LlmUse, summaries: tuple[VersionSummary, ...]) -> dict[str, object]:
-    """The LLM's model, tools and counts, its tokens in and out, its wait to the millisecond, and
-    each called function a version was asked for, an empty list when none."""
+def _llm(
+    use: LlmUse, summaries: tuple[VersionSummary, ...], kept: KeptAnswers
+) -> dict[str, object]:
+    """The LLM's model, tools and counts, its tokens in and out, its wait to the millisecond,
+    each called function a version was asked for, an empty list when none, and the conditions
+    that ended with a kept answer, both counts 0 when none did."""
     return {
         "model": use.model,
         "tools": list(use.tools),
@@ -86,6 +89,7 @@ def _llm(use: LlmUse, summaries: tuple[VersionSummary, ...]) -> dict[str, object
         "tokens": {"in": use.tokens_in, "out": use.tokens_out},
         "seconds": round(use.seconds, 3),
         REWRITES_TOOL: [_summary(each) for each in summaries],
+        SUMMARIES_TOOL: {"symbolic": kept.symbolic, "fixed": kept.fixed},
     }
 
 

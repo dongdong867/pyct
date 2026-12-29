@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from pyct.binding.bind import Seed
 from pyct.config.limits import Limits
 from pyct.results.coverage import Coverage, Scope
+from pyct.results.llm_asks import KeptAnswers
 from pyct.results.record import Environment, InputRecord, RunResult, Source
 from pyct.run.as_found import modules_as_found
 from pyct.run.bounds import Bounds
@@ -115,6 +116,7 @@ def run(
         goal=limits.goal,
         summaries=() if summaries is None else summaries.states(),
         rewrite_solves=None if rewrites is None else rewrites.tally(),
+        kept_answers=KeptAnswers() if rewrites is None else rewrites.kept_answers,
     )
 
 

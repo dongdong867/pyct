@@ -115,3 +115,20 @@ class Noisy:
             with open(log, "a") as opened:
                 opened.write(f"{os.getpid()}\n")
         self.code = code
+
+
+def zeds(order):
+    count = 0
+    for char in order.code:
+        if char == "z":
+            count += 1
+    if count > 25:
+        return "many"
+    return "few"
+
+
+class Stripped:
+    def __init__(self, code):
+        if code.startswith(" "):
+            code = code.strip()
+        self.code = code
