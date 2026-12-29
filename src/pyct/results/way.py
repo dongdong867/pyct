@@ -47,11 +47,14 @@ class Place:
 @dataclass(frozen=True)
 class Stop:
     """What a search back from a node through code no input ran stops at: the first side, in
-    test order, of a test no input took that side of, and whether it went back through a raise
-    into a handler."""
+    test order, of a test no input took that side of, whether it went back through a raise
+    into a handler, and whether it met a run that stopped: a block one did run, straight before
+    code none did, with no side of a test that ran between them to say why. A test its block
+    ran before and no input recorded raised before it was tested."""
 
     side: int | None = None
     raised: bool = False
+    cut: bool = False
 
 
 # a fork as the flow reads it: its line and column, the side it took, and whether it is an
@@ -176,7 +179,11 @@ class Flow:
         if len(plain) != 1 or plain[0] in graph.steps:
             return []
         lines = graph.held[plain[0]]
-        new = bool(lines) and lines <= covered and not lines <= graph.held[node]
+        # a line an earlier block holds too does not prove this one ran, as a `with`'s line
+        # does not prove its normal exit did
+        new = lines <= covered and any(
+            graph.blocks_of(line)[0] == plain[0] and line not in graph.held[node] for line in lines
+        )
         return plain if new or node in graph.running_on else []
 
     def stops(self, ran: frozenset[int], untaken: Callable[[int], bool]) -> dict[int, Stop]:
@@ -222,13 +229,15 @@ class Flow:
                 stop = self._first(stop, found.get(each, Stop()))
             elif step is not None and untaken(node):
                 stop = self._first(stop, Stop(side=node))
+            elif each not in self._graph.steps:
+                stop = self._first(stop, Stop(cut=True))
         return stop
 
     def _first(self, one: Stop, other: Stop) -> Stop:
-        """Two searches' stops as one: the side earlier in test order, and either's raise."""
+        """Two searches' stops as one: the side earlier in test order, and what either met."""
         sides = [each for each in (one.side, other.side) if each is not None]
         side = min(sides, key=self._tested_before, default=None)
-        return Stop(side, one.raised or other.raised)
+        return Stop(side, one.raised or other.raised, one.cut or other.cut)
 
     def stop_of(self, line: int, stops: dict[int, Stop]) -> Stop:
         """What a search back from the line stops at, over every block that holds it."""

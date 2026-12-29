@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import bisect
 import dis
+import itertools
 import types
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -156,6 +157,10 @@ _JUMP_OPCODES = frozenset(
 # at about 2.5 ns each on 3.12 and 3.13 and 4.6 ns on 3.14, measured at 20000 `if`s on an Apple
 # M-series; 10 ns for every pair is 20 ns for each one compared, four times the slowest
 _A_PAIR = 1e-8
+
+
+# how deep the `RERAISE` after a `with`'s exit test finds the offset it raises again from
+_A_WITH_S = 2
 
 
 # one way out of a block: the offset it goes to, and the step it passes, if any
@@ -349,6 +354,11 @@ def exits(
     if last.name in _ENDS:
         return
     if last.name in TESTS and last.target is not None and after is not None:
+        if _tests_an_exit(last, blocks, index):
+            # the compiler's own test, of what a `with`'s exit answered: no condition
+            yield last.target, None
+            yield after, None
+            return
         yield from _test_exits(block, last.target, after)
         return
     if last.target is not None:
@@ -362,6 +372,17 @@ def exits(
         yield after, Step(StepKind.CONDITION, last.line, last.col, True, raising=True)
         return
     yield after, None
+
+
+def _tests_an_exit(test: Op, blocks: list[list[Op]], index: int) -> bool:
+    """Whether the test that ends block ``index`` is the one a ``with`` or ``async with``
+    compiles on what its exit answered a raise: a false answer goes on to raise it again, by a
+    ``RERAISE`` of the depth no other statement's has."""
+    if test.name != "POP_JUMP_IF_TRUE":
+        return False
+    following = (op for block in itertools.islice(blocks, index + 1, None) for op in block)
+    raised = next((op for op in following if op.name != "NOT_TAKEN"), None)
+    return raised is not None and (raised.name, raised.arg) == ("RERAISE", _A_WITH_S)
 
 
 def _test_exits(block: list[Op], jump: int, after: int) -> Iterator[Exit]:

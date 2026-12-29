@@ -285,8 +285,9 @@ class _Walk:
         of an except block no raise reached, else the inputs that ended before the line, else
         the yield an input was left at, else a handler on another way to the line.
 
-        With none of these the run shows nothing that kept the line from running, and it is
-        put down as ended before, which the log says.
+        With none of these, a run that stopped on the way, such as at a raise its caller
+        caught, ended before the line. With none of that either the run shows nothing that kept
+        the line from running, and it is put down as ended before, which the log says.
         """
         stop = self.flow.stop_of(line, self.stops)
         if stop.side is not None:
@@ -300,7 +301,8 @@ class _Walk:
             return WhyEntry(self.seen.file, (), Reason.SUSPENDED, at_yield=at_yield)
         if stop.raised:
             return self._entry(Reason.HANDLER)
-        logger.warning(UNEXPLAINED, line, self.seen.file)
+        if not stop.cut:
+            logger.warning(UNEXPLAINED, line, self.seen.file)
         return self._entry(Reason.ENDED_BEFORE)
 
     def _forks_at(self, step: Step) -> bool:

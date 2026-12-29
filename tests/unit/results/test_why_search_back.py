@@ -126,6 +126,94 @@ SEARCHED_BACK: dict[str, tuple[str, list[str], dict[int, At | Reason]]] = {
         ["f(False)"],
         {3: (2, 7, True)},
     ),
+    # the test Python compiles on what a `with`'s exit returned is no condition of the source
+    "a crash inside a with": (
+        """\
+        def f(n):
+            with LOCK:
+                n = int("q")
+            return n
+        """,
+        ["f(1)"],
+        dict.fromkeys((4,), Reason.ENDED_BEFORE),
+    ),
+    "a crash inside an async with": (
+        """\
+        async def f(n):
+            async with LOCK:
+                n = int("q")
+            return n
+        """,
+        ["asyncio.run(f(1))"],
+        dict.fromkeys((4,), Reason.ENDED_BEFORE),
+    ),
+    "a crash inside a with, before an if": (
+        """\
+        def f(n):
+            with LOCK:
+                int("q")
+            if n:
+                return 1
+            return 2
+        """,
+        ["f(1)"],
+        dict.fromkeys((4, 5, 6), Reason.ENDED_BEFORE),
+    ),
+    "a crash inside a with, past a test in it": (
+        """\
+        def f(u, a):
+            with LOCK:
+                if u or a:
+                    int("q")
+            return 1
+        """,
+        ["f(True, False)"],
+        {5: (3, 11, False)},
+    ),
+    "a crash an exit would not suppress": (
+        """\
+        def f(k):
+            with contextlib.suppress(KeyError):
+                return {}[k]
+            return None
+        """,
+        ["f([])"],
+        dict.fromkeys((4,), Reason.ENDED_BEFORE),
+    ),
+    "no raise for an exit to suppress": (
+        """\
+        def f(k):
+            with contextlib.suppress(KeyError):
+                return k
+            return None
+        """,
+        ["f(1)"],
+        {4: Reason.HANDLER},
+    ),
+    "a raise the caller caught, before a test": (
+        """\
+        def f(a):
+            y = {}["z"]
+            if a > 0:
+                return y
+            return 0
+        """,
+        ["caught(f, 1)"],
+        dict.fromkeys((3, 4, 5), Reason.ENDED_BEFORE),
+    ),
+    "a raise a with suppressed, in a test": (
+        """\
+        def f(s):
+            with contextlib.suppress(ValueError):
+                if int(s) and s:
+                    return 1
+                else:
+                    return 2
+            return 0
+        """,
+        ["f('q')"],
+        dict.fromkeys((4, 6), Reason.ENDED_BEFORE),
+    ),
     "a plain and": (
         """\
         def f(a, b):
@@ -164,9 +252,15 @@ SEARCHED_BACK: dict[str, tuple[str, list[str], dict[int, At | Reason]]] = {
     ("source", "calls", "expected"), list(SEARCHED_BACK.values()), ids=list(SEARCHED_BACK)
 )
 def test_a_search_back_from_a_missed_line_names_what_stops_it(
-    tmp_path: Path, source: str, calls: list[str], expected: dict[int, At | Reason]
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    source: str,
+    calls: list[str],
+    expected: dict[int, At | Reason],
 ) -> None:
     assert causes(tmp_path, source, set(expected), *calls) == expected
+    # no line was left with no cause, which the analysis logs
+    assert caplog.messages == []
 
 
 MIXED = """\
