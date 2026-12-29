@@ -20,6 +20,7 @@ from pyct.run import process
 from pyct.run.launch import CTRL_C_GRACE, _ending, launch
 from pyct.run.process import Child, Stopped, Waited
 from pyct.run.watch_page import WatchPage
+from tests.unit.run.test_process import sleeper
 
 MODULE = "some.module"
 ARGV = ["run", f"{MODULE}::f", '{"x": 1}']
@@ -333,13 +334,9 @@ def test_a_stop_that_lands_as_the_handler_comes_off_still_ends_by_sigterm(
 
 
 def test_the_watcher_ends_and_reaps_its_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    # a stand-in for the guard, which never ends by itself
-    stand_in = os.fork()
-    if stand_in == 0:
-        try:
-            time.sleep(10)
-        finally:
-            os._exit(0)
+    # a stand-in for the guard, which ends by itself only after 30 s
+    began = time.monotonic()
+    stand_in = sleeper(30)
     monkeypatch.setattr(launch_module, "guard", lambda lifeline, target, page: Child(stand_in))
 
     def returns(watch: WatchPage | None) -> None:
@@ -347,6 +344,8 @@ def test_the_watcher_ends_and_reaps_its_guard(monkeypatch: pytest.MonkeyPatch) -
 
     try:
         assert launch(ending_in(returns), ARGV) == 0
+        # ended by the watcher, not waited for
+        assert time.monotonic() - began < 10
         with pytest.raises(ChildProcessError):
             os.waitpid(stand_in, os.WNOHANG)
     finally:

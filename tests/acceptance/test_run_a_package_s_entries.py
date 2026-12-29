@@ -71,8 +71,10 @@ def running(pid: int) -> bool:
 
 
 def gone(pids: Path) -> bool:
-    """Whether every process the pid file names has ended within 30 s."""
-    deadline = time.monotonic() + 30
+    """Whether every process the pid file names has ended within 15 s."""
+    # an interrupted entry sleeps 60 s: the wait stays well under what is left of that once the
+    # sweep has ended, or an entry nobody stopped would end inside it
+    deadline = time.monotonic() + 15
     while any(running(int(pid)) for pid in pids.read_text().split()):
         if time.monotonic() > deadline:
             return False
@@ -430,8 +432,10 @@ def interrupted_sweep(pids: Path) -> Iterator[subprocess.Popen[str]]:
     """``pyct sweep`` on the interrupted fixture, in a session of its own as a terminal's
     foreground group, once its sleeping entry has started. Nothing it names outlives the test."""
     env = environment({"SWEEP_PIDS_FILE": str(pids)})
+    # a budget past the entry's 60 s sleep, so the budget does not end an entry nobody stopped
+    argv = [*SWEEP[1:], f"{FIXTURES}.interrupted", "--budget", "120"]
     process = subprocess.Popen(
-        [sys.executable, "-c", WITH_SIGHUP_AT_DEFAULT, *SWEEP[1:], f"{FIXTURES}.interrupted"],
+        [sys.executable, "-c", WITH_SIGHUP_AT_DEFAULT, *argv],
         cwd=REPO_ROOT,
         env=env,
         stdout=subprocess.PIPE,

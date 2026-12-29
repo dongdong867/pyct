@@ -305,8 +305,9 @@ def test_an_owned_alarm_that_lands_on_a_ctrl_c_leaves_it_to_go_on() -> None:
 
 
 def hang_after_a_cancel_spans_the_deadline() -> None:
+    started = time.monotonic()
     try:
-        with deadline(time.monotonic() + 0.05):
+        with deadline(started + 0.05):
             try:
                 raise asyncio.CancelledError
             except asyncio.CancelledError:
@@ -315,7 +316,8 @@ def hang_after_a_cancel_spans_the_deadline() -> None:
             # a hang, bounded so the test fails rather than waits when no alarm comes
             spin_until(time.monotonic() + 30)
     except DeadlineError:
-        return
+        # a block that ends by itself with its alarm still owed raises too, 30 s on
+        child._EXIT(0 if time.monotonic() - started < 6 else 2)
     child._EXIT(1)
 
 
@@ -325,8 +327,9 @@ def test_an_owned_alarm_that_lands_on_a_target_s_own_base_exception_still_stops_
 
 
 def hang_after_catching_a_ctrl_c_that_spans_the_deadline() -> None:
+    started = time.monotonic()
     try:
-        with deadline(time.monotonic() + 0.05):
+        with deadline(started + 0.05):
             try:
                 raise KeyboardInterrupt
             except KeyboardInterrupt:
@@ -335,7 +338,7 @@ def hang_after_catching_a_ctrl_c_that_spans_the_deadline() -> None:
             # test fails rather than waits when no alarm comes
             spin_until(time.monotonic() + 30)
     except DeadlineError:
-        return
+        child._EXIT(0 if time.monotonic() - started < 6 else 2)
     child._EXIT(1)
 
 

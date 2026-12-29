@@ -5,11 +5,12 @@
 installs ``TRACER`` (``none``, ``settrace`` or ``monitoring``) and calls ``run()`` on
 ``targets/isolate/on_the_way_out.py``'s ``NAME`` with ``Isolation.IN_PROCESS``. On the first line
 event after the target's function returns or its raise leaves it, the tracer does ``ACTION``:
-``spin``, loop in Python until the run's 0.5 s budget ends it, 10 s past it at most; ``sigint``,
-send the program a SIGINT; ``raise``, raise RuntimeError. Otherwise it returns at once, and the
-budget is 5 s. It prints one JSON line per try: how the run ended, whether SIGALRM's handler is the
-program's own again, whether a SIGALRM the program raises reached it, and the ``pyct deadline``
-threads still alive. It runs without coverage.py, since the deadline raises in the tracer.
+``spin``, loop in Python until the run's 0.5 s budget ends it, or end the program, exit 1, when
+it still loops 10 s past it; ``sigint``, send the program a SIGINT; ``raise``, raise RuntimeError.
+Otherwise it returns at once, and the budget is 5 s. It prints one JSON line per try: how the run
+ended, whether SIGALRM's handler is the program's own again, whether a SIGALRM the program raises
+reached it, and the ``pyct deadline`` threads still alive. It runs without coverage.py, since the
+deadline raises in the tracer.
 """
 
 import json
@@ -60,6 +61,9 @@ def _act() -> None:
     if state.action == "spin":
         while time.monotonic() < state.until:
             pass
+        # not a raise or a return: the run could still end as a timeout by an alarm it owes
+        print("the budget did not end the tracer's loop", file=sys.stderr, flush=True)
+        os._exit(1)
     elif state.action == "sigint":
         os.kill(os.getpid(), signal.SIGINT)
     elif state.action == "raise":
