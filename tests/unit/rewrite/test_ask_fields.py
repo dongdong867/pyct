@@ -5,11 +5,14 @@ which inputs a kept rewrite runs."""
 import types
 from collections.abc import Mapping
 
+import pytest
+
 from pyct.binding.annotations import Builds
 from pyct.binding.bind import Seed
 from pyct.core.foundation.branch import Branch, Expression, Fact, Site
 from pyct.execution.execute import ExecutionResult
-from pyct.rewrite.ask import Unread, recorded, run_on
+from pyct.results.record import DowngradeCount
+from pyct.rewrite.ask import Recorded, Unread, recorded, run_on
 from pyct.rewrite.condition import HELD_COL, HELD_LINE, Rewrite, rewrite_code
 from tests.unit.rewrite.orders import Order
 
@@ -39,6 +42,43 @@ def test_the_ask_leaves_out_what_the_child_recorded_building_the_object() -> Non
     assert not isinstance(items, str)
     assert items.items == (strip, own_fact.placed_after(1), Branch(own.expression, True, OWN))
     assert items.met is False
+
+
+OWN_FORK = Branch(["==", CODE, "'1e-30'"], False, OWN)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        ExecutionResult(frozenset(), (Branch(["startswith", CODE, "' '"], False, BUILT), OWN_FORK)),
+        ExecutionResult(frozenset(), (Branch(["isint", CODE], True, BUILT, True), OWN_FORK)),
+        ExecutionResult(frozenset(), (OWN_FORK,), facts=(Fact(["!=", CODE, "'x'"], True, BUILT),)),
+        ExecutionResult(frozenset(), (OWN_FORK,), (DowngradeCount("ascii", 1, BUILT),)),
+        ExecutionResult(
+            frozenset(), (OWN_FORK,), (DowngradeCount("re.match", 1, BUILT, not_plain=True),)
+        ),
+    ],
+    ids=["a fork", "a fork before a raise", "a fact", "a downgrade", "an answer of None"],
+)
+def test_an_ask_says_when_it_leaves_out_what_the_constructor_recorded(
+    result: ExecutionResult,
+) -> None:
+    items = recorded(result, field_rewrite())
+
+    assert isinstance(items, Recorded)
+    assert items.items == (Branch(OWN_FORK.expression, True, OWN),)
+    assert items.left_out is True
+
+
+def test_an_ask_that_holds_all_the_run_recorded_leaves_nothing_out() -> None:
+    strip = Branch([">", ["len", CODE], 0], True, READ)
+    fact = Fact(["!=", CODE, "'y'"], True, READ, after=1)
+    result = ExecutionResult(frozenset(), (strip, OWN_FORK), facts=(fact,))
+
+    items = recorded(result, field_rewrite())
+
+    assert isinstance(items, Recorded)
+    assert items.left_out is False
 
 
 def test_a_field_the_reader_read_nothing_of_fails_with_its_reason() -> None:

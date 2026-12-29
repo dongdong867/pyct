@@ -14,9 +14,9 @@ The check does not ask whether the run goes on: its inputs run past the full-cov
 (``pyct.run.loop``), so it ends with an answer.
 
 The solver's ``unsat`` for another input shows that the rewrite holds for no further one only when
-the ask leaves out no input it could hold for (``_leaves_none_out``). A rewrite shown to hold for
-one input is fixed. For a condition with no fork, which gets no check, ``only_input`` asks for
-that alone.
+nothing the rewrite's run recorded says that the ask leaves one out (``_leaves_none_out``). A
+rewrite shown to hold for one input is fixed. For a condition with no fork, which gets no check,
+``only_input`` asks for that alone.
 """
 
 from __future__ import annotations
@@ -84,7 +84,8 @@ class Checked:
 
     @property
     def fixed(self) -> bool:
-        """Whether the solver showed that the rewrite holds for one input only."""
+        """Whether the solver showed that the rewrite holds for one input only, as far as what
+        the rewrite's run recorded says (``_leaves_none_out``)."""
         return self.inputs == 1 and self.no_further
 
 
@@ -170,10 +171,10 @@ def check(
             return None
         seed = _answered((*asked, *forks), given, around, making, " for another input")
         if isinstance(seed, Unsat):
-            return Checked(len(inputs), _leaves_none_out(asked, first.seed))
+            return Checked(len(inputs), _leaves_none_out(items, first.seed))
         if making is not None and isinstance(seed, Seed) and _repeats(seed, inputs, making):
             seeds.append(seed)
-            other = _Other(asked, tuple(inputs), _followed(seeds, making), making)
+            other = _Other(items, tuple(inputs), _followed(seeds, making), making)
             seed = other.found(given, around)
         if not isinstance(seed, Seed):
             return seed
@@ -190,18 +191,26 @@ def only_input(items: Recorded, first: Seed, given: GivenUp, around: Solving) ->
     ``first``, by one ask for another, whose input does not run. False with no ask when its
     ``unsat`` would not show that, and on any other answer or none."""
     ruled_out = _ruled_out(items.items, first)
-    if ruled_out is None or not _leaves_none_out(items.items, first):
+    if ruled_out is None or not _leaves_none_out(items, first):
         return False
     return isinstance(around.ask((*items.items, ruled_out), given), Unsat)
 
 
-def _leaves_none_out(asked: tuple[Branch | Fact, ...], seed: Seed) -> bool:
-    """Whether the ask, with ``seed`` ruled out (``_ruled_out``), still allows every other input
-    the rewrite could hold for: it holds nothing before the rewrite's own branch but sides that
-    did not raise, since the rewrite may hold on the other side of a fork, and that branch reads
-    only values that rule ``seed`` out, not a list's length."""
-    own = [item for item in asked if isinstance(item, Branch)][-1]
-    if any(not item.raising for item in asked if item is not own):
+def _leaves_none_out(items: Recorded, seed: Seed) -> bool:
+    """Whether nothing the rewrite's run recorded says that the ask, with ``seed`` ruled out
+    (``_ruled_out``), leaves out another input the rewrite could hold for: the run recorded
+    nothing outside the rewrite's own code (``Recorded.left_out``), the ask holds nothing before
+    the rewrite's own branch but sides that did not raise, since the rewrite may hold on the
+    other side of a fork, and that branch reads only values that rule ``seed`` out, not a list's
+    length.
+
+    An ``unsat`` then rests on the solver's reading of what the run recorded, not on Python's
+    own answers: a value pyct lost without recording it, or an operation the solver reads
+    otherwise than Python runs it, can still hide an input."""
+    if items.left_out:
+        return False
+    own = [item for item in items.items if isinstance(item, Branch)][-1]
+    if any(not item.raising for item in items.items if item is not own):
         return False
     return all(_written(held) is not None for _, _, held in _reads([own], seed))
 
@@ -233,10 +242,10 @@ def _followed(seeds: Sequence[Seed], making: Making) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class _Other:
-    """The ask for a number that meets the rewrite's ``asked`` and builds an input that is none
+    """The ask for a number that meets the rewrite's ``items`` and builds an input that is none
     of ``inputs``, those that ran, told apart by the terms of the ``followed`` parameters."""
 
-    asked: tuple[Branch | Fact, ...]
+    items: Recorded
     inputs: tuple[Seed, ...]
     followed: tuple[str, ...]
     making: Making
@@ -247,10 +256,10 @@ class _Other:
         what its term says, fails the try."""
         if not self.followed:
             return self._none()
-        site = next(item.site for item in reversed(self.asked) if isinstance(item, Branch))
+        site = next(item.site for item in reversed(self.items.items) if isinstance(item, Branch))
         others = [Branch(self._is(seed), False, site) for seed in self.inputs]
         after = " for a number that builds another input"
-        seed = _answered((*self.asked, *others), given, around, self.making, after)
+        seed = _answered((*self.items.items, *others), given, around, self.making, after)
         if isinstance(seed, Unsat):
             return self._none()
         if isinstance(seed, Seed) and _repeats(seed, self.inputs, self.making):
@@ -267,7 +276,7 @@ class _Other:
         say it of the whole input only when every built parameter is followed."""
         shown = self.followed == self.making.built
         if len(self.inputs) > 1:
-            no_further = shown and _leaves_none_out(self.asked, self.inputs[0])
+            no_further = shown and _leaves_none_out(self.items, self.inputs[0])
             return Checked(len(self.inputs), no_further)
         return TryFailed(SAME_INPUT if shown else NO_OTHER_INPUT)
 

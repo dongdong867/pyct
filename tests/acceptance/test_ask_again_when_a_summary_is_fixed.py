@@ -9,15 +9,19 @@ provider, so no request leaves the machine.
 import json
 from pathlib import Path
 
+import pytest
+
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.llm.rewrites import ONE_INPUT_ALLOWED
+from pyct.results.llm_asks import KeptAnswers
 from pyct.results.record import SolverCounts
 from tests.acceptance.harness import REPO_ROOT, input_lines, run_pyct, summary_line
 from tests.acceptance.llm_rewrites import (
     FIXED_SAID,
     FIXED_STANDS,
     FakeRewrites,
+    file_of,
     llm_said,
     one_thread,  # noqa: F401
     run_rewrites,
@@ -31,6 +35,7 @@ from tests.acceptance.llm_stub import (
     llm_run,
     recordings,
 )
+from tests.acceptance.object_fields import OBJECTS, PAY, PAY_AT, READS_CODE, form
 
 # `exponent(s, n)`: `if float(s) == 1e-30:` on line 2, then `if n > 0:` on line 3 guards
 # `return 2` on line 4
@@ -221,3 +226,52 @@ def test_a_fixed_answer_at_a_condition_with_no_fork_is_asked_about_once_more() -
     ]
     [found] = [record for record in ran.records if 14 in record.covered_lines]
     assert found.args == {"s": Z26}
+
+
+# `zeds(order)`: `if count > 25:` on line 125, which records no fork, guards line 126
+ZEDS = f"{OBJECTS}::zeds"
+ZEDS_AT = f"llm: summary for {file_of('objects')}:125:7"
+
+
+@pytest.mark.parametrize(
+    ("spec", "at", "reply", "code"),
+    [(PAY, PAY_AT, READS_CODE, "0"), (ZEDS, ZEDS_AT, f'order.code == "{Z26}"', "a")],
+    ids=["a fork", "no fork"],
+)
+def test_an_object_whose_constructor_forks_on_its_argument_ends_on_no_fixed_answer(
+    spec: str, at: str, reply: str, code: str
+) -> None:
+    # Given a constructor that strips a leading space, so an answer about the field it sets holds
+    # for a code with the space and for the one without it
+    provider = FakeRewrites([reply])
+
+    # When a run is stuck on a condition about that field
+    ran = run_rewrites(spec, {"order": form("Stripped", code=code)}, provider)
+
+    # Then the model is asked once, and the answer counts as symbolic
+    assert len(provider.requests) == 1
+    assert ran.result.kept_answers == KeptAnswers(symbolic=1, fixed=0)
+    # and stderr says neither that it holds for one input only nor that it ended on a fixed one
+    said = [line for line in llm_said(ran.said) if line.startswith(at)]
+    assert len(said) == 2
+    assert not any(FIXED_SAID in line or ONLY in line for line in said)
+
+
+@pytest.mark.parametrize(
+    ("spec", "at", "reply", "code"),
+    [(PAY, PAY_AT, READS_CODE, "0"), (ZEDS, ZEDS_AT, f'order.code == "{Z26}"', "a")],
+    ids=["a fork", "no fork"],
+)
+def test_an_object_whose_constructor_only_stores_its_argument_ends_on_a_fixed_answer(
+    spec: str, at: str, reply: str, code: str
+) -> None:
+    # Given a constructor that stores its argument, and an answer that allows one input
+    provider = FakeRewrites([reply, FIXED_STANDS])
+
+    # When a run is stuck on a condition about that field
+    ran = run_rewrites(spec, {"order": form("Order", code=code)}, provider)
+
+    # Then the model is asked once more, and the answer is said and counted as fixed
+    assert len(provider.requests) == 2
+    assert ran.result.kept_answers == KeptAnswers(symbolic=0, fixed=1)
+    assert f"{at}: {FIXED_SAID}" in llm_said(ran.said)
