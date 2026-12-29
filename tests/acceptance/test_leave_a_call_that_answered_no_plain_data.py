@@ -1,11 +1,12 @@
-"""Acceptance tests for a watched call that answered None or an object: ``--llm rewrites`` says
-why it asks nothing, ``--llm summaries`` keeps the line, and a later plain answer of the same
-function is still asked about.
+"""Acceptance tests for a watched call that answered None or an object: ``--llm rewrites`` asks
+about it by its call's name, ``--llm summaries`` keeps the line, and a later plain answer of the
+same function is still asked about under the function's name.
 
 Each test spawns ``pyct run`` with a stub model on localhost.
 """
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -28,18 +29,18 @@ def asked(stub_received: list[object]) -> str:
     return "\n".join(str(each) for each in stub_received)
 
 
-# record-a-loss-when-a-watched-call-answers-an-object-no-new-request
-@pytest.mark.parametrize(("seed", "answer"), [("x", "None"), ("ab", "a Match")])
-def test_rewrites_ask_nothing_and_say_why_once(tmp_path: Path, seed: str, answer: str) -> None:
+# record-a-loss-when-a-watched-call-answers-an-object, as PYCT-60 asks about one by its call
+@pytest.mark.parametrize("seed", ["x", "ab"])
+def test_rewrites_ask_about_the_call_by_its_name(tmp_path: Path, seed: str) -> None:
     with serving(Stub()) as stub:
         result = llm_run(
             stub.port, tmp_path, "--args", f'{{"s": "{seed}"}}', "--llm", "rewrites", target=REGEX
         )
 
     assert result.returncode == 0, result.stderr
-    assert stub.received == []
-    said = [line for line in llm_lines(result.stderr) if "re.match" in line]
-    assert said == [f"llm: version of re.match skipped: the answer is {answer}"]
+    [request] = stub.received
+    [message] = cast("list[dict[str, str]]", request.body["input"])
+    assert "does not follow the call re.match('a+b', _)" in message["content"]
 
 
 @pytest.mark.parametrize("tools", ["summaries", "all"])
@@ -53,14 +54,15 @@ def test_summaries_still_ask_about_the_line(tmp_path: Path, tools: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("function", "seed"),
+    ("function", "seed", "asks"),
     [
-        pytest.param("none_first", '{"s": "\\u0000"}', id="None first"),
-        pytest.param("str_first", '{"s": "a"}', id="a str first"),
+        # the None is asked about by its call before any input gave a str
+        pytest.param("none_first", '{"s": "\\u0000"}', 2, id="None first"),
+        pytest.param("str_first", '{"s": "a"}', 1, id="a str first"),
     ],
 )
-def test_a_function_that_answered_none_and_a_str_is_asked_about_once(
-    tmp_path: Path, function: str, seed: str
+def test_a_function_that_answered_none_and_a_str_is_asked_about_under_its_name(
+    tmp_path: Path, function: str, seed: str, asks: int
 ) -> None:
     with serving(Stub()) as stub:
         result = llm_run(
@@ -68,12 +70,19 @@ def test_a_function_that_answered_none_and_a_str_is_asked_about_once(
         )
 
     assert result.returncode == 0, result.stderr
-    assert len(stub.received) == 1
-    request = str(stub.received[0].body)
+    assert len(stub.received) == asks
+    request = str(stub.received[-1].body)
     assert "unicodedata.name" in request
     # only the calls that answered plain data are shown
     assert "-> None" not in request
-    assert not any("unicodedata.name skipped" in line for line in llm_lines(result.stderr))
+    lines = llm_lines(result.stderr)
+    assert not any("unicodedata.name skipped" in line for line in lines)
+    skipped = [line for line in lines if "unicodedata.name(_, None) skipped" in line]
+    assert skipped == (
+        ["llm: version of unicodedata.name(_, None) skipped: the function also gave a plain answer"]
+        if asks == 1
+        else []
+    )
 
 
 # a function outside the target's package that adds to its list past pyct

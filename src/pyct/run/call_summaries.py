@@ -10,11 +10,13 @@ holds, with each site that called it, in the order recorded (``CalledFunctions``
 one turn per run (`pyct.run.call_turns`), whatever came of it, whichever of its sites recorded
 runs.
 
-A run whose answer is not plain data, as None or an object (``LossRun.unfit``), whatever values
-it holds, and a run that kept no values going in, as for a receiver, a lookup's container or an
-argument pyct cannot write as JSON, is no run to ask about or to check a version on. A function
-waits for its turn only once it has a run that is neither; one that never does is said skipped
-once, as the run ends, with why its first recorded run is none.
+A run whose answer is not plain data, as None or an object (``LossRun.unfit``), is a run of the
+call its name says, ``LossRun.call``, such as ``re.match('a+b', _)``, not of the function: it is
+asked about under that name, and which names wait for a turn, and why one gets no ask, is
+``pyct.run.object_calls``'s. A run that kept no values going in, as for a receiver, a lookup's
+container or an argument pyct cannot write as JSON, is no run to ask about or to check a version
+on. A function waits for its turn only once it has a run with values; one that never does is
+said skipped once, as the run ends, with why its first recorded run is none.
 
 A function is skipped with no ask at its turn when Python converts its answer to a
 plain int or bool before the target sees it (``CONVERTS``), or when its first recorded answer is
@@ -22,24 +24,36 @@ one a version cannot stand for (`pyct.core.entry.in_use.stands_for`), but when t
 list or dict, whatever its answer. Its ask shows its source, when it is a Python function whose
 file reads, and else names it by its module and qualified name; then its recorded calls from
 every site, as `pyct.run.summary_runs` picks them, each written ``bin(5) -> '0b101'``, and, when
-it changed a list or dict, ``heappush([3], 5) -> None, changed argument 1 to [3, 5]``.
+it changed a list or dict, ``heappush([3], 5) -> None, changed argument 1 to [3, 5]``. The ask
+about a call that answered None or an object shows the source of its function and each recorded
+call as the values of the name's ``_``, ``('aab') -> an object``.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from pyct.core.entry.changed_arguments import argument_number
-from pyct.core.entry.in_use import answer_kind, stands_for
-from pyct.core.foundation.branch import Callee, LossRun, Site
+from pyct.core.entry.in_use import ANSWER, answer_kind, stands_for
+from pyct.core.foundation.branch import Callee, Changed, LossRun, Site
 from pyct.results.record import InputRecord
 from pyct.results.source_files import SourceFiles
 from pyct.run.code_context import CODE_LIMIT, function_code
+from pyct.run.object_calls import ObjectCalls
 from pyct.run.summary_asks import SummaryRequest
 from pyct.run.summary_runs import not_shown, shown_runs
-from pyct.run.version_checks import AskedRun, CompleteRun, written_call, written_value
+from pyct.run.version_checks import (
+    NONE_ANSWER,
+    OBJECT_ANSWER,
+    AskedRun,
+    CompleteRun,
+    answered_as,
+    written_call,
+    written_value,
+)
 
 # the operations whose answer Python turns into a plain int or bool itself, so a tracked answer
 # from a version would never reach the target
@@ -71,28 +85,41 @@ class CalledFunctions:
     ready: dict[str, None] = field(default_factory=dict)
     # why the first run that was none to ask about was none, of each function that recorded one
     aside: dict[str, str] = field(default_factory=dict)
+    objects: ObjectCalls = field(default_factory=ObjectCalls)
 
     def never_ready(self) -> list[tuple[str, str]]:
-        """Each function with no run to ask about, with why its first run was none: it waits for
-        no turn and gets no ask."""
-        return [(name, why) for name, why in self.aside.items() if name not in self.ready]
+        """Each function or call with no run to ask about, with why: it waits for no turn and
+        gets no ask."""
+        plain = [(name, why) for name, why in self.aside.items() if name not in self.ready]
+        return plain + self.objects.never_ready()
+
+    def skipped(self, name: str) -> str | None:
+        """Why what waits for its turn under ``name`` gets no ask after all, or None."""
+        return self.objects.skipped(name)
 
     def heard(self, record: InputRecord) -> None:
-        """Note each function, and each site that called it, whose first recorded run the input
-        holds."""
+        """Note each function, and each call that answered None or an object, with each site
+        that called it, whose first recorded run the input holds."""
         for run in record.losses:
-            name = function_name(run)
             if run.unfit is not None:
-                self.aside.setdefault(name, f"the answer is {run.unfit}")
+                if self.objects.heard(run) and run.call is not None:
+                    self.ready[run.call] = None
+                if run.call is not None:
+                    self._called_at(run.call, run.site)
                 continue
+            name = function_name(run)
+            self.objects.heard_plain(run)
             # a run with no values still says the site called the function
-            sites = self.sites.setdefault(name, [])
-            if run.site not in sites:
-                sites.append(run.site)
+            self._called_at(name, run.site)
             if run.going_in:
                 self.ready[name] = None
             else:
                 self.aside.setdefault(name, NO_RECORDED_RUN)
+
+    def _called_at(self, name: str, site: Site) -> None:
+        sites = self.sites.setdefault(name, [])
+        if site not in sites:
+            sites.append(site)
 
     def waiting(self) -> list[str]:
         """The functions with a run to ask about that had no turn this run, in the order their
@@ -101,18 +128,35 @@ class CalledFunctions:
         return [name for name in self.ready if name not in self.turned]
 
     def calling(self, site: Site) -> str | None:
-        """The function the loss site at ``site`` called, or None when no input recorded it."""
-        return next((name for name, sites in self.sites.items() if site in sites), None)
+        """The function the loss site at ``site`` called, or None when no input recorded a plain
+        answer there."""
+        called = self.sites.items()
+        return next(
+            (
+                name
+                for name, sites in called
+                if site in sites and name not in self.objects.functions
+            ),
+            None,
+        )
 
 
 @dataclass(frozen=True)
 class AskedFunction:
-    """A called function as an ask sees it: its module and qualified name, its recorded runs from
-    every site, oldest first, and the latest run's callee."""
+    """What an ask is about: a called function by its module and qualified name, or a call that
+    answered None or an object by its name, its recorded runs from every site, oldest first, and
+    the latest run's callee."""
 
     name: str
     runs: tuple[CompleteRun, ...]
     callee: Callee | None
+
+    @property
+    def takes(self) -> int | None:
+        """How many values the version of a call that answered None or an object takes, one for
+        each ``_`` of its name; None for a function asked about by its own name."""
+        run = next((each.run for each in self.runs), None)
+        return None if run is None or run.call is None else len(run.going_in)
 
     @property
     def written_name(self) -> str:
@@ -122,26 +166,34 @@ class AskedFunction:
 
 
 def asked_function(name: str, records: Sequence[InputRecord]) -> AskedFunction:
-    """The function ``name`` with its runs in the records that answered plain data, oldest
-    first."""
+    """What the records hold under ``name``, oldest first: a function's runs that answered plain
+    data, or the runs of a call that answered None or an object."""
     found = [
         (number, each)
         for number, record in enumerate(records, start=1)
         for each in record.losses
-        if function_name(each) == name and each.unfit is None
+        if (each.call if each.unfit is not None else function_name(each)) == name
     ]
-    runs = tuple(
-        CompleteRun(number, AskedRun(each.going_in, each.changed))
-        for number, each in found
-        if each.going_in
-    )
+    runs = tuple(CompleteRun(number, _asked_run(each)) for number, each in found if each.going_in)
     return AskedFunction(name, runs, found[-1][1].callee)
+
+
+def _asked_run(run: LossRun) -> AskedRun:
+    """A recorded run as its checks see it. A version of a call that answered None or an object
+    takes its values by position alone, and answers None for None and True for an object."""
+    if run.unfit is None:
+        return AskedRun(run.going_in, run.changed)
+    values = tuple(dataclasses.replace(each, keyword=None) for each in run.going_in)
+    answer = NONE_ANSWER if run.unfit == "None" else OBJECT_ANSWER
+    return AskedRun(values, (Changed(ANSWER, answer),), run.call)
 
 
 def skipped_because(function: AskedFunction) -> str | None:
     """Why a function with a run gets no ask at its turn, or None when it gets one: Python
     converts its answer, or the first answer it recorded is one a version cannot stand for, when
     that run changed no list or dict."""
+    if function.takes is not None:
+        return None
     if function.name.rsplit(".", 1)[-1] in CONVERTS:
         return CONVERTED
     first = function.runs[0].run
@@ -161,13 +213,17 @@ def call_request(function: AskedFunction, files: SourceFiles) -> SummaryRequest:
         calls=tuple(_written_run(function.written_name, run) for run in shown),
         not_shown=not_shown(function.runs, shown),
         changes=any(run.arguments for run in shown),
+        takes=function.takes,
     )
 
 
 def _written_run(name: str, run: AskedRun) -> str:
     """A recorded call, its answer and each list or dict it changed, as Python writes the values:
     ``heappush([3], 5) -> None, changed argument 1 to [3, 5]``, the argument by its place among
-    the values going in."""
+    the values going in; for a call that answered None or an object, its values and which of
+    the two it gave, ``('aab') -> an object``."""
+    if run.call is not None:
+        return f"{written_call('', run.going_in)} -> {answered_as(run)}"
     names = [each.name for each in run.going_in]
     changes = "".join(
         f", changed argument {argument_number(names.index(each.name))} "
@@ -179,11 +235,13 @@ def _written_run(name: str, run: AskedRun) -> str:
 
 def function_source(function: AskedFunction, files: SourceFiles) -> str | None:
     """The function's source, under its name, when it is a Python function whose file reads, at
-    any length; else None."""
+    any length; else None. A call that answered None or an object has its function's source,
+    under the function's name."""
     callee = function.callee
     if callee is None or callee.file is None or callee.line is None:
         return None
-    return function_code(callee.file, callee.line, function.name, files)
+    head = function.name if function.takes is None else callee.name
+    return function_code(callee.file, callee.line, head, files)
 
 
 def _source(function: AskedFunction, files: SourceFiles) -> str | None:

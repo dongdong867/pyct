@@ -1,0 +1,26 @@
+"""Calls that answer None or an object, which pyct asks a version of by each call's name."""
+
+import datetime
+import re
+
+_cache: dict[str, str] = {}
+
+
+def two_patterns(s: str) -> str:
+    if re.match("a+b", s) is None:
+        return "no a"
+    if re.match("x+y", s) is None:
+        return "no x"
+    return "both"
+
+
+def always(n: int) -> str:
+    held = datetime.timedelta(n)
+    return str(type(held))
+
+
+def looked_up(s: str) -> str:
+    held = _cache.get(s)
+    if held is None:
+        return "new"
+    return "held"

@@ -22,6 +22,10 @@ class SummaryRequest:
     are the recorded calls shown, each written ``bin(5) -> '0b101'``, a call that changed a list
     or dict also writing it after the call, and ``not_shown`` counts the recorded runs whose
     values going in no call shown has. ``changes`` says a call shown changed one.
+
+    For a call that answered None or an object, ``function`` is its name, such as
+    ``re.match('a+b', _)``, ``takes`` the count of its ``_``, and each call shown is written
+    ``('aab') -> an object``. ``takes`` is None for a function asked about by its own name.
     """
 
     place: str
@@ -30,6 +34,7 @@ class SummaryRequest:
     calls: tuple[str, ...]
     not_shown: int = 0
     changes: bool = False
+    takes: int | None = None
 
 
 @dataclass(frozen=True)

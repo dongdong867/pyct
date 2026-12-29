@@ -2,7 +2,9 @@
 slot, what a version ask is about and gives back, and the provider that answers it.
 
 The tool asks for a version of each called function an input recorded a run
-of, between passes and with no stuck moment (``pyct.run.call_turns``).
+of, between passes and with no stuck moment (``pyct.run.call_turns``). A call that answered None
+or an object is asked about under its own name, such as ``re.match('a+b', _)``, and is a
+function here as the rest are (``pyct.run.object_calls``).
 At a stuck moment it asks nothing: it takes each ``no fork`` entry and hands
 back what came of the functions the loss sites the entry names called
 (``pyct.run.summary_outcomes``). An ask that got no answer is said; once an
@@ -96,7 +98,8 @@ class VersionPlaces:
 
 
 class Summaries:
-    """The summaries tool for one run: each called function's state, by its name."""
+    """The summaries tool for one run: each called function's state, by its name, and each call's
+    that answered None or an object."""
 
     kind = Kind.SUMMARIES
 

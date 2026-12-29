@@ -2,7 +2,8 @@
 
 Before each pass picks a fork, the tool asks about each function an input
 recorded a run of that had no turn this run, one at a time, in the order
-recorded, with no stuck moment (``pyct.run.call_summaries``). Decision
+recorded, with no stuck moment (``pyct.run.call_summaries``). A call that answered None or an
+object has its turn under its own name (``pyct.run.object_calls``). Decision
 llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it. While
 the run's inputs run in pyct's own process no version could come into use,
 so a function gets no ask and no kept version is read, said once in the run.
@@ -17,7 +18,8 @@ core's table of versions in use (`pyct.core.entry.calls_in_use`), when the
 run's inputs run in a process of their own and a version can stand for
 every answer its runs recorded (`pyct.core.entry.in_use.stands_for`), each run that changed
 a list or dict aside; else
-it is kept as checked, and why is said once. Once it is in use, the latest
+it is kept as checked, and why is said once. A version of a call that answered None or an
+object is kept as checked. Once it is in use, the latest
 input that recorded a call of its function runs again after the turn,
 labeled ``rewrite``. An input that dropped a version takes it out of use at
 every call site of its function, said with why, deletes its entry among the
@@ -55,6 +57,7 @@ from pyct.run.call_summaries import (
 from pyct.run.kept_versions import KeptVersions, VersionKey
 from pyct.run.model_runs import CANNOT_FORK, can_fork
 from pyct.run.notes import VersionDropped, VersionNotUsed, VersionSkipped
+from pyct.run.object_calls import ObjectCalls
 from pyct.run.stuck import Outcome, Running, going
 from pyct.run.summary_asks import SummaryRequest
 from pyct.run.summary_outcomes import FunctionState
@@ -65,6 +68,8 @@ from pyct.run.version_runner import VersionRunner, VersionText
 
 # why a version is not used: the run's inputs run in pyct's own process
 IN_PYCT_S_PROCESS = "inputs run in pyct's own process"
+# why a version of a call that answered None or an object is kept and not used
+NONE_OR_OBJECT = "pyct does not yet use one for a call that answers None or an object"
 # the states of a function whose version is kept
 _KEPT = (SummaryState.IN_USE, SummaryState.CHECKED)
 
@@ -131,7 +136,7 @@ class CallTurns:
 
     def __init__(self, tool: Asking) -> None:
         self.tool = tool
-        self.functions = CalledFunctions()
+        self.functions = CalledFunctions(objects=ObjectCalls(tool.files))
         self.in_use = VersionsInUse()
         # the functions a turn came to this run, each once: its kept version looked up, or it was
         # skipped before the lookup
@@ -160,7 +165,7 @@ class CallTurns:
             self._skipped(VersionNotUsed(name, IN_PYCT_S_PROCESS))
             return
         function = asked_function(name, run.records)
-        reason = skipped_because(function)
+        reason = self.functions.skipped(name) or skipped_because(function)
         if reason is not None or not can_fork():
             self._skipped(VersionSkipped(name, reason or CANNOT_FORK))
             return
@@ -185,7 +190,7 @@ class CallTurns:
         name and its code: in use when it can be, the input of the function's latest recorded
         run kept to run again, else kept as checked and said with why."""
         tool = self.tool
-        reason = IN_PYCT_S_PROCESS if not tool.isolated() else kinds_unused_because(function.runs)
+        reason = IN_PYCT_S_PROCESS if not tool.isolated() else _unused_because(function)
         if reason is not None:
             tool.say_once(VersionNotUsed(function.name, reason))
             return SummaryState.CHECKED
@@ -287,6 +292,11 @@ def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:
     if drop.run is None or not 0 <= drop.run < len(runs):
         return f"{called}(...)"
     return written_call(called, runs[drop.run].going_in)
+
+
+def _unused_because(function: AskedFunction) -> str | None:
+    """Why a checked version could not come into use by what it is a version of, or None."""
+    return NONE_OR_OBJECT if function.takes is not None else kinds_unused_because(function.runs)
 
 
 def kinds_unused_because(runs: Sequence[CompleteRun]) -> str | None:

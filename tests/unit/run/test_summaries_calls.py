@@ -289,7 +289,7 @@ def test_a_function_with_a_run_that_kept_values_is_asked_about_once(first: bool)
     ("runs", "reason"),
     [
         pytest.param((grown(kept=False),), "no recorded run", id="no values"),
-        pytest.param((unfit("None"), grown(kept=False)), "the answer is None", id="unfit first"),
+        pytest.param((unfit("None"), grown(kept=False)), "no recorded run", id="unfit first"),
         pytest.param((grown(kept=False), unfit("None")), "no recorded run", id="no values first"),
     ],
 )

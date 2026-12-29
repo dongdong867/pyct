@@ -1,16 +1,121 @@
 """Acceptance tests for a watched call that answered None or an object, which pyct records under
-the call's name with ``--llm rewrites``: a run without it is as it was.
+the call's name with ``--llm rewrites``, asks a version of and checks: a run without it is as it
+was. Until such a version comes into use, one that passes is kept as checked.
 
-Each test spawns ``pyct run``.
+Each test spawns ``pyct run``, those with ``--llm`` with a stub model on localhost.
 """
 
 import json
+from pathlib import Path
+from typing import cast
 
 import pytest
 
 from tests.acceptance.harness import run_pyct
+from tests.acceptance.llm_stub import Received, Stub, llm_lines, llm_run, serving
 
 REGEX = "targets.why.regex::matches"
+OBJECTS = "targets.summaries.objects"
+# `re.match(r"a+b", s)`: None or an object, by find and slices
+MATCHES = """\
+```python
+def matches(s):
+    i = 0
+    while i < len(s) and s[i] == "a":
+        i += 1
+    if i > 0 and s[i:].startswith("b"):
+        return True
+    return None
+```
+"""
+NOT_USED = "pyct does not yet use one for a call that answers None or an object"
+
+
+def said(stderr: str, name: str) -> list[str]:
+    """The ``llm: version of`` lines about ``name``, the reply's code lines left out."""
+    return [line for line in llm_lines(stderr) if line.startswith(f"llm: version of {name}")]
+
+
+def request_text(received: Received) -> str:
+    """The text of the request the stub got."""
+    [message] = cast("list[dict[str, str]]", received.body["input"])
+    return message["content"]
+
+
+def ran(port: int, cache: Path, target: str, args: str) -> str:
+    """stderr of a ``--llm rewrites`` run of ``target``."""
+    result = llm_run(port, cache, "--args", args, "--llm", "rewrites", target=target)
+    assert result.returncode == 0, result.stderr
+    return result.stderr
+
+
+# ask-and-check-two-patterns
+def test_two_patterns_get_two_asks_each_under_its_own_name(tmp_path: Path) -> None:
+    with serving(Stub(MATCHES)) as stub:
+        stderr = ran(stub.port, tmp_path, f"{OBJECTS}::two_patterns", '{"s": "aab"}')
+
+    first, second = "re.match('a+b', _)", "re.match('x+y', _)"
+    texts = [request_text(each) for each in stub.received]
+    assert len(texts) == 2
+    assert f"the call {first}," in texts[0]
+    assert f"the call {second}," in texts[1]
+    assert said(stderr, first) == [
+        f"llm: version of {first}:",
+        f"llm: version of {first}: checked on 1 past runs",
+        f"llm: version of {first} not used: {NOT_USED}",
+    ]
+    # the one reply is wrong for the other pattern
+    assert said(stderr, second)[1:] == [
+        f"llm: version of {second} refused: {second} with ('aab') was None, the version gave True"
+    ]
+
+
+# ask-and-check-always-an-object
+def test_a_call_that_always_gives_an_object_gets_no_ask(tmp_path: Path) -> None:
+    with serving(Stub(MATCHES)) as stub:
+        stderr = ran(stub.port, tmp_path, f"{OBJECTS}::always", '{"n": 1}')
+
+    assert stub.received == []
+    assert said(stderr, "datetime.timedelta(_)") == [
+        "llm: version of datetime.timedelta(_) skipped: no recorded call gave None, and the"
+        " calling function does not test the object"
+    ]
+
+
+# ask-and-check-empty-dict-lookup
+def test_a_lookup_in_an_empty_dict_gets_no_ask(tmp_path: Path) -> None:
+    with serving(Stub(MATCHES)) as stub:
+        stderr = ran(stub.port, tmp_path, f"{OBJECTS}::looked_up", '{"s": "q"}')
+
+    assert stub.received == []
+    assert said(stderr, "builtins.dict.get") == [
+        "llm: version of builtins.dict.get({}, _) skipped: it looks up a key in a plain dict"
+    ]
+
+
+# ask-and-check-a-rewrite-that-never-forks
+def test_a_version_that_never_forks_is_refused(tmp_path: Path) -> None:
+    with serving(Stub("```python\ndef matches(s):\n    return True\n```")) as stub:
+        stderr = ran(stub.port, tmp_path, REGEX, '{"s": "ab"}')
+
+    assert said(stderr, "re.match('a+b', _)")[-1] == (
+        "llm: version of re.match('a+b', _) refused: it reads nothing pyct tracks: it forks on"
+        " no tracked value in the recorded calls"
+    )
+
+
+# ask-and-check-kept-across-runs
+def test_a_checked_version_is_kept_and_serves_the_next_run(tmp_path: Path) -> None:
+    name = "re.match('a+b', _)"
+    with serving(Stub(MATCHES)) as stub:
+        ran(stub.port, tmp_path, REGEX, '{"s": "x"}')
+        again = ran(stub.port, tmp_path, REGEX, '{"s": "x"}')
+
+    assert len(stub.received) == 1
+    assert said(again, name)[1:] == [
+        f"llm: version of {name}: from the cache, checked on 1 past runs",
+        f"llm: version of {name} not used: {NOT_USED}",
+    ]
 
 
 # record-these-calls-with-their-values-no-rewrites-no-change

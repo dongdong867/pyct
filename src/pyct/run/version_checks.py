@@ -12,6 +12,11 @@ its answer, an item of its tuple or list answer, or an item of a list or dict it
 come back tracked, or it must have forked on a tracked value. Each call of the version is held to
 ``VERSION_SECONDS`` by the time check pyct writes into it (`pyct.run.version_form`), and each
 child ends within ``CHECK_SECONDS``, or at the run's deadline when that comes first.
+
+For a call that answered None or an object (``AskedRun.call``), the first check is the same, the
+recorded answer being None or True, and the second asks only that the version fork on a tracked
+value in one of the recorded calls: it runs on each different one, latest first, a child each,
+until one forks.
 """
 
 from __future__ import annotations
@@ -45,16 +50,25 @@ from pyct.run.version_form import FOLLOW, PAST, RUNS, TICK, TRACKED, VersionCloc
 CHECK_SECONDS = 2.0
 # why a check did not finish: the run's deadline ended its child before the check's limit did
 BUDGET_RAN_OUT = "the run's budget ran out"
+# the answers a version of a call that answered None or an object gives, as JSON text, and each
+# in plain words
+NONE_ANSWER, OBJECT_ANSWER = "null", "true"
+_EITHER = {NONE_ANSWER: "None", OBJECT_ANSWER: "an object"}
+# why such a version is refused when it forks on a tracked value in none of the recorded calls
+READS_NOTHING = "it reads nothing pyct tracks: it forks on no tracked value in the recorded calls"
 
 
 @dataclass(frozen=True)
 class AskedRun:
     """A recorded call of a function as its checks see it: each value going in, by its position,
     a method's receiver first, and what the call changed, the answer under ``answer`` and each
-    list or dict it changed under the name of its value going in."""
+    list or dict it changed under the name of its value going in. For a call that answered None
+    or an object, ``call`` is its name, the values going in are those of the name's ``_``, and
+    the answer is ``NONE_ANSWER`` or ``OBJECT_ANSWER``."""
 
     going_in: tuple[GoingIn, ...]
     changed: tuple[Changed, ...]
+    call: str | None = None
 
     @property
     def answer(self) -> str:
@@ -93,11 +107,14 @@ def check_version(
     code: types.CodeType, runs: Sequence[CompleteRun], name: str, until: float | None
 ) -> str | Ended | None:
     """None when the version gives the recorded answer of every run, then an answer pyct tracks
-    on the latest; else why it is refused, each call written by ``written_call`` with ``name``, or
-    why a check could not run."""
+    on the latest, or, for a call that answered None or an object, forks on a tracked value in
+    one of them; else why it is refused, each call written with ``name``, or why a check could
+    not run."""
     failed = _past(code, runs, name, until)
     if failed is not None:
         return failed
+    if runs[-1].run.call is not None:
+        return _forks(code, runs, name, until)
     return _followed(code, runs[-1].run, name, until)
 
 
@@ -105,6 +122,19 @@ def written_call(name: str, going_in: Sequence[GoingIn]) -> str:
     """A recorded call as Python writes it, such as ``bin(5)``, each value by ``written_value``
     and each keyword argument after its name, such as ``maxsplit=1``."""
     return f"{name}({', '.join(map(_written_argument, going_in))})"
+
+
+def answered_as(run: AskedRun) -> str:
+    """A recorded call's answer in a line: as Python writes it, or ``None`` or ``an object`` for
+    a call that answered one of those."""
+    return written_value(run.answer) if run.call is None else _EITHER[run.answer]
+
+
+def _recorded_call(name: str, run: AskedRun) -> str:
+    """A recorded call in a line: ``bin(5)``, or ``re.match('a+b', _) with ('aab')``."""
+    if run.call is None:
+        return written_call(name, run.going_in)
+    return f"{run.call} with {written_call('', run.going_in)}"
 
 
 def written_value(text: str) -> str:
@@ -139,15 +169,18 @@ def _past(
 def _disagreement(answer: dict[str, Any], run: AskedRun, name: str) -> str:
     """Why the version is refused on the run it got wrong, as its child's answer says: it ran
     past its time limit, raised, gave another answer or changed an argument another way."""
-    call = written_call(name, run.going_in)
+    call = _recorded_call(name, run)
     if "late" in answer:
         return f"ran past its time limit on {call}"
     if "argument" in answer:
         return _changed_another_way(call, answer, run)
-    was = written_value(run.answer)
+    was = answered_as(run)
     if "raised" in answer:
         return f"{call} was {was}, the version raised {answer['raised']}"
-    return f"{call} was {was}, the version gave {answer['gave']}"
+    gave = answer["gave"]
+    if run.call is not None and gave not in ("None", "True"):
+        gave = f"{gave}, which is neither None nor True"
+    return f"{call} was {was}, the version gave {gave}"
 
 
 def _changed_another_way(call: str, answer: dict[str, Any], run: AskedRun) -> str:
@@ -166,16 +199,10 @@ def _followed(
 ) -> str | Ended | None:
     """The version on the latest run in a second child, its tracked values bound as leaves: why
     its answer is not tracked, or how it failed."""
-    clock = VersionClock()
-    leaves = {each.name: json.loads(each.value) for each in latest.going_in if each.tracked}
-    names = {"math": math, TICK: clock, TRACKED: _tracker(latest, clock)}
-    call = written_call(name, latest.going_in)
-    ended = (VersionTimeLimitError,)
-    ran = _child(ModelCall(code, FOLLOW, leaves, names, ends=ended), until)
+    ran = _on_leaves(code, latest, name, until)
     if not isinstance(ran, ModelRun):
         return ran
-    if ran.ended is not None:
-        return f"ran past its time limit on {call}"
+    call = written_call(name, latest.going_in)
     answer = _answer(ran, f"on {call}")
     if isinstance(answer, str):
         return answer
@@ -194,6 +221,43 @@ def _followed(
     if downgrades:
         return f"pyct does not follow {', '.join(downgrades)} on {call}"
     return f"its answer on {call} is not tracked"
+
+
+def _forks(
+    code: types.CodeType, runs: Sequence[CompleteRun], name: str, until: float | None
+) -> str | Ended | None:
+    """The version of a call that answered None or an object on each different recorded call,
+    latest first, until it forks on a tracked value: why it forks on none, or how it failed."""
+    seen: set[tuple[GoingIn, ...]] = set()
+    for each in reversed(runs):
+        run = each.run
+        if run.going_in in seen:
+            continue
+        seen.add(run.going_in)
+        ran = _on_leaves(code, run, name, until)
+        if not isinstance(ran, ModelRun):
+            return ran
+        answer = _answer(ran, f"on {_recorded_call(name, run)}")
+        if isinstance(answer, str):
+            return answer
+        if ran.result.branches:
+            return None
+    return READS_NOTHING
+
+
+def _on_leaves(
+    code: types.CodeType, run: AskedRun, name: str, until: float | None
+) -> ModelRun | str | Ended:
+    """The version on one recorded call in a child, its tracked values bound as leaves: what the
+    child gave, or that it ran past its time limit, or why it did not run."""
+    clock = VersionClock()
+    leaves = {each.name: json.loads(each.value) for each in run.going_in if each.tracked}
+    names = {"math": math, TICK: clock, TRACKED: _tracker(run, clock)}
+    ended = (VersionTimeLimitError,)
+    ran = _child(ModelCall(code, FOLLOW, leaves, names, ends=ended), until)
+    if isinstance(ran, ModelRun) and ran.ended is not None:
+        return f"ran past its time limit on {_recorded_call(name, run)}"
+    return ran
 
 
 def _case(run: AskedRun) -> _Case:

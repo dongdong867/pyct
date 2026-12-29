@@ -16,10 +16,11 @@ from pyct.run.stuck import Outcome
 @dataclass
 class FunctionState:
     """One called function an ask was sent for, or a kept version was taken for, across the run:
-    its module and qualified name, its key among the kept versions, None when the run keeps none,
-    the version that passed the checks, the runs it was checked on, what came of the last ask
-    sent for it or of its kept version, unanswered until an answer is read, and where that
-    version came from. An ask the token limit refused sent nothing and changes none of these."""
+    its module and qualified name, or a call's name, its key among the kept versions, None when
+    the run keeps none, the version that passed the checks, the runs it was checked on, what
+    came of the last ask sent for it or of its kept version, unanswered until an answer is read,
+    and where that version came from. An ask the token limit refused sent nothing and changes
+    none of these."""
 
     name: str
     key: VersionKey | None = None

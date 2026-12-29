@@ -106,7 +106,8 @@ class VersionDropped:
     reason: str
 
 
-# each summaries note names its called function by its module and qualified name
+# each summaries note names its called function by its module and qualified name, or its call
+# that answered None or an object by the call's name
 type VersionNote = (
     VersionRead | VersionChecked | VersionRefused | VersionSkipped | VersionNotUsed | VersionDropped
 )

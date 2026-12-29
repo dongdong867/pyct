@@ -4,7 +4,9 @@ and its reply's last code block.
 It implements ``pyct.run.summaries.SummaryProvider`` on top of ``Connection.ask``. The place is
 the function's module and qualified name, such as ``builtins.bin``, so the connection numbers
 each function's tries across the run and a recording keys its reply by the name; the request text
-names the function the same way, never by its file's path.
+names the function the same way, never by its file's path. A call that answered None or an
+object is asked about under its name, such as ``re.match('a+b', _)``, for a version that says
+only which of the two it gives.
 """
 
 from __future__ import annotations
@@ -82,25 +84,73 @@ def summary_reply(text: str, cost: AskCost) -> SummaryReply:
 
 def request_text(request: SummaryRequest) -> str:
     """The exact text a summaries ask sends: the task, the function's source or name, its recorded
-    calls, the operations pyct follows, and the version's form."""
+    calls, the operations pyct follows, and the version's form. For a call that answered None or
+    an object, the task, the calls and the form are that kind's own."""
     function = request.function
     if request.source is None:
         shown = f"Its source is not shown: pyct has no file of {function} to read."
     else:
         shown = f"The source of {function}:\n```python\n{request.source}\n```"
-    calls = (
-        "Recorded calls of it, each with its arguments, a method's receiver first, then its"
-        " answer:\n" + "\n".join(request.calls)
+    if request.takes is None:
+        task, form = _task(request), _form(request)
+        listed = "each with its arguments, a method's receiver first, then its answer"
+    else:
+        task, form = _either_task(request), _either_form(request.function, request.takes)
+        listed = "each with the values of the _ in order, then whether it gave None or an object"
+    calls = f"Recorded calls of it, {listed}:\n" + "\n".join(request.calls)
+    return "\n\n".join([task, shown, calls, FOLLOWS, form])
+
+
+# how a task opens: what pyct does
+_OPENS = (
+    "pyct tests one Python function by running it on inputs a solver finds by flipping the"
+    " branches each input took."
+)
+
+
+def _either_task(request: SummaryRequest) -> str:
+    """What the ask about a call that answers None or an object asks for, and what pyct checks
+    the version on."""
+    held = ", the ones shown below and ones this request does not show" if request.not_shown else ""
+    return (
+        f"{_OPENS} pyct does not follow the call {request.function}, which gives None or an"
+        " object, so a condition on which of the two it gave gets no branch. In that call the"
+        " other arguments are written in, and each _ stands for a value pyct follows. Write a"
+        " Python function that says only which of the two the call gives for the values of the"
+        " _: None where the call gives None, and True where it gives an object. Build it from"
+        " operations pyct follows, and use find, startswith and slices before walking"
+        f" characters one at a time. pyct checks your function on the recorded calls{held},"
+        " then that it branches on a value pyct follows in one of them."
     )
-    return "\n\n".join([_task(request), shown, calls, FOLLOWS, _form(request)])
+
+
+def _either_form(function: str, takes: int) -> str:
+    """How the reply writes the version of a call that answers None or an object."""
+    return (
+        "Answer with one fenced Python code block that defines one function and nothing else,"
+        f" of any name, which takes one parameter for each _ in {function}, in their order,"
+        f" {takes} in all, each a bare name, and returns None or True and nothing else."
+        f" {_body_rules()} An if expression, x if c else y, is not allowed."
+    )
+
+
+def _body_rules(changes: str = "") -> str:
+    """What the body of a version may hold, and, in ``changes``, what it may change besides."""
+    return (
+        "Its body may assign to names and use if, for, while, break, continue, pass, return, and"
+        " raise of a built-in exception class. It may read its parameters, the names it assigns,"
+        ' and their items, written x[i] or d["k"]; literals; comparisons; and, or, not;'
+        f" arithmetic; {_CALLS}; math.<function>; the methods of the values whose names do not"
+        f" start with _, other than {_NOT_METHODS}; and itself.{changes} It has no import, other"
+        " function, class, lambda, try, with, decorator or annotation."
+    )
 
 
 def _task(request: SummaryRequest) -> str:
     """What the ask asks for, and what pyct checks the version on: the calls it does not show
     too, when it holds some back."""
     task = (
-        "pyct tests one Python function by running it on inputs a solver finds by flipping the"
-        " branches each input took. pyct does not follow the answer of the function below, so a"
+        f"{_OPENS} pyct does not follow the answer of the function below, so a"
         " condition that reads its answer gets no branch. Write a Python version of"
         f" {request.function}: a function that gives the answer the real one gives on the same"
         " arguments, built from operations pyct follows."
@@ -140,11 +190,6 @@ def _form(request: SummaryRequest) -> str:
         " order, a method's receiver first as self, each parameter a bare name with a literal"
         " default when the function has one, and returns the function's answer. A parameter the"
         " real function lets a call pass by keyword keeps the real function's name, since a"
-        " recorded call, or a later one, may pass it that way. Its body may"
-        " assign to names and use if, for, while, break, continue, pass, return, and raise of a"
-        " built-in exception class. It may read its parameters, the names it assigns, and their"
-        ' items, written x[i] or d["k"]; literals; comparisons; and, or, not; arithmetic;'
-        f" {_CALLS}; math.<function>; the methods of the values whose names do not start with _,"
-        f" other than {_NOT_METHODS}; and itself.{changes} It has no import, other function,"
-        " class, lambda, try, with, decorator or annotation."
+        " recorded call, or a later one, may pass it that way."
+        f" {_body_rules(changes)}"
     )
