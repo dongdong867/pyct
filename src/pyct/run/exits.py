@@ -3,8 +3,11 @@
 kqueue tells of it where the system has kqueue, macOS and the BSDs, and a
 pidfd elsewhere, Linux 5.3 or later. A system that has neither, or refuses
 the call, as an older kernel or a container's syscall filter does, gives no
-notice, and the caller asks the process itself instead. Nothing here reaps
-the process, so its pid stays its own until the caller reaps it.
+notice, and the caller asks the process itself instead. So does Linux before
+6.16 when it answers EINVAL, as it can for a process that is gone while its
+number is still held, as by a group it led. Nothing here reaps
+the process, so its pid stays its own until the caller reaps it, or the system does, as Linux does
+with SIGCHLD ignored.
 """
 
 from __future__ import annotations
@@ -18,12 +21,13 @@ import time
 # the longest single wait: poll takes milliseconds as a C int, so a budget of weeks waits in steps
 LONGEST_WAIT = 86_400.0
 
-# what a system without pidfds, or one that forbids them, says when asked for one
-_NO_PIDFD = frozenset({errno.ENOSYS, errno.EPERM})
+# what pidfd_open says when it gives no notice: ENOSYS without pidfds, EPERM when they are
+# forbidden, and EINVAL, before Linux 6.16, for some processes that are gone
+_NO_NOTICE = frozenset({errno.ENOSYS, errno.EPERM, errno.EINVAL})
 
 
 def ends_by(pid: int, instant: float) -> bool | None:
-    """Whether the process ``pid``, one of pyct's not yet reaped, ends by the monotonic ``instant``.
+    """Whether ``pid``, a process pyct started and has not reaped, ends by monotonic ``instant``.
 
     None when the system gives no notice.
     """
@@ -58,14 +62,17 @@ def _kqueue_says(pid: int, left: float) -> bool:
 def _pidfd_says(pid: int, left: float) -> bool | None:
     """Whether the process's pidfd reads as ready, as it does once the process ended, in time.
 
-    None when the system has no pidfd or refuses one.
+    A process that pidfd_open says is not there (ESRCH) counts as ended. None when the system has
+    no pidfd, refuses one, or answers EINVAL, which does not say the process ended.
     """
     try:
         notice = os.pidfd_open(pid)  # pyrefly: ignore[missing-attribute]
     except AttributeError:
         return None
+    except ProcessLookupError:
+        return True
     except OSError as error:
-        if error.errno in _NO_PIDFD:
+        if error.errno in _NO_NOTICE:
             return None
         raise
     try:

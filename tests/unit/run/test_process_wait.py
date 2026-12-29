@@ -136,12 +136,19 @@ def refused(pid: int) -> int:
     raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
 
 
+def invalid(pid: int) -> int:
+    """A pidfd_open that fails with EINVAL, as Linux before 6.16 can for a process that is gone."""
+    raise OSError(errno.EINVAL, os.strerror(errno.EINVAL))
+
+
 def forbidden(pid: int) -> int:
     """A pidfd_open that fails for a reason other than a missing or refused call."""
     raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
 
 
-@pytest.mark.parametrize("pidfd_open", [refused, None], ids=["refused", "missing"])
+@pytest.mark.parametrize(
+    "pidfd_open", [refused, invalid, None], ids=["refused", "invalid", "missing"]
+)
 @pytest.mark.parametrize(
     ("seconds", "limit", "expected"),
     [
@@ -186,6 +193,62 @@ def test_a_pidfd_that_fails_otherwise_raises_and_ends_the_process(
 
     with pytest.raises(ChildProcessError):
         os.waitpid(started[0], os.WNOHANG)
+
+
+def gone(pid: int) -> int:
+    """A pidfd_open that fails with ESRCH, as it does for a process that is gone."""
+    raise OSError(errno.ESRCH, os.strerror(errno.ESRCH))
+
+
+def exited(code: int) -> int:
+    """A child that has ended its run with ``code``, not yet reaped: its pid."""
+    read, write = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os._exit(code)
+    os.close(write)
+    # reads end of file once the child's write end closed with its exit
+    os.read(read, 1)
+    os.close(read)
+    return pid
+
+
+def reaped() -> int:
+    """A child that ended and was reaped, as the system does with SIGCHLD ignored: its pid."""
+    pid = exited(0)
+    os.waitpid(pid, 0)
+    return pid
+
+
+def test_a_process_gone_before_the_watch_counts_as_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
+
+    pid = exited(3)
+
+    noticed = exits.ends_by(pid, time.monotonic() + 30)
+    waited = watched(lambda: pid, time.monotonic() + 30)
+
+    assert noticed is True
+    assert waited == Waited(signal=None, code=3, killed=False)
+
+
+def test_a_process_reaped_before_the_watch_is_no_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
+
+    with pytest.raises(ChildProcessError):
+        watched(reaped, time.monotonic() + 30)
+
+
+def test_a_reaped_process_pidfd_open_calls_invalid_is_no_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", invalid, raising=False)
+
+    with pytest.raises(ChildProcessError):
+        watched(reaped, time.monotonic() + 30)
 
 
 def test_a_long_wait_waits_in_steps(monkeypatch: pytest.MonkeyPatch) -> None:
