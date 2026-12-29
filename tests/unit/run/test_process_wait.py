@@ -188,6 +188,48 @@ def test_a_pidfd_that_fails_otherwise_raises_and_ends_the_process(
         os.waitpid(started[0], os.WNOHANG)
 
 
+def gone(pid: int) -> int:
+    """A pidfd_open for a process that ended and was reaped, so has no pidfd to open."""
+    raise OSError(errno.ESRCH, os.strerror(errno.ESRCH))
+
+
+def exited(code: int) -> int:
+    """A child that has ended its run with ``code``, not yet reaped: its pid."""
+    read, write = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os._exit(code)
+    os.close(write)
+    # reads end of file once the child's write end closed with its exit
+    os.read(read, 1)
+    os.close(read)
+    return pid
+
+
+def reaped() -> int:
+    """A child that ended and was reaped, as the system does with SIGCHLD ignored: its pid."""
+    pid = exited(0)
+    os.waitpid(pid, 0)
+    return pid
+
+
+def test_a_process_gone_before_the_watch_counts_as_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
+
+    waited = watched(lambda: exited(3), time.monotonic() + 30)
+
+    assert waited == Waited(signal=None, code=3, killed=False)
+
+
+def test_a_process_reaped_before_the_watch_is_no_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(select, "kqueue", raising=False)
+    monkeypatch.setattr(os, "pidfd_open", gone, raising=False)
+
+    with pytest.raises(ChildProcessError):
+        watched(reaped, time.monotonic() + 30)
+
+
 def test_a_long_wait_waits_in_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(exits, "LONGEST_WAIT", 0.02)
     started = time.monotonic()

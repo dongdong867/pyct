@@ -58,12 +58,15 @@ def _kqueue_says(pid: int, left: float) -> bool:
 def _pidfd_says(pid: int, left: float) -> bool | None:
     """Whether the process's pidfd reads as ready, as it does once the process ended, in time.
 
-    None when the system has no pidfd or refuses one.
+    A process already gone, which has no pidfd to open, counts as ended. None when the system has
+    no pidfd or refuses one.
     """
     try:
         notice = os.pidfd_open(pid)  # pyrefly: ignore[missing-attribute]
     except AttributeError:
         return None
+    except ProcessLookupError:
+        return True
     except OSError as error:
         if error.errno in _NO_PIDFD:
             return None
