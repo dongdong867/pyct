@@ -10,18 +10,27 @@ import pytest
 from pyct.config.llm import DEFAULT_LIMIT
 from pyct.llm import rewrites as llm_rewrites
 from pyct.llm.connection import Connection
-from pyct.llm.rewrites import CONCRETE, SUMMARIES, TIGHT, LlmRewrites, request_text
+from pyct.llm.rewrites import (
+    CONCRETE,
+    SUMMARIES,
+    TIGHT,
+    LlmRewrites,
+    request_text,
+)
 from pyct.llm.tool import Tool
 from pyct.results.llm_asks import AskCost, Reply, Unanswered, Why
-from pyct.rewrite.condition import FORM
+from pyct.rewrite.condition import FORM, IMPOSSIBLE_FORM
 from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
+from pyct.rewrite.request import HOLDS_OBJECT
 from tests.acceptance.llm_stub import NO_RECORDING
 
 REQUEST = RewriteRequest(
+    tested="negative",
     place="m:3:11",
     condition=Side("float(s) == -1e-30", True),
     earlier=(Side('s.startswith("-")', True),),
+    function="negative",
     code='def negative(s):\n    if s.startswith("-"):\n        if float(s) == -1e-30:',
     args=(("s", '"-1"'),),
     answer="timeout",
@@ -43,6 +52,7 @@ class Answering:
 def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_form() -> None:
     text = request_text(REQUEST)
 
+    assert text.startswith("pyct tests the Python function `negative` by running it on inputs ")
     assert "could not answer for the condition below." in text
     assert "Condition at m:3:11: float(s) == -1e-30\nWanted side: true" in text
     assert 'nearest last:\ns.startswith("-"): true' in text
@@ -55,17 +65,87 @@ def test_the_request_holds_the_condition_its_path_the_code_the_input_and_the_for
     ) in text
     assert "The solver's answer for the condition: timeout" in text
     assert "earlier rewrites" not in text
-    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+    assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}\n\n{IMPOSSIBLE_FORM}")
 
 
 # llm-rewrite-when-the-solver-gives-up
-def test_a_request_offers_an_expression_and_a_new_number() -> None:
+def test_a_request_offers_an_expression_a_new_number_and_impossible() -> None:
     text = request_text(REQUEST)
 
     assert "or a new number with the parameters built from it" in text
-    assert "Answer with one of two forms" in FORM
+    assert "Answer with one of three forms, and nothing else. The first form is one" in text
     assert "The second form is a new integer" in NUMBER_FORM
+    assert "The third form is the word impossible, alone" in IMPOSSIBLE_FORM
+    # None may meet a condition no answer gives it to, so the word is about an answer's inputs
+    assert "no input the other two forms can give takes the wanted side" in IMPOSSIBLE_FORM
+
+
+def test_a_request_offers_two_forms_when_a_parameter_is_named_impossible() -> None:
+    text = request_text(dataclasses.replace(REQUEST, args=(("impossible", "false"),)))
+
+    assert "Answer with one of two forms, and nothing else. The first form is one" in text
     assert text.endswith(f"{FORM}\n\n{NUMBER_FORM}")
+    assert "third form" not in text
+
+
+CONCRETE_TRY = EarlierTry("float(s) == -1e-30", "the solver answered timeout", solver_gave_up=True)
+
+
+@pytest.mark.parametrize("answer", ["timeout", "no fork"])
+@pytest.mark.parametrize("tries", [(), (CONCRETE_TRY,)], ids=["first", "retry"])
+def test_a_request_tells_the_tested_function_s_parameters_from_those_of_the_code_it_shows(
+    answer: str, tries: tuple[EarlierTry, ...]
+) -> None:
+    text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=tries))
+
+    assert (
+        "The code of `negative`, which holds the condition. Its parameters hold the input's values"
+        " only when pyct's own call with the input runs it directly. When another function calls"
+        " it, or it calls itself, they hold what that call passes, which can be None or of another"
+        f" type, even under the same name:\n```python\n{REQUEST.code}\n```"
+    ) in text
+    assert "Write an expression on the tested function's parameters" in text
+    assert "is one Python expression: a condition on the tested function's parameters" in text
+
+
+@pytest.mark.parametrize(
+    "request_made",
+    [
+        REQUEST,
+        dataclasses.replace(REQUEST, answer="no fork"),
+        dataclasses.replace(REQUEST, args=(("self", "<Till object>"), ("s", '"-1"'))),
+        dataclasses.replace(REQUEST, args=(("s", '"-1"'), ("o", HOLDS_OBJECT)), holders=("o",)),
+    ],
+    ids=["given up", "no fork", "self", "holder"],
+)
+def test_a_request_says_below_its_input_how_the_input_s_types_can_change(
+    request_made: RewriteRequest,
+) -> None:
+    text = request_text(request_made)
+
+    said = (
+        "Each parameter in the input above keeps its value's type, unless you build it from a new"
+        " number, which gives an int, float, str or bool. No answer turns one of these parameters"
+        " into None. A value the code computes, such as one a function passes to another or to"
+        " itself, can still be None or of another type."
+    )
+    name, value = request_made.args[-1]
+    assert 0 < text.index(f"\n{name} = {value}") < text.index(said)
+
+
+def test_a_request_lets_an_answer_set_only_its_input_s_parameters_and_not_a_holder() -> None:
+    args = (("s", '"-1"'), ("o", HOLDS_OBJECT))
+    text = request_text(dataclasses.replace(REQUEST, args=args, holders=("o",)))
+
+    only = "An answer can read and set only parameters in the input above."
+    assert 0 < text.index(f"\no = {HOLDS_OBJECT}") < text.index("may not read") < text.index(only)
+
+
+def test_a_request_with_no_function_to_name_shows_the_code_around_the_condition() -> None:
+    text = request_text(dataclasses.replace(REQUEST, function=None))
+
+    assert f"\n\nThe code around the condition:\n```python\n{REQUEST.code}\n```" in text
+    assert "which holds the condition" not in text
 
 
 # llm-rewrite-when-the-solver-gives-up
@@ -226,7 +306,7 @@ def test_a_no_fork_request_says_pyct_does_not_follow_the_value_and_asks_for_anot
     assert NOT_FOLLOWED in text
     assert "could not answer" not in text
     assert "The solver's answer" not in text
-    assert 'The conditions that input\'s path took, nearest last:\ns.startswith("-"): true' in text
+    assert 'each in its own function\'s names, nearest last:\ns.startswith("-"): true' in text
     assert "An input that ran the condition, each value as JSON" in text
     assert OTHER_PATH in text
     assert NOT_FOLLOWED not in request_text(REQUEST)
@@ -235,9 +315,11 @@ def test_a_no_fork_request_says_pyct_does_not_follow_the_value_and_asks_for_anot
 # llm-rewrite-when-the-solver-gives-up
 def test_an_unsat_request_opens_with_what_the_solver_found() -> None:
     never = RewriteRequest(
+        tested="never",
         place="targets.rewrites.never:3:11",
         condition=Side("x > 0", True),
         earlier=(Side("x < 0", True),),
+        function="never",
         code="def never(x):\n    if x < 0:\n        if x > 0:\n            return 1\n    return 0",
         args=(("x", "-1"),),
         answer="unsat",

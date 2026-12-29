@@ -17,7 +17,7 @@ from pyct.rewrite.request import EARLIER, VALUE_SIZE, About, condition_text, req
 from tests.unit.rewrite.orders import Order
 from tests.unit.rewrite.test_kinds import guarded_instance
 
-ABOUT = About("m:2:7", "code", {"nowhere.py": "nowhere"})
+ABOUT = About("f", "m:2:7", "f", "code", {"nowhere.py": "nowhere"})
 
 
 def test_the_condition_is_the_outermost_expression_at_its_site_an_and_aside(tmp_path: Path) -> None:
@@ -45,7 +45,7 @@ def test_each_condition_is_named_by_the_module_about_gives_its_file(tmp_path: Pa
     given = GivenUp(Condition(aimed.site, True), wanted, Seed.of({"n": 0}), MissWhy.UNKNOWN)
     modules = {str(tmp_path / f"{name}.py"): f"pkg.{name}" for name in "abc"}
 
-    about = About("pkg.c:7:8", "code", modules)
+    about = About("f", "pkg.c:7:8", "f", "code", modules)
     request = request_for(given, about, (), (), Kinds.of_seed(given.origin))
 
     assert [each.text for each in request.earlier] == [

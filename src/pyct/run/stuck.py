@@ -23,7 +23,11 @@ tries hold a ``timeout``, an ``unknown`` or an ``unsat`` to rewrites, and a
 llm-summaries-ask-about-a-piece-once-an-input-recorded-a-run-of-it.
 Guesses also take the entries of a tool that is switched off, and each
 entry an earlier tool gave up on, at this moment or an earlier one, unless
-that tool took it at this moment. Every other entry goes to no tool. Decision
+that tool took it at this moment. An entry a tool called impossible, the
+model's own word that none of its answers can take its side, goes to no
+other tool from then on, whatever an earlier moment did with it or its cause
+names later.
+Every other entry goes to no tool. Decision
 llm-guesses-take-a-switched-off-tool-s-lines-and-no-not-taken-line-the-solver-can-reach.
 """
 
@@ -75,6 +79,7 @@ class Outcome(enum.StrEnum):
     TOOK = "took"
     GAVE_UP = "gave up"
     SKIPPED = "skipped"
+    IMPOSSIBLE = "impossible"
 
 
 @dataclass(frozen=True)
@@ -180,9 +185,9 @@ def owner(entry: WhyEntry) -> Kind | None:
 class Stuck:
     """When a run is stuck, and what each moment hands each tool. It keeps the moments' count,
     where the inputs in a row and the stretch with no new line start, how often both waits
-    doubled, and the entries a tool gave up on. ``clock`` is the one the run's deadline is
-    read on. ``between`` is the tool that takes a turn before each pass picks a fork
-    (``between``)."""
+    doubled, the entries a tool gave up on, and those one called impossible. ``clock`` is the one
+    the run's deadline is read on. ``between`` is the tool that takes a turn before each pass
+    picks a fork (``between``)."""
 
     def __init__(
         self,
@@ -198,6 +203,8 @@ class Stuck:
         # the inputs the run had when the last moment ended, None before the first
         self._ended: int | None = None
         self._gave_up: set[_Key] = set()
+        # the tool that called each entry impossible, the only one still handed it
+        self._impossible: dict[_Key, Kind] = {}
         self._gains = _Gains()
         # where the stretch with no new line starts: the inputs the run had then, and the
         # budget left, None before the first pass after the seeds
@@ -341,10 +348,14 @@ class Stuck:
             outcomes[_key(entry)] = outcome
             if outcome is Outcome.GAVE_UP:
                 self._gave_up.add(_key(entry))
+            elif outcome is Outcome.IMPOSSIBLE:
+                self._impossible[_key(entry)] = tool.kind
         return handled.asked
 
     def _takes(self, kind: Kind, entry: WhyEntry, outcomes: Mapping[_Key, Outcome]) -> bool:
         """Whether ``kind`` takes the entry at this moment, given what the earlier tools did."""
+        if self._impossible.get(_key(entry), kind) is not kind:
+            return False
         first = owner(entry)
         if first is None or first is kind:
             return first is kind

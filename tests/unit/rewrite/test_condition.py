@@ -17,6 +17,7 @@ from pyct.rewrite.condition import (
     Rewrite,
     expression_in,
     rewrite_code,
+    says_impossible,
 )
 from pyct.run import model_runs
 from pyct.run.model_runs import ModelCall, ModelRun, run_model
@@ -72,6 +73,25 @@ def test_the_expression_is_the_fence_s_text_or_the_whole_reply(reply: str, expre
 )
 def test_a_reply_with_no_expression_on_the_parameters_holds_none(reply: str) -> None:
     assert expression_in(reply, PARAMETERS) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["impossible", " Impossible.\n", "```\nimpossible\n```", "So:\n```text\nIMPOSSIBLE.\n```\n"],
+)
+def test_the_bare_word_impossible_is_read_in_any_case_and_in_a_fence(reply: str) -> None:
+    assert says_impossible(reply, PARAMETERS)
+
+
+@pytest.mark.parametrize("reply", ["it is impossible to say", "impossible == s", "not impossible"])
+def test_a_reply_with_more_than_the_word_does_not_say_impossible(reply: str) -> None:
+    assert not says_impossible(reply, PARAMETERS)
+
+
+@pytest.mark.parametrize("name", ["impossible", "Impossible"])
+def test_a_parameter_named_impossible_is_read_as_the_expression(name: str) -> None:
+    assert not says_impossible(name, ("s", name))
+    assert expression_in(name, ("s", name)) == name
 
 
 @pytest.mark.parametrize(

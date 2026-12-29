@@ -7,6 +7,7 @@ import time
 import types
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -21,7 +22,7 @@ from pyct.llm.rewrites import request_text
 from pyct.results.causes import Condition, Reason, WhyEntry
 from pyct.results.coverage import Scope
 from pyct.results.llm_asks import AskCost, Unanswered, Why
-from pyct.results.record import InputRecord, MissWhy
+from pyct.results.record import InputRecord, MissWhy, Source
 from pyct.rewrite.ask import GivenUp
 from pyct.rewrite.condition import Rewrite, rewrite_code
 from pyct.rewrite.notes import RewriteGivenUp
@@ -378,3 +379,47 @@ def test_a_no_fork_line_no_input_ran_is_given_up_said() -> None:
     assert handled == Handled((Outcome.GAVE_UP,), asked=False)
     assert notes == [RewriteGivenUp(site, "no input ran the condition")]
     assert provider.requests == []
+
+
+def test_a_number_form_reply_builds_a_str_where_the_seed_holds_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+    code = "def given(value):\n    if value is None:\n        return 0\n    return 1\n"
+    (tmp_path / "none_seed.py").write_text(code)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    provider = FakeRewrites(["n: int\nn > 3\nvalue = str(n)"])
+
+    ran = run_rewrites("none_seed::given", {"value": None}, provider)
+
+    [built] = [record for record in ran.records if 4 in record.covered_lines]
+    assert built.source is Source.SUMMARY
+    assert type(built.args["value"]) is str
+
+
+@pytest.mark.parametrize("name", ["text", "s"], ids=["its own name", "the target's name"])
+def test_an_expression_reaches_a_helper_s_side_that_needs_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    monkeypatch.setattr(model_runs, "running", lambda: 1)
+    code = (
+        'import re\n\n\ndef first_word(s):\n    found = re.match("[a-z]+", s)\n'
+        "    return found.group() if found else None\n\n\n"
+        f'def label({name}):\n    if {name} is None:\n        return "none"\n'
+        f"    return {name}\n\n\n"
+        "def via(s):\n    return label(first_word(s))\n"
+    )
+    module = f"none_in_helper_{name}"
+    (tmp_path / f"{module}.py").write_text(code)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    provider = FakeRewrites(["s == '123'"])
+
+    ran = run_rewrites(f"{module}::via", {"s": "abc"}, provider)
+
+    # the request names the target, and shows the helper's code and the target's input, a str
+    [request] = provider.requests
+    assert "pyct tests the Python function `via` by running it" in request_text(request)
+    assert request.code.startswith(f"def label({name}):") and "def via" not in request.code
+    assert request.args == (("s", '"abc"'),)
+    [found] = [record for record in ran.records if 11 in record.covered_lines]
+    assert (found.source, found.args) == (Source.SUMMARY, {"s": "123"})

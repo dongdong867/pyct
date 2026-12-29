@@ -30,6 +30,7 @@ CODE_LIMIT = 16_000
 AROUND_LINES = 200
 
 type Code = Callable[..., object]
+type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 # the members that hold the function a static and a class method wrap, read by ``staticmethod``
 # and ``classmethod`` themselves, whatever the subclass of the wrapper they read
@@ -71,11 +72,24 @@ def code_around(file: str, line: int, most: int = AROUND_LINES) -> str:
     if read is None:
         return ""
     lines = read[0].splitlines()
-    start, end = _innermost(read[1], line) or (1, len(lines))
+    function = _innermost(read[1], line)
+    start, end = (1, len(lines)) if function is None else _lines(function)
     if end - start + 1 > most:
         start = max(start, min(line - most // 2, end - most + 1))
         end = start + most - 1
     return textwrap.dedent("\n".join(lines[start - 1 : end]))
+
+
+def function_around(file: str, line: int, col: int) -> str | None:
+    """The qualified name of the function whose source ``code_around`` gives for ``line``, read
+    from the file, when that function's own body runs the code at ``line`` and ``col``. None
+    when it does not, as in a lambda, a decorator or a default, when no function holds the line,
+    and when the file does not read or parse."""
+    read = read_source(file)
+    function = None if read is None else _innermost(read[1], line)
+    if read is None or function is None or not _runs(function, (line, col)):
+        return None
+    return _qualified(read[1], function)
 
 
 def _gathered(starts: list[Code], package: str, limit: int) -> str:
@@ -103,17 +117,54 @@ def _package(target: Target) -> str:
     return target.spec.partition("::")[0].partition(".")[0]
 
 
-def _innermost(tree: ast.Module, line: int) -> tuple[int, int] | None:
-    """The first line, its first decorator's, and the last line of the innermost function that
-    holds ``line``, or None when no function does."""
-    found: tuple[int, int] | None = None
+def _innermost(tree: ast.Module, line: int) -> Function | None:
+    """The innermost function that holds ``line``, its decorators' lines included, or None when
+    no function does."""
+    found: Function | None = None
+    size = 0
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            first = min([node.lineno, *(each.lineno for each in node.decorator_list)])
-            last = node.end_lineno or node.lineno
-            if first <= line <= last and (found is None or last - first < found[1] - found[0]):
-                found = (first, last)
+            first, last = _lines(node)
+            if first <= line <= last and (found is None or last - first < size):
+                found, size = node, last - first
     return found
+
+
+def _lines(function: Function) -> tuple[int, int]:
+    """The function's first line, its first decorator's, and its last."""
+    first = min([function.lineno, *(each.lineno for each in function.decorator_list)])
+    return first, function.end_lineno or function.lineno
+
+
+def _runs(function: Function, at: tuple[int, int]) -> bool:
+    """Whether the function's own body runs the code at ``at``, a line and column inside it: not
+    a decorator or a default, which run outside it, nor a lambda, which has its own
+    parameters."""
+    if at < (function.body[0].lineno, function.body[0].col_offset):
+        return False
+    return not any(_holds(node, at) for node in ast.walk(function) if isinstance(node, ast.Lambda))
+
+
+def _holds(node: ast.expr, at: tuple[int, int]) -> bool:
+    """Whether the expression spans the line and column ``at``."""
+    end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
+    return (node.lineno, node.col_offset) <= at < end
+
+
+def _qualified(tree: ast.Module, function: Function) -> str | None:
+    """The function's name as Python writes its ``__qualname__``, or None when ``tree`` does not
+    hold it."""
+    waiting: list[tuple[ast.AST, str]] = [(tree, "")]
+    while waiting:
+        node, before = waiting.pop()
+        if node is function:
+            return before + function.name
+        if isinstance(node, ast.ClassDef):
+            before += f"{node.name}."
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            before += f"{node.name}.<locals>."
+        waiting.extend((child, before) for child in ast.iter_child_nodes(node))
+    return None
 
 
 def _is_class(value: object) -> TypeGuard[type]:

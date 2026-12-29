@@ -8,7 +8,7 @@ from typing import ClassVar
 
 import pytest
 
-from pyct.run.code_context import code_around, code_context
+from pyct.run.code_context import code_around, code_context, function_around
 from pyct.run.target import Target, load_target
 
 
@@ -195,6 +195,51 @@ def test_the_code_around_a_line_in_a_long_function_is_cut_to_the_lines_around_it
 
 def test_a_file_that_does_not_read_gives_no_code(tmp_path: Path) -> None:
     assert code_around(str(tmp_path / "gone.py"), 1) == ""
+    assert function_around(str(tmp_path / "gone.py"), 1, 0) is None
+
+
+HOLDERS = """\
+x = 1 if y else 2
+class C:
+    class D:
+        def f(self): return self.a > 0
+    @wrapped(y > 0)
+    def g(self, n=y > 1):
+        def inner(s):
+            class E:
+                def h(self):
+                    return s > 0
+            return s > 1
+        return [k for k in n if k > 2]
+    async def later(self):
+        pick = lambda s: s > 3
+        return pick(1) or self.a > 4
+"""
+
+
+@pytest.mark.parametrize(
+    ("condition", "function"),
+    [
+        ("self.a > 0", "C.D.f"),
+        ("s > 0", "C.g.<locals>.inner.<locals>.E.h"),
+        ("s > 1", "C.g.<locals>.inner"),
+        ("k > 2", "C.g"),
+        ("self.a > 4", "C.later"),
+        # the module's own lines, a decorator, a default and a lambda run in no function shown
+        ("y else", None),
+        ("y > 0", None),
+        ("y > 1", None),
+        ("s > 3", None),
+    ],
+)
+def test_the_function_around_a_condition_is_named_as_python_qualifies_it(
+    condition: str, function: str | None, tmp_path: Path
+) -> None:
+    file = write(tmp_path, HOLDERS)
+    before = HOLDERS[: HOLDERS.index(condition)]
+    line, col = before.count("\n") + 1, len(before.rpartition("\n")[2])
+
+    assert function_around(file, line, col) == function
 
 
 LOOPED = """\
