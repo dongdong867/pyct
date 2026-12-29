@@ -51,6 +51,8 @@ class Stub:
     """What the stub answers, and what it received."""
 
     reply: str = "[]"
+    # the reply to each request in turn, the last one again past the end; ``reply`` when empty
+    replies: tuple[str, ...] = ()
     delay: float = 0.0
     status: int = 200
     # the reply's tokens in and out; None leaves the usage out of the reply
@@ -67,6 +69,8 @@ class Stub:
         return f"http://127.0.0.1:{self.port}"
 
     def answer(self, path: str, body: Mapping[str, object]) -> tuple[int, Mapping[str, object]]:
+        if self.replies:
+            self.reply = self.replies[min(len(self.received), len(self.replies) - 1)]
         self.received.append(Received(path, body))
         time.sleep(self.delay)
         if self.status != 200:

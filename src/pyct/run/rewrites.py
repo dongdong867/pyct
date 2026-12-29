@@ -8,7 +8,9 @@ rewrite alone (``pyct.rewrite.tries``).
 At a moment, rewrites take each ``not taken`` entry whose tries hold a
 ``timeout``, an ``unknown`` or an ``unsat``, and each ``no fork`` entry
 whose value was not lost at a call, in line order, one condition at a time,
-and ask about each up to 4 times (``pyct.rewrite.tries``). A reply of
+and ask about each up to 4 times (``pyct.rewrite.tries``). A rewrite kept
+though it holds for one input only counts as having taken the side, whatever
+the ask after it came to. A reply of
 ``impossible`` ends the asks about that condition and side for the rest of the
 run: each later moment gets ``impossible`` back for it, unasked and unsaid.
 The solver still tries its fork, since the model can be wrong. A ``no fork``
@@ -249,9 +251,9 @@ class Rewrites(Asker):
         return Asking(self.provider, given, about, parameters, self.kept, target.self_class)
 
     def _outcome(self, condition: Condition, tried: Tried) -> Outcome:
-        """What the tries come to, said: an ask that got no answer is skipped, once the token
-        limit is reached, by a reply or a refused ask, no tool asks again, and a condition the
-        model called impossible is kept as such."""
+        """What the tries come to, said: an ask that got no answer is skipped, unless a fixed
+        rewrite before it stands, once the token limit is reached, by a reply or a refused ask,
+        no tool asks again, and a condition the model called impossible is kept as such."""
         if tried.spent:
             self.limit.reach()
         unanswered = tried.unanswered
@@ -260,7 +262,7 @@ class Rewrites(Asker):
                 self.limit.reach()
             else:
                 self.told.note(AskSkipped(SUMMARIES_TOOL, unanswered.reason))
-            return Outcome.SKIPPED
+            return Outcome.TOOK if tried.took else Outcome.SKIPPED
         if tried.impossible:
             self.impossible.add(condition)
             return Outcome.IMPOSSIBLE

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from tests.acceptance.harness import REPO_ROOT, input_lines
+from tests.acceptance.llm_rewrites import FIXED_STANDS
 from tests.acceptance.llm_stub import Stub, llm_lines, llm_run
 
 REWRITES = REPO_ROOT / "targets" / "rewrites"
@@ -53,7 +54,7 @@ def test_an_answer_that_builds_one_input_is_refused_and_the_next_request_says_wh
 
 def test_an_answer_whose_condition_allows_one_number_is_kept(stub: Stub, tmp_path: Path) -> None:
     # Given a reply whose condition holds for one number
-    stub.reply = 'n: int\nn == 1\ns = str(n) + "e-30"'
+    stub.replies = ('n: int\nn == 1\ns = str(n) + "e-30"', FIXED_STANDS)
 
     # When pyct runs the target with summaries on
     # the condition's own ask runs out of 10 s too, and the other asks take about 0.01 s

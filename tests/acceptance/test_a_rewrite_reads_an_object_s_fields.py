@@ -18,6 +18,7 @@ from pyct.results.record import Source
 from pyct.run import run as run_module
 from tests.acceptance.harness import input_lines, numbers_of, run_pyct, stderr_lines
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -171,7 +172,7 @@ def test_a_field_is_not_read_as_the_seed_wrote_it() -> None:
 
 # llm-rewrite-object-fields-runs-the-constructor-in-the-child
 def test_the_constructor_runs_once_more_in_the_rewrite_s_child(noisy: Path) -> None:
-    ran = run_rewrites(PAY, order_seed("Noisy"), FakeRewrites([READS_CODE]))
+    ran = run_rewrites(PAY, order_seed("Noisy"), FakeRewrites([READS_CODE, FIXED_STANDS]))
 
     assert f"{PAY_AT}: {TOOK}" in llm_said(ran.said)
     assert builds_by(noisy) == (len(ran.records), 1)

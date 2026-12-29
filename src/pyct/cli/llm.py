@@ -264,7 +264,7 @@ def _took(checked: Checked | None) -> str:
     if checked is None:
         return "took the wanted side"
     if not checked.no_further:
-        return f"took the wanted side on {checked.inputs} inputs"
+        return f"took the wanted side on {checked.inputs} input{'' if checked.inputs == 1 else 's'}"
     if checked.inputs == 1:
         return "took the wanted side on the only input it holds for"
     return f"took the wanted side on all {checked.inputs} inputs it holds for"

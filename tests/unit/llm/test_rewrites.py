@@ -251,6 +251,38 @@ def test_a_request_with_no_try_the_solver_gave_up_on_says_nothing_of_a_slow_answ
     assert "too slow" not in text
 
 
+FIXED_SAID = (
+    "Your last answer works, but it allows one input only. Write a different one that allows many"
+    " inputs, all of them taking the wanted side."
+)
+
+
+@pytest.mark.parametrize("answer", ["timeout", "unknown", "unsat", "no fork"])
+@pytest.mark.parametrize("before", [(), (SLOW_TRY,)], ids=["alone", "after a slow one"])
+def test_a_request_after_a_fixed_answer_says_so_and_shows_no_fixed_value(
+    answer: str, before: tuple[EarlierTry, ...]
+) -> None:
+    fixed = EarlierTry('s == "-1e-30"', "it holds for one input only", fixed=True)
+    text = request_text(dataclasses.replace(REQUEST, answer=answer, tries=(*before, fixed)))
+
+    assert FIXED_SAID in text
+    assert ("too slow" in text) is bool(before)
+    # the answer is listed with what was wrong with it, and nothing else offers a fixed value
+    listed = 's == "-1e-30"  ->  it holds for one input only'
+    assert "what was wrong with each:\n" in text
+    rest = text.replace(FIXED_SAID, "").replace(listed, "")
+    assert listed in text
+    assert FIXED.findall(rest) == []
+    assert '"-1e-30"' not in rest
+
+
+def test_a_request_with_no_fixed_answer_says_nothing_of_one() -> None:
+    tried = (SLOW_TRY, OTHER_SIDE_TRY)
+
+    assert FIXED_SAID not in request_text(REQUEST)
+    assert FIXED_SAID not in request_text(dataclasses.replace(REQUEST, tries=tried))
+
+
 # what a request says once the solver answered unsat for the condition on the input's path
 OTHER_PATH = (
     "The input's path cannot reach the wanted side as it stands. Write an expression whose"

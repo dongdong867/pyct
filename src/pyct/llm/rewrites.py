@@ -80,6 +80,11 @@ TOO_SLOW = (
     "The solver was too slow on an earlier answer of yours, so write a tighter condition it can"
     f" answer, such as {NUMBER_EXAMPLE}."
 )
+# what a request says once an earlier try took the wanted side but holds for one input only
+ONE_INPUT_ALLOWED = (
+    "Your last answer works, but it allows one input only. Write a different one that allows many"
+    " inputs, all of them taking the wanted side."
+)
 # what a request says of the operations the solver handles
 SOLVER_HANDLES = (
     "The solver answers quickly on a string's length, an index read and a test of one"
@@ -114,7 +119,7 @@ def request_text(request: RewriteRequest) -> str:
         " pyct solves your expression, or the condition on your number, alone, with none of the"
         " path's earlier conditions, then runs its input on the real code, and keeps it only when"
         " the input takes the wanted side.",
-        *_slow_earlier(request.tries),
+        *_said_of_earlier(request.tries),
         SOLVER_HANDLES,
         f"Condition at {request.place}: {request.condition.text}\n"
         f"Wanted side: {_side(request.condition)}",
@@ -131,7 +136,9 @@ def request_text(request: RewriteRequest) -> str:
     parts.extend(_answer(request.answer, no_fork))
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)
-        parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
+        parts.append(
+            f"Your earlier rewrites at this condition, and what was wrong with each:\n{tried}"
+        )
     parts.extend(_forms(request))
     return "\n\n".join(parts)
 
@@ -154,9 +161,11 @@ def _opening(answer: str, no_fork: bool) -> str:
     return "The solver could not answer for the condition below."
 
 
-def _slow_earlier(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
-    """That the solver was too slow on an earlier try, none when it gave up on none."""
-    return (TOO_SLOW,) if any(each.solver_gave_up for each in tries) else ()
+def _said_of_earlier(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
+    """That the solver was too slow on an earlier try, and that the last one holds for one input
+    only, each when it is so."""
+    slow = (TOO_SLOW,) if any(each.solver_gave_up for each in tries) else ()
+    return (*slow, ONE_INPUT_ALLOWED) if tries and tries[-1].fixed else slow
 
 
 def _earlier(request: RewriteRequest, no_fork: bool) -> tuple[str, ...]:

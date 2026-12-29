@@ -6,8 +6,6 @@ request leaves the machine.
 """
 
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
 from tests.acceptance.harness import REPO_ROOT, input_lines, summary_line
@@ -28,21 +26,9 @@ SAID = "the model says it cannot make this condition true, so it is not asked ab
 FLAGS = ("--llm", "summaries", "--solver-timeout", "1")
 
 
-@dataclass
-class Replies(Stub):
-    """A stub that answers its n-th request with the n-th of ``replies``, the last one again past
-    the end."""
-
-    replies: tuple[str, ...] = ()
-
-    def answer(self, path: str, body: Mapping[str, object]) -> tuple[int, Mapping[str, object]]:
-        self.reply = self.replies[min(len(self.received), len(self.replies) - 1)]
-        return super().answer(path, body)
-
-
 def test_impossible_after_a_failed_try_ends_the_tries(tmp_path: Path) -> None:
     # Given a first reply that fails and a second of impossible
-    with serving(Replies(replies=("this is not code", "impossible"))) as stub:
+    with serving(Stub(replies=("this is not code", "impossible"))) as stub:
         # When pyct runs the target with the condition tool
         result = llm_run(stub.port, tmp_path, '{"s": "0"}', *FLAGS, target=TEXT)
 

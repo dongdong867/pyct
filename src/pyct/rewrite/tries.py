@@ -22,12 +22,16 @@ answer ends the condition's tries at this moment, and so does a rewrite pyct can
 found before an ask or after it, a spent budget, checked before the solver's
 ask, and an input that met the run's stop. A reply of ``impossible``
 (``pyct.rewrite.condition.says_impossible``), read before either form, is said and ends the tries
-with ``Tried.impossible``.
+with ``Tried.impossible``. A kept rewrite the solver shows to hold for one input only is fixed
+(``Checked.fixed``): the first one is followed by one more ask, within the 4, and stands, with
+``Tried.fixed``, unless that ask's rewrite is kept in its place.
 For a condition with a fork, a rewrite whose input took the wanted side is
 kept only once its check keeps it (``pyct.rewrite.check``); a further input
 that took the other side, the solver's ``timeout``, ``unknown`` or
 failure on a further ask, and a number whose every value builds the same
-input, fail the try.
+input, fail the try. For a condition with no fork, a rewrite whose input ran a
+line that side guards is kept, and one ask for another input, which does not run,
+tells whether it is fixed.
 When no parameter is left that a rewrite may read, each holding an object
 inside a list, tuple or dict, the condition is given up before the first
 ask.
@@ -49,7 +53,7 @@ from pyct.execution.execute import ExecutionResult
 from pyct.intercept.model_code import Refused
 from pyct.results.llm_asks import Unanswered
 from pyct.rewrite.ask import GivenUp, Recorded, Unread, reached, recorded
-from pyct.rewrite.check import Checked, Making, Ran, check, solved
+from pyct.rewrite.check import Checked, Making, Ran, check, only_input, solved
 from pyct.rewrite.condition import (
     NO_EXPRESSION,
     Rewrite,
@@ -83,6 +87,8 @@ QUOTED = 200
 NOTHING_READABLE = "no argument a rewrite may read"
 # why a try at a condition that recorded no fork fails when its input ran no missed line
 NO_GUARDED_LINE = "ran none of the lines that side guards"
+# what the ask after a fixed rewrite says was wrong with it
+ONE_INPUT = "it holds for one input only"
 
 
 class Around(Numbering, Protocol):
@@ -102,24 +108,32 @@ class Tried:
     whether the model was asked, and, when the tries ended early, the ask that got no answer
     or why no try could go on. ``impossible`` says the model's last reply was that none of
     its answers can take the wanted side. With none of these, and nothing taken, the condition is
-    given up at this moment, one with no parameter a rewrite may read included. ``spent`` says the
-    last reply left no token under the limit."""
+    given up at this moment, one with no parameter a rewrite may read included. ``fixed`` says the
+    rewrite kept is one the solver shows to hold for one input only; it stands whatever the ask
+    after it came to, one that got no answer included. ``spent`` says the last reply left no token
+    under the limit."""
 
     took: bool
     asked: bool
     unanswered: Unanswered | None = None
     ended: str | None = None
     impossible: bool = False
+    fixed: bool = False
     spent: bool = False
 
 
 @dataclass(frozen=True)
 class _Took:
-    """A try whose rewrite is kept, and how its check ended, None for a condition with no
-    fork, which is kept with no check."""
+    """A try whose rewrite is kept, as the model gave it, and how its check ended, None when no
+    check counted its inputs."""
 
+    rewrite: str
     checked: Checked | None
     seed: Seed
+
+    @property
+    def fixed(self) -> bool:
+        return self.checked is not None and self.checked.fixed
 
 
 @dataclass(frozen=True)
@@ -203,13 +217,44 @@ class Asking:
                 around.note(RewriteImpossible(site, self.given.condition.side))
                 return Tried(False, asked, impossible=True, spent=spent)
             outcome = self._try(answer, around)
-            if outcome is None:
-                return Tried(True, asked, spent=spent)
+            if isinstance(outcome, _Took):
+                return self._ended_on(outcome, tuple(earlier), spent, around)
             if isinstance(outcome, TryEnded):
                 return Tried(False, asked, ended=outcome.reason, spent=spent)
             around.note(RewriteFailed(site, answer.cost.attempt, outcome.reason))
             earlier.append(outcome)
         return Tried(False, asked, spent=spent)
+
+    def _ended_on(
+        self, took: _Took, earlier: tuple[EarlierTry, ...], spent: bool, around: Around
+    ) -> Tried:
+        """How the tries end with ``took`` kept. A fixed one is followed by one more ask while a
+        try, a token and the run's budget are left."""
+        kept = Tried(True, True, fixed=took.fixed, spent=spent)
+        tries = (*earlier, EarlierTry(took.rewrite, ONE_INPUT, fixed=True))
+        if not took.fixed or spent or len(tries) == ASKS or not around.going():
+            return kept
+        return self._asked_again(kept, tries, around)
+
+    def _asked_again(self, stands: Tried, tries: tuple[EarlierTry, ...], around: Around) -> Tried:
+        """The ask after a fixed rewrite, which ``tries`` ends with: its own rewrite is kept in
+        the fixed one's place when its input took the wanted side; else the fixed one
+        ``stands``, a reply of ``impossible`` unsaid, since an input took the side."""
+        answer = self._ask(tries, around)
+        if isinstance(answer, TryEnded):
+            return stands
+        if isinstance(answer, Unanswered):
+            return dataclasses.replace(stands, unanswered=answer)
+        stands = dataclasses.replace(stands, spent=answer.cost.tokens_left == 0)
+        if says_impossible(answer.text, self.parameters):
+            return stands
+        outcome = self._try(answer, around)
+        if isinstance(outcome, _Took):
+            return dataclasses.replace(stands, fixed=outcome.fixed)
+        if isinstance(outcome, EarlierTry):
+            site = self.given.condition.site
+            around.note(RewriteFailed(site, answer.cost.attempt, outcome.reason))
+        return stands
 
     def _ask(
         self, earlier: tuple[EarlierTry, ...], around: Around
@@ -225,8 +270,8 @@ class Asking:
         around.pause(time.monotonic() - started)
         return answer
 
-    def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | TryEnded | None:
-        """One try: None when its input took the wanted side, else how it failed."""
+    def _try(self, reply: RewriteReply, around: Around) -> EarlierTry | TryEnded | _Took:
+        """One try: its rewrite, kept, when its input took the wanted side, else how it failed."""
         site = self.given.condition.site
         number = number_in(reply.text)
         if number is not None:
@@ -243,16 +288,15 @@ class Asking:
         if isinstance(ran, str):
             around.note(RewriteSkipped(site, ran))
             return TryEnded(ran)
-        failed = self._input(expression, rewrite, ran, around)
-        if not isinstance(failed, _Took):
-            return failed
-        around.note(RewriteTook(site, failed.checked))
-        self.kept.keep(self.given.condition, rewrite)
-        return None
+        took = self._input(expression, rewrite, ran, around)
+        if isinstance(took, _Took):
+            around.note(RewriteTook(site, took.checked))
+            self.kept.keep(self.given.condition, rewrite)
+        return took
 
-    def _number(self, reply: NumberReply, around: Around) -> EarlierTry | TryEnded | None:
-        """One try of a reply of the number form: None when its input took the wanted side, else
-        how it failed. The rewrite is kept with its first input (``Kept.keep_number``)."""
+    def _number(self, reply: NumberReply, around: Around) -> EarlierTry | TryEnded | _Took:
+        """One try of a reply of the number form: its rewrite, kept with its first input
+        (``Kept.keep_number``), when that input took the wanted side, else how it failed."""
         site = self.given.condition.site
         text = reply.text
         around.note(RewriteRead(site, text))
@@ -269,11 +313,10 @@ class Asking:
         if not around.going():
             return TryEnded(BUDGET_SPENT)
         took = self._on(text, items, around, trying.start, trying)
-        if not isinstance(took, _Took):
-            return took
-        around.note(RewriteTook(site, took.checked))
-        self.kept.keep_number(self.given.condition, rewrite, took.seed)
-        return None
+        if isinstance(took, _Took):
+            around.note(RewriteTook(site, took.checked))
+            self.kept.keep_number(self.given.condition, rewrite, took.seed)
+        return took
 
     def _input(
         self, expression: str, rewrite: Rewrite, ran: ExecutionResult | Unread, around: Around
@@ -302,7 +345,8 @@ class Asking:
     ) -> EarlierTry | TryEnded | _Took:
         """The solver's ask for what the rewrite recorded, from ``given``'s input, its input run
         on the real code and, for a condition with a fork, the check of further inputs
-        (``pyct.rewrite.check``): the rewrite kept, else how the try failed or why it ended.
+        (``pyct.rewrite.check``), or with none the ask for another one (``only_input``): the
+        rewrite kept, else how the try failed or why it ended.
         ``making`` makes each input from the solver's model, as ``apply`` does when None."""
         ran = solved(items.items, given, around, making)
         if isinstance(ran, Unsat):
@@ -314,10 +358,11 @@ class Asking:
             missed = NO_GUARDED_LINE if given.no_fork else "took the other side"
             return EarlierTry(expression, f"the input {written} {missed}")
         if given.no_fork:
-            return _Took(None, ran.seed)
+            alone = only_input(items, ran.seed, given, around)
+            return _Took(expression, Checked(1, True) if alone else None, ran.seed)
         checked = check(items, ran, given, around, making)
         if checked is None or isinstance(checked, Checked):
-            return _Took(checked, ran.seed)
+            return _Took(expression, checked, ran.seed)
         if isinstance(checked, Ran):
             written = _written(checked.record.args, self.kinds)
             return EarlierTry(expression, f"the input {written} meets it, yet took the other side")

@@ -20,7 +20,8 @@ class RewriteRead:
 @dataclass(frozen=True)
 class RewriteTook:
     """The rewrite's input took the side the missed line needs at ``site``: the rewrite is kept,
-    and ``checked`` says how its check ended, None for a condition with no fork."""
+    and ``checked`` says how its check ended, None when no check counted its inputs: for a
+    condition with no fork, unless the solver showed that the rewrite holds for that input only."""
 
     site: Site
     checked: Checked | None

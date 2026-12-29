@@ -18,6 +18,7 @@ from pyct.rewrite.kept import Kept
 from pyct.run import loop as loop_module
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     llm_said,
@@ -150,14 +151,15 @@ def test_a_reply_pyct_cannot_use_counts_as_a_try(monkeypatch: pytest.MonkeyPatch
 
 # llm-rewrite-input-reuses-a-kept-rewrite
 def test_a_kept_rewrite_stands_in_for_its_condition_in_a_later_ask() -> None:
-    provider = FakeRewrites(['s == "1e-30"'])
+    provider = FakeRewrites(['s == "1e-30"', FIXED_STANDS])
 
     ran = run_rewrites(COUNTED, {"s": "0", "n": 0}, provider)
 
     [line_4] = [record for record in ran.records if 4 in record.covered_lines]
     assert line_4.source is Source.SUMMARY
     assert line_4.args == {"s": "1e-30", "n": 1}
-    assert len(provider.requests) == 1
+    # the ask, and the one a fixed answer gets
+    assert len(provider.requests) == 2
     # the pass's sat ask counts as the solver's sat, as its seconds do
     asked = [record for record in ran.records if record.solver_seconds is not None]
     assert line_4 in asked

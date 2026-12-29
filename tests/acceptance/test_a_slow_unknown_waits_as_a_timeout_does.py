@@ -30,6 +30,7 @@ from pyct.run.target import interception, load_target
 from pyct.run.tell import Ask, Tell
 from pyct.solver.answer import Answer, Timeout, Unknown
 from tests.acceptance.llm_rewrites import (
+    FIXED_STANDS,
     FakeRewrites,
     file_of,
     one_thread,  # noqa: F401
@@ -145,14 +146,14 @@ def test_a_run_with_rewrites_reaches_a_stuck_moment_within_its_budget(
     # the check's case at two fifths of its scale: 3.6 s of a 4 s limit, in a 12 s budget. Asking
     # line 5 first on each path, 4 asks spend the budget, one input short of a stuck moment
     answering_after(monkeypatch, seconds)
-    provider = FakeRewrites(['s == "1e-30"'])
+    provider = FakeRewrites(['s == "1e-30"', FIXED_STANDS])
     limits = Limits(budget=Budget(12), solver_timeout=SolverTimeout(4.0))
 
     ran = run_rewrites(LOOPS, SEED, provider, limits)
 
     assert [request.place for request in provider.requests] == [
         f"targets.rewrites.loops:{HARD}:7"
-    ], ran.said
+    ] * 2, ran.said
     [found] = [record for record in ran.records if record.source is Source.SUMMARY]
     assert found.args == {"s": "1e-30", "n": found.args["n"]}
     assert UNDER in found.covered_lines

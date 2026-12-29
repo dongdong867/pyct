@@ -29,6 +29,10 @@ SITE = Site("/t/m.py", 7, 7)
             "llm: summary for /t/m.py:7:7: took the wanted side on 4 inputs",
         ),
         (
+            RewriteTook(SITE, Checked(1, False)),
+            "llm: summary for /t/m.py:7:7: took the wanted side on 1 input",
+        ),
+        (
             RewriteTook(SITE, Checked(2, True)),
             "llm: summary for /t/m.py:7:7: took the wanted side on all 2 inputs it holds for",
         ),

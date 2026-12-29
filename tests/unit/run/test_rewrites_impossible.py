@@ -12,10 +12,12 @@ from pyct.branches.plan import plan
 from pyct.core.foundation.branch import Branch, Site
 from pyct.results.causes import Condition, Reason, WhyEntry
 from pyct.results.coverage import Scope
+from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import MissWhy, Source
 from pyct.rewrite.ask import GivenUp
 from pyct.rewrite.notes import RewriteImpossible
-from pyct.run.notes import Note
+from pyct.rewrite.tries import Asking, Tried
+from pyct.run.notes import AskSkipped, Note
 from pyct.run.rewrites import Rewrites
 from pyct.run.stuck import Handled, Moment, Outcome
 from pyct.run.tell import Tell, Told
@@ -118,3 +120,35 @@ def test_the_solver_s_own_input_still_takes_a_side_called_impossible(
     [taken] = [at for at, record in enumerate(ran.records, 1) if 6 in record.covered_lines]
     assert ran.said.index(f"input {taken}") > said
     assert ran.records[taken - 1].source is Source.SOLVER
+
+
+def test_impossible_after_a_fixed_answer_leaves_the_condition_asked_about_as_before(
+    impossible: Impossible, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Given a condition whose tries end on a fixed answer that a reply of impossible followed
+    monkeypatch.setattr(Asking, "tries", lambda self, around: Tried(True, True, fixed=True))
+
+    # When the tool takes it
+    handled = impossible.take(impossible.entry(True))
+
+    # Then its side is taken, and it is not marked impossible
+    assert handled == Handled((Outcome.TOOK,), asked=True)
+    assert impossible.tool.impossible == set()
+
+
+@pytest.mark.parametrize("why", [Why.LIMIT, Why.TIMED_OUT])
+def test_a_fixed_answer_whose_next_ask_got_no_answer_took_the_side(
+    impossible: Impossible, monkeypatch: pytest.MonkeyPatch, why: Why
+) -> None:
+    unanswered = Unanswered(why, "no answer", AskCost(2))
+    ended = Tried(True, True, unanswered=unanswered, fixed=True)
+    monkeypatch.setattr(Asking, "tries", lambda self, around: ended)
+
+    handled = impossible.take(impossible.entry(True))
+
+    assert handled == Handled((Outcome.TOOK,), asked=True)
+    # the ask is said, or the limit is reached, as when no answer stands
+    limit = why is Why.LIMIT
+    assert impossible.tool.can_ask is not limit
+    said = [] if limit else [AskSkipped("summaries", "no answer")]
+    assert impossible.notes == said
