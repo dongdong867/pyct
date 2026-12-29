@@ -56,7 +56,7 @@ def test_a_condition_whose_tries_all_failed_is_asked_about_4_times_in_the_run(
     # and 10 inputs or more after the last ask cover no new line, so a second moment came
     last = [line for line in llm_lines(ran.stderr) if ", try 4: " in line]
     assert len(last) == 1
-    assert ran.stderr.partition(last[0])[2].count("\nsolver ") >= 10
+    assert ran.stderr.partition(last[0])[2].count("\nsolver {") >= 10
 
 
 def test_the_tokens_a_second_round_would_use_go_to_another_condition(
