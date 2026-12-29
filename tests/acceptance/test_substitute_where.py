@@ -106,7 +106,7 @@ def test_leaves_the_target_s_folder_as_it_was(tmp_path: Path) -> None:
         cwd=tmp_path,
         env=writes,
         check=True,
-        timeout=30,
+        timeout=45,
     )
     before = files_under(package)
     assert any(name.startswith("__pycache__") for name in before), before

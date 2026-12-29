@@ -27,7 +27,7 @@ PLAIN = "targets.lists.float_index::float_indexes"
 def test_a_float_s_int_as_an_index_answers_a_short_list_within_the_budget(
     target: str, seed: dict[str, object]
 ) -> None:
-    lines = lines_of(target, seed, "--budget", "4")
+    lines = lines_of(target, seed, "--budget", "30")
 
     assert missing_lines(target, lines) == set()
     answers = solved(lines)

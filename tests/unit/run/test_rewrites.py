@@ -16,7 +16,6 @@ from pyct.branches.plan import plan
 from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
-from pyct.config.solver_timeout import SolverTimeout
 from pyct.core.foundation.branch import Branch, Site
 from pyct.llm.rewrites import request_text
 from pyct.results.causes import Condition, Reason, WhyEntry
@@ -40,12 +39,19 @@ from pyct.run.target import Target, interception, load_target
 from pyct.run.tell import Ask, Tell, Told
 from pyct.solver.answer import Answer, Sat, Timeout, Unsat
 from tests.acceptance.harness import REPO_ROOT
-from tests.acceptance.llm_rewrites import TOKENS, FakeRewrites, file_of, llm_said, run_rewrites
+from tests.acceptance.llm_rewrites import (
+    SHORT,
+    TOKENS,
+    FakeRewrites,
+    file_of,
+    llm_said,
+    run_rewrites,
+)
 
 TEXT = "targets.rewrites.text::exponent"
 COUNTED = "targets.rewrites.counted::exponent"
 # limits under which `loops` would be stuck after 5 inputs, again after 5 more, and stop soon after
-LONG = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SolverTimeout(1.0))
+LONG = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SHORT.solver_timeout)
 
 
 @pytest.fixture(autouse=True)
@@ -306,9 +312,9 @@ def test_the_ask_with_a_kept_rewrite_gets_what_its_child_left_of_the_limit(
     monkeypatch.setattr(rewrites_module, "solver_answer", answered)
     monkeypatch.setattr(loop_module, "solver_answer", answered)
 
-    tool.solved(wanted, Seed.of({"s": "0", "n": 0}), 1.0)
+    tool.solved(wanted, Seed.of({"s": "0", "n": 0}), 10.0)
 
-    assert limits[0] <= 0.7
+    assert 0 < limits[0] <= 9.7
     assert limits[1] <= limits[0]
 
 

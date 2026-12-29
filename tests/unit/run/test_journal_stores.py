@@ -19,7 +19,7 @@ SITE = Site(file="t.py", line=3, col=7)
 # how long the reader looks at the two words while the writer writes them
 SAMPLING = 1.0
 # how long the writer may take to write the two words at all
-STARTS_WITHIN = 5.0
+STARTS_WITHIN = 45.0
 # where the first count sits: the downgrade record comes first, its count after its 8-byte head
 COUNT_AT = (RECORDS + 8) // 8
 

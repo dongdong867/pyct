@@ -340,6 +340,7 @@ def test_a_piece_is_held_there_before_the_facts_about_what_it_becomes() -> None:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_counts_the_pieces_beside_a_walk_the_path_reads_as_python_does() -> None:
     rng = random.Random(6)
     wrong = []

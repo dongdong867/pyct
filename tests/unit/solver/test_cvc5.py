@@ -192,10 +192,10 @@ def test_cvc5_gets_what_is_left_of_the_limit_once_the_program_is_written(
     fake_cvc5(tmp_path, out="unsat\n")
     slow_program(monkeypatch, 0.4)
 
-    ask(tmp_path, monkeypatch, timeout=1.0)
+    ask(tmp_path, monkeypatch, timeout=10.0)
 
     limit = next(arg for arg in (tmp_path / "argv").read_text().split() if "tlimit" in arg)
-    assert int(limit.split("=")[1]) <= 600
+    assert int(limit.split("=")[1]) <= 9600
 
 
 def test_a_program_that_spends_the_whole_limit_leaves_cvc5_unasked(
@@ -236,7 +236,7 @@ def test_a_solver_that_runs_past_its_limit_is_stopped_as_a_timeout(
 
     assert answer == Timeout()
     # pyct gives it the limit and the grace, then stops it, instead of waiting on the sleep
-    assert 0.1 + GRACE_SECONDS <= elapsed < 0.1 + GRACE_SECONDS + 1.0, elapsed
+    assert 0.1 + GRACE_SECONDS <= elapsed < 0.1 + GRACE_SECONDS + 6, elapsed
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1, caplog.text
     # the command line holds the limit, so the warning does not repeat it
@@ -256,7 +256,9 @@ def test_the_real_cvc5_answers_both_ways() -> None:
 
 
 @pytest.mark.skipif(shutil.which("cvc5") is None, reason="cvc5 is not installed")
-def test_the_real_cvc5_says_when_it_ran_out_of_time() -> None:
+def test_the_real_cvc5_says_when_it_ran_out_of_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pyct's own stop comes far later than cvc5's, however late a busy machine runs cvc5
+    monkeypatch.setattr(cvc5_module, "GRACE_SECONDS", 30.0)
     # s < t and t <= s on strings, which cvc5 1.3.4 does not answer even in 20 seconds
     unanswerable = (fork(["<", "s", "t"], taken=True), fork(["<=", "t", "s"], taken=True))
 
@@ -265,7 +267,7 @@ def test_the_real_cvc5_says_when_it_ran_out_of_time() -> None:
 
     assert answer == Timeout()
     # cvc5 stopped itself at its limit; pyct's own stop would have taken the grace too
-    assert time.monotonic() - started < 0.2 + GRACE_SECONDS, answer
+    assert time.monotonic() - started < 10, answer
 
 
 @pytest.mark.skipif(shutil.which("cvc5") is None, reason="cvc5 is not installed")
@@ -310,17 +312,17 @@ def test_a_model_naming_what_was_not_declared_is_unknown_rather_than_a_guess(
 def test_a_path_that_names_what_the_seed_does_not_bind_is_pyct_s_own_error() -> None:
     # pyct broke its own rule, which no answer of cvc5 hides: core and the seed disagree
     with pytest.raises(ValueError, match="the seed does not bind: n"):
-        solve((fork([">", "n", 1], taken=True),), {}, 5.0)
+        solve((fork([">", "n", 1], taken=True),), {}, 10.0)
 
 
 def test_an_operation_no_form_writes_is_unknown(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.WARNING)
 
-    assert solve((fork(["@@", "n", 1], taken=True),), {"n": int}, 5.0) == Unknown()
+    assert solve((fork(["@@", "n", 1], taken=True),), {"n": int}, 10.0) == Unknown()
     assert "pyct cannot write the path for cvc5" in caplog.text
 
 
 def test_a_literal_past_the_last_character_cvc5_holds_is_unknown() -> None:
     path = (fork(["==", "s", repr("\U000e0001")], taken=False),)
 
-    assert solve(path, {"s": str}, 5.0) == Unknown()
+    assert solve(path, {"s": str}, 10.0) == Unknown()

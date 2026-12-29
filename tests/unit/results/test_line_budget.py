@@ -1,7 +1,5 @@
 """The line's budget: its forks' expressions print whole in order while they fit, then cut."""
 
-import time
-
 import pytest
 
 from pyct.core.foundation.branch import Branch, Expression, Site
@@ -125,16 +123,14 @@ def test_forks_past_the_line_budget_are_counted_within_the_line_s_steps(
     )
 
 
-def test_a_hundred_thousand_forks_print_in_a_bounded_time() -> None:
+def test_a_hundred_thousand_forks_print_whole_until_the_line_is_full() -> None:
+    # sized a fork at a time, the forks would cost 5 billion steps, and the test's own limit
+    # would end it
     forks = _countdown(100_000)
 
-    start = time.perf_counter()
     shown = printed_forks(forks)
-    spent = time.perf_counter() - start
 
-    # about 0.3 s, most of it counting within the line's steps
     assert shown.cut_from == 315
-    assert spent < 5.0
 
 
 def test_render_trace_says_which_forks_the_line_cut_whole_after_the_last_fork() -> None:

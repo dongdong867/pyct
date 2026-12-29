@@ -1,7 +1,7 @@
 import os
 
-# about ten seconds of adding inside one C call that never returns to Python on the way
-TERMS = 1_600_000_000
+# over a minute of adding inside one C call that never returns to Python on the way
+TERMS = 16_000_000_000
 
 
 def stall(x: int) -> str:

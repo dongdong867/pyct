@@ -64,8 +64,9 @@ def test_a_line_base_covers_stays_covered(function: str, seed: object) -> None:
     ],
 )
 def test_a_walk_of_many_rows_covers_every_line_in_its_budget(function: str) -> None:
+    # every line is covered in 5 to 8 s with other tests beside it, and the run ends then
     target = f"{ROW_WALKS}::{function}"
-    lines = lines_of(target, MANY_ROWS, "--budget", "15", "--solver-timeout", "3")
+    lines = lines_of(target, MANY_ROWS, "--budget", "38", "--solver-timeout", "10")
     assert missing_lines(target, lines) == set()
 
 
@@ -177,5 +178,5 @@ def test_a_line_only_legacy_covers_in_this_story_is_a_named_loss() -> None:
 
 @pytest.mark.parametrize("function", ["key_as_a_float_in_a_format", "key_as_a_tolerance"])
 def test_a_float_made_from_a_walk_key_keeps_every_answer_on_its_plan(function: str) -> None:
-    lines = lines_of(f"{NESTED}::{function}", {"d": {"1": 1}}, "--budget", "10")
+    lines = lines_of(f"{NESTED}::{function}", {"d": {"1": 1}}, "--budget", "30")
     assert [line["mismatch_at"] for line in lines if line["mismatch_at"] is not None] == []

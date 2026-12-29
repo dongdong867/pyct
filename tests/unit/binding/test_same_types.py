@@ -221,16 +221,14 @@ def test_a_namedtuple_subclass_with_an_empty_dict_is_built_from_its_items() -> N
 
 def test_tuples_shared_at_every_level_are_built_once_each() -> None:
     # each level holds the one below twice, and the innermost is named last: a build again
-    # per place it was put would cost 2 ** 24 builds
+    # per place it was put would cost 2 ** 40 builds, and the test's own limit would end it
     inner = (0,)
     level: tuple[object, ...] = inner
-    for _ in range(24):
+    for _ in range(40):
         level = (level, level)
-    started = time.monotonic()
 
     named = leaves({"a": {1.5: level}, "b": inner})
 
-    assert time.monotonic() - started < 2
     assert len(named) == 1
 
 

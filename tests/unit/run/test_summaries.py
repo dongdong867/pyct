@@ -355,7 +355,8 @@ def test_a_check_that_cannot_run_skips_the_function_at_its_turn(
 
 def test_a_check_the_run_s_deadline_ends_skips_the_function() -> None:
     slow = "def p(self, other, mod=None):\n    return math.factorial(10 ** 7)\n"
-    run = Run([record(quartered(3))], bounds=Bounds(until=time.monotonic() + 0.3))
+    # a second, so a busy machine asks and starts the check before the deadline
+    run = Run([record(quartered(3))], bounds=Bounds(until=time.monotonic() + 1))
 
     tool, notes = turned(Fake(SummaryReply(slow, AskCost(1))), run)
 

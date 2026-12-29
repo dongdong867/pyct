@@ -264,7 +264,8 @@ def test_the_causes_stop_two_seconds_after_the_moment_starts() -> None:
 
 
 def test_the_causes_stop_at_the_deadline_when_it_comes_first() -> None:
-    until = time.monotonic() + 0.5
+    # less than CAUSE_SECONDS, and room for the moment to start before it
+    until = time.monotonic() + 1.5
 
     run = held([FakeTool(Kind.GUESSES)], FakeRun(bounds=Bounds(until=until)))
 

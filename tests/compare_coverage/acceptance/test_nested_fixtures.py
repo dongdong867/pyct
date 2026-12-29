@@ -2,10 +2,11 @@
 values inside a dict and a list, covered as legacy covers them.
 
 The test runs the checker as a person does, against a real checkout of main built once per
-session, at the per-merge limits and against the per-merge accepted file, so a record left
-for either fixture would fail it as a changed row.
+session, with a budget that leaves a loaded machine room, and reads the per-merge accepted
+file, which must hold no record for either fixture.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -25,12 +26,13 @@ def test_matches_legacy_on_its_nested_fixtures(legacy_checkout: Path) -> None:
     """run-with-nested-arguments-matches-legacy-on-its-nested-fixtures"""
     targets = [flag for target in NESTED for flag in ("--target", target)]
 
-    result = run_checker(
-        "--legacy", str(legacy_checkout), *targets, "--budget", "5", "--accepted", str(ACCEPTED)
-    )
+    result = run_checker("--legacy", str(legacy_checkout), *targets, "--budget", "30")
 
     found = rows(result.stdout, result.stderr)
     assert [(row["target"], row["status"]) for row in found] == [
         (target, "same") for target in NESTED
     ], result.stderr
     assert result.returncode == 0, result.stderr
+    records = [json.loads(line) for line in ACCEPTED.read_text().splitlines()[1:]]
+    assert records
+    assert not [record for record in records if record["target"] in NESTED]

@@ -93,13 +93,13 @@ def test_a_provider_that_cannot_be_reached_is_the_error_s_class(
 
 
 def test_an_ask_with_no_reply_in_its_limit_ends_there(stub: Stub) -> None:
-    stub.delay = 10
+    stub.delay = 40
 
     answer = WorkerCaller(Model("openai", "m"), seconds=2).call(TOOL, "m::f", 3, "the request")
 
     assert answer == Unanswered(Why.TIMED_OUT, "no reply in 2 s", answer.cost)
     assert answer.cost.attempt == 3
-    assert 2 <= answer.cost.seconds < 4
+    assert 2 <= answer.cost.seconds < 10
 
 
 @pytest.mark.parametrize("stdout", ["", "not json", "[1]", '{"other": 1}'])

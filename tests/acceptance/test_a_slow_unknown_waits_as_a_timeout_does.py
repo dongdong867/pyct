@@ -138,15 +138,15 @@ def test_a_quick_unknown_leaves_its_site_first_on_the_next_path(
 
 
 # a-slow-unknown-waits-for-the-last-picks-reaches-a-stuck-moment
-@pytest.mark.parametrize("seconds", [1.8, 2.0], ids=["unknown", "timeout"])
+@pytest.mark.parametrize("seconds", [3.6, 4.0], ids=["unknown", "timeout"])
 def test_a_run_with_rewrites_reaches_a_stuck_moment_within_its_budget(
     monkeypatch: pytest.MonkeyPatch, seconds: float
 ) -> None:
-    # the check's case at a fifth of its scale: 1.8 s of a 2 s limit, in a 6 s budget. Asking
+    # the check's case at two fifths of its scale: 3.6 s of a 4 s limit, in a 12 s budget. Asking
     # line 5 first on each path, 4 asks spend the budget, one input short of a stuck moment
     answering_after(monkeypatch, seconds)
     provider = FakeRewrites(['s == "1e-30"'])
-    limits = Limits(budget=Budget(6), solver_timeout=SolverTimeout(2.0))
+    limits = Limits(budget=Budget(12), solver_timeout=SolverTimeout(4.0))
 
     ran = run_rewrites(LOOPS, SEED, provider, limits)
 
@@ -160,11 +160,11 @@ def test_a_run_with_rewrites_reaches_a_stuck_moment_within_its_budget(
 
 # a-slow-unknown-waits-for-the-last-picks-still-says-unknown
 def test_a_slow_unknown_still_says_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    # 0.3 s of a 1 s limit is slow, and each real cvc5 ask has its own full second; a rewrite
+    # 0.9 s of a 3 s limit is slow, and each real cvc5 ask has its own full limit; a rewrite
     # whose input never takes the side leaves line 6
-    answering_after(monkeypatch, 0.3)
+    answering_after(monkeypatch, 0.9)
     provider = FakeRewrites(['s == "2"'])
-    limits = Limits(plateau=Plateau(12), solver_timeout=SolverTimeout(1.0))
+    limits = Limits(plateau=Plateau(12), solver_timeout=SolverTimeout(3.0))
 
     ran = run_rewrites(LOOPS, SEED, provider, limits)
 

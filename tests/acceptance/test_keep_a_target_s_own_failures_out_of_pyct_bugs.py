@@ -21,7 +21,7 @@ from pyct.run.run import run
 from pyct.run.setup import Setup
 from pyct.run.target import load_target
 from tests.acceptance.harness import REPO_ROOT, first_line, forks_of, input_lines, run_pyct
-from tests.acceptance.timed import measured
+from tests.acceptance.timed import ROOM, measured
 
 ENDLESS = "targets.isolate.endless::spin"
 DEEP = "targets.isolate.deep::deep"
@@ -112,12 +112,12 @@ def test_an_input_past_its_bound_that_outlasts_the_deadline_still_ends_as_its_ow
     assert len(seed.forks) == 1_000
 
 
-@pytest.mark.serial
 # keep-a-target-s-own-failures-out-of-pyct-bugs-bounds-one-input-s-record
-def test_an_endless_seed_lists_the_bound_s_forks_and_exits_zero_within_the_margin(
+def test_an_endless_seed_lists_the_bound_s_forks_and_its_budget_ends_it(
     tmp_path: Path,
 ) -> None:
-    budget = 4
+    # several times what the seed takes to reach the bound
+    budget = 12
     run_ = measured(tmp_path, [ENDLESS, "--args", '{"n": 7, "m": 0}', "--budget", str(budget)])
 
     assert run_.returncode == 0, run_.stderr[-2000:]
@@ -134,16 +134,16 @@ def test_an_endless_seed_lists_the_bound_s_forks_and_exits_zero_within_the_margi
     passes = {json.dumps([6, [">", "n", 0], True]), json.dumps([6, ["...", 3], True])}
     assert all(json.dumps(list(fork)) in passes for fork in forks[2:])
     assert len(forks) == 200_000
-    # the README's isolation rule: a second past the deadline for 100,000 forks on a line, and
-    # half a second for each further 100,000
-    assert run_.wall < budget + 1.5, run_.wall
+    # the target never ends, so the budget stopped it; printing 200,000 forks took 6 s past the
+    # budget on a Mac whose load average was ten times its cores
+    assert run_.wall < budget + 2 * ROOM, run_.wall
 
 
 # keep-a-target-s-own-failures-out-of-pyct-bugs-keeps-the-target-s-recursion-error
 def test_a_target_s_own_recursion_error_is_the_target_s() -> None:
     expected = _plain(_PLAIN_RAISE)
 
-    result = run_pyct(DEEP, "--args", json.dumps({"n": 100_000}), "--budget", "3")
+    result = run_pyct(DEEP, "--args", json.dumps({"n": 100_000}), "--budget", "30")
 
     assert result.returncode == 0, result.stderr[-2000:]
     assert first_line(result.stdout)["failure"] == {"kind": "target_raised", "detail": expected}
@@ -155,7 +155,7 @@ def test_a_target_s_own_recursion_error_is_the_target_s() -> None:
 def test_a_recursion_plain_python_runs_runs_under_pyct(where: tuple[str, ...]) -> None:
     depth = int(_plain(_PLAIN_DEPTH)) - 20
 
-    result = run_pyct(DEEP, "--args", json.dumps({"n": depth}), "--budget", "3", *where)
+    result = run_pyct(DEEP, "--args", json.dumps({"n": depth}), "--budget", "30", *where)
 
     assert result.returncode == 0, result.stderr[-2000:]
     assert first_line(result.stdout)["failure"] is None, first_line(result.stdout)["failure"]

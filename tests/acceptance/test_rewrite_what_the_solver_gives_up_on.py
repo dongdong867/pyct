@@ -15,12 +15,12 @@ import pytest
 from pyct.config.budget import Budget
 from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
-from pyct.config.solver_timeout import SolverTimeout
 from pyct.llm.rewrites import TIGHT, request_text
 from pyct.results.llm_asks import AskCost, Unanswered, Why
 from pyct.results.record import Source, StopKind
 from pyct.run import rewrites as rewrites_module
 from tests.acceptance.llm_rewrites import (
+    SHORT,
     FakeRewrites,
     file_of,
     llm_said,
@@ -158,7 +158,7 @@ def test_a_condition_missed_at_two_moments_is_asked_about_at_each() -> None:
     provider = FakeRewrites(['s == "1e-29"'])
     # each input adds a pass of the loop and covers no new line, so the run is stuck after 5,
     # and again after 5 more, and stops on the plateau soon after
-    limits = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SolverTimeout(1.0))
+    limits = Limits(budget=Budget(60), plateau=Plateau(20), solver_timeout=SHORT.solver_timeout)
 
     ran = run_rewrites("targets.rewrites.loops::loops", {"s": "0", "n": 0}, provider, limits)
 
@@ -174,7 +174,7 @@ def test_a_condition_missed_at_two_moments_is_asked_about_at_each() -> None:
 @pytest.mark.serial
 def test_the_budget_clock_pauses_while_the_provider_answers() -> None:
     provider = FakeRewrites([WANTED], delay=12.0)
-    limits = Limits(budget=Budget(10), solver_timeout=SolverTimeout(1.0))
+    limits = Limits(budget=Budget(10), solver_timeout=SHORT.solver_timeout)
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider, limits)
 
@@ -185,7 +185,7 @@ def test_the_budget_clock_pauses_while_the_provider_answers() -> None:
 # llm-rewrite-when-the-solver-gives-up-asks-nothing-past-the-budget
 def test_a_run_whose_budget_is_spent_when_it_would_be_stuck_asks_nothing() -> None:
     provider = FakeRewrites([WANTED])
-    limits = Limits(budget=Budget(1), solver_timeout=SolverTimeout(5.0))
+    limits = Limits(budget=Budget(1))
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider, limits)
 
@@ -207,7 +207,7 @@ def test_a_budget_spent_between_two_tries_ends_the_tries_unasked(
 
     monkeypatch.setattr(rewrites_module._Around, "pause", spent_after)
     provider = FakeRewrites(["I cannot rewrite it."])
-    limits = Limits(budget=Budget(60), solver_timeout=SolverTimeout(1.0))
+    limits = Limits(budget=Budget(60), solver_timeout=SHORT.solver_timeout)
 
     ran = run_rewrites(TEXT, {"s": "0"}, provider, limits)
 

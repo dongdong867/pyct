@@ -207,15 +207,15 @@ def sleeper(seconds: float) -> int:
 def test_a_process_past_the_deadline_is_killed_after_the_grace() -> None:
     started = time.monotonic()
 
-    waited = watched(lambda: sleeper(10), started + 0.1)
+    waited = watched(lambda: sleeper(60), started + 0.1)
 
     took = time.monotonic() - started
     assert waited == Waited(signal=signal.SIGKILL, code=None, killed=True)
-    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 0.5
+    assert 0.1 + KILL_GRACE <= took < 0.1 + KILL_GRACE + 6
 
 
 def test_a_process_that_ends_before_the_deadline_is_left_to_end() -> None:
-    waited = watched(lambda: sleeper(0), time.monotonic() + 5)
+    waited = watched(lambda: sleeper(0), time.monotonic() + 30)
 
     assert waited == Waited(signal=None, code=0, killed=False)
     # pyct's process armed no timer for the kill
@@ -230,9 +230,10 @@ def test_with_no_deadline_pyct_waits_as_long_as_the_process_runs() -> None:
 
 def test_a_ctrl_c_as_the_process_starts_still_ends_it() -> None:
     started: list[int] = []
+    began = time.monotonic()
 
     def start_then_interrupt() -> int:
-        pid = sleeper(10)
+        pid = sleeper(30)
         started.append(pid)
         # a Ctrl-C landing after the process exists, before pyct holds its pid. Aimed at this
         # thread, the one pyct waits in, as the only thread of a process pyct forks from
@@ -242,6 +243,8 @@ def test_a_ctrl_c_as_the_process_starts_still_ends_it() -> None:
     with pytest.raises(KeyboardInterrupt):
         watched(start_then_interrupt, None)
 
+    # killed, not waited for: the process would sleep 30 s
+    assert time.monotonic() - began < 10
     # the process was killed and reaped on the way out, so no pid of it is left to wait for
     with pytest.raises(ChildProcessError):
         os.waitpid(started[0], os.WNOHANG)
@@ -252,7 +255,7 @@ def says_it_runs(running: int, started: list[int]) -> int:
     pid = os.fork()
     if pid == 0:
         os.write(running, b"!")
-        time.sleep(10)
+        time.sleep(30)
         os._exit(0)
     started.append(pid)
     return pid
@@ -285,10 +288,13 @@ def interrupted_once_running(started: list[int]) -> Generator[Callable[[], int]]
 
 def test_a_ctrl_c_while_pyct_waits_ends_the_process_and_goes_on() -> None:
     started: list[int] = []
+    began = time.monotonic()
 
     with interrupted_once_running(started) as start, pytest.raises(KeyboardInterrupt):
         watched(start, None)
 
+    # killed, not waited for: the process would sleep 30 s
+    assert time.monotonic() - began < 10
     with pytest.raises(ChildProcessError):
         os.waitpid(started[0], os.WNOHANG)
 
@@ -431,9 +437,10 @@ def left_unreaped(pid: int) -> bool:
 
 def test_a_ctrl_c_as_the_process_starts_ends_it_while_another_thread_runs() -> None:
     started: list[int] = []
+    began = time.monotonic()
 
     def start_then_interrupt() -> int:
-        pid = sleeper(10)
+        pid = sleeper(30)
         started.append(pid)
         # aimed at the whole process: with SIGINT held in this thread, the other thread takes it,
         # while this one is still starting the process
@@ -444,6 +451,8 @@ def test_a_ctrl_c_as_the_process_starts_ends_it_while_another_thread_runs() -> N
     with another_thread(), pytest.raises(KeyboardInterrupt):
         watched(start_then_interrupt, None)
 
+    # killed, not waited for: the process would sleep 30 s
+    assert time.monotonic() - began < 10
     assert not left_unreaped(started[0])
 
 

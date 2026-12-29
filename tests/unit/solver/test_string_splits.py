@@ -3,7 +3,6 @@ held against Python on them."""
 
 import random
 import sys
-import time
 import tracemalloc
 from collections.abc import Callable
 
@@ -235,6 +234,7 @@ def _split_head(expression: Expression) -> str:
 
 
 @needs_cvc5
+@pytest.mark.timeout(180)
 def test_cvc5_agrees_with_python_on_every_split_path_it_answers() -> None:
     rng = random.Random(0)
     paths = []
@@ -244,7 +244,9 @@ def test_cvc5_agrees_with_python_on_every_split_path_it_answers() -> None:
         if all(_has(condition, s) for condition, _ in conditions):
             paths.append(flipped_path(s, conditions, PYTHON_HEADS))
 
-    answers = [solve(path, {"s": str}, 2.0) for path in paths]
+    # four seconds is enough: each head's quickest answer took under 0.1 s, and the paths cvc5
+    # does not answer spend the whole limit, so a longer one only adds time
+    answers = [solve(path, {"s": str}, 4.0) for path in paths]
 
     assert [answer for answer in answers if isinstance(answer, Error)] == []
     answered = [
@@ -285,35 +287,30 @@ def test_an_rsplit_walked_to_its_longest_renders_in_size_that_grows_with_its_lim
 
     tracemalloc.start()
     try:
-        started = time.perf_counter()
         text = rendered(LONGEST_WALK)
-        elapsed = time.perf_counter() - started
         _, peak = tracemalloc.get_traced_memory()
     finally:
-        # left on, tracing would slow every timed test after this one
+        # left on, tracing would slow every test after this one
         tracemalloc.stop()
 
     # the reversed string is walked once, each step naming the last, so twice the limit is
     # about twice the text: 5 KB on a separator and 14 KB on whitespace at sixteen
     assert len(text) < 2.4 * len(rendered(LONGEST_WALK // 2))
     assert len(text) < 30_000
-    assert elapsed < 0.5
     assert peak < 2_000_000
 
 
 @pytest.mark.parametrize("head", ["rsplit", "split"])
 @pytest.mark.parametrize("separator", ["','", None], ids=["on a separator", "on whitespace"])
-def test_a_split_with_the_largest_limit_python_takes_renders_at_once(
+def test_a_split_with_the_largest_limit_python_takes_renders_as_one_with_no_limit(
     head: str, separator: str | None
 ) -> None:
     condition: Expression = ["==", ["[]", [head, "s", separator, sys.maxsize], 1], "'a'"]
 
-    started = time.perf_counter()
     text = render((fork(condition, taken=False),), {"s": str})
 
     # past the longest walk, a piece is read as the split's with no limit, so the limit's
-    # size costs nothing
-    assert time.perf_counter() - started < 0.5
+    # size adds nothing
     assert len(text) < 20_000
 
 

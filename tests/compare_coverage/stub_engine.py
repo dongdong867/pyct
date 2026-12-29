@@ -9,6 +9,7 @@ keyed by ``MODULE::NAME``:
 - ``lines``: the lines to report; without it, the lines of the target's file that the seed ran
 - ``stopped``, ``inputs``, ``success``, ``error``: the result's other fields
 - ``sleep``: seconds to sleep first, for a side that runs too long
+- ``calls``: wait first until the checkout holds this many calls, for sides that run at once
 - ``exit``: end the process at once with this code, after printing ``say`` to stderr
 
 Each call's config, process id and temp folder, the one ``TMPDIR`` names, are appended to
@@ -70,6 +71,7 @@ def run_concolic(
     script = _script(f"{target.__module__}::{target.__name__}")
     _record(config, plugins)
     time.sleep(script.get("sleep", 0))
+    _wait_for_calls(script.get("calls", 0))
     if "exit" in script:
         print(script.get("say", ""), file=sys.stderr, flush=True)
         os._exit(script["exit"])
@@ -95,6 +97,13 @@ def _record(config: ExecutionConfig, plugins: list[Any] | None) -> None:
     call = {"config": fields, "plugins": plugins, "pid": os.getpid(), "temp": temp}
     with open(CHECKOUT / "calls.jsonl", "a") as calls:
         calls.write(json.dumps(call) + "\n")
+
+
+def _wait_for_calls(count: int) -> None:
+    """Wait until ``count`` sides called the engine, this one included. A side left waiting is
+    stopped by the checker."""
+    while (CHECKOUT / "calls.jsonl").read_text().count("\n") < count:
+        time.sleep(0.05)
 
 
 def _run_once(

@@ -87,7 +87,7 @@ def test_a_plain_result_used_as_a_key_covers_what_base_covers(function: str, see
     ],
 )
 def test_a_plain_result_s_end_asks_nothing_that_times_out(function: str, seed: object) -> None:
-    lines, summary = run(function, seed, "--budget", "4")
+    lines, summary = run(function, seed, "--budget", "30")
 
     assert solver(summary, "timeout") == 0, summary
     assert summary["stopped"] == "no fork to flip", summary
@@ -140,6 +140,6 @@ def test_a_value_used_as_an_index_keeps_its_forks(function: str, seed: object) -
 
 
 def test_a_value_read_again_and_again_stays_fast() -> None:
-    lines, _ = run("flag_read_again_and_again", {"ys": [0, 1], "flags": [False]}, "--budget", "10")
+    lines, _ = run("flag_read_again_and_again", {"ys": [0, 1], "flags": [False]}, "--budget", "30")
 
     assert missing_lines(f"{PLAIN}::flag_read_again_and_again", lines) == set()

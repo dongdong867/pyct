@@ -148,7 +148,7 @@ def judged(steps: list[Step], args: dict[str, object]) -> str | None:
     last = taken[-1]
     path = (*taken[:-1], Branch(last.expression, not last.taken, last.site))
     seed = Seed.of(args)
-    answer = solve(path, seed.leaves, 5.0, seed.lists)
+    answer = solve(path, seed.leaves, 10.0, seed.lists)
     if isinstance(answer, Sat):
         solved = apply(seed, answer.model).args
         assert takes(steps, dict(solved), path), (args, solved, path)

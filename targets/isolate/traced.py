@@ -9,9 +9,10 @@ where it loops forever. Each call that has a ``finally`` writes ``MARKER`` to st
 Before its C call, a call creates the file ``PYCT_TEST_CALLING`` names, if any, so a test
 knows when to send its signal.
 
-``held`` and ``held_then_finally`` stand in for the C call with one that lets no signal in for
-``HELD_SECONDS`` of wall time, as a C call that checks for none does, so its end does not move
-with the machine's load: a SIGTERM's test needs the call to return within the guard's grace.
+``held`` and ``held_then_finally`` stand in for the C call with one that lets no signal in, as a C
+call that checks for none does, and that returns once the deadline's alarm and a SIGTERM both
+wait, however busy the machine is: a SIGTERM's test needs the call to return after both came, and
+within the guard's grace.
 """
 
 import os
@@ -25,8 +26,8 @@ from targets.isolate.long_sum import TERMS
 
 # what each finally block writes
 MARKER = "the call's finally block ran"
-# how long the held call keeps the deadline's signal and a person's stops waiting
-HELD_SECONDS = 1.0
+# how long the held call waits for the deadline's alarm and a SIGTERM before it returns anyway
+HELD_AT_MOST = 30.0
 # the line of this file where the tracer loops forever: the one that ends with this comment
 _HANG_LINE = next(
     number
@@ -92,10 +93,13 @@ def total_then_finally(x: int) -> int:
 
 
 def _held_call() -> None:
-    """Let no SIGALRM, SIGINT or SIGTERM in for ``HELD_SECONDS``; they come in as it returns."""
+    """Let no SIGALRM, SIGINT or SIGTERM in until a SIGALRM and a SIGTERM both wait; they come in
+    as it returns. It returns after ``HELD_AT_MOST`` all the same."""
     stops = {signal.SIGALRM, signal.SIGINT, signal.SIGTERM}
     previous = signal.pthread_sigmask(signal.SIG_BLOCK, stops)
-    time.sleep(HELD_SECONDS)
+    until = time.monotonic() + HELD_AT_MOST
+    while not signal.sigpending() >= {signal.SIGALRM, signal.SIGTERM} and time.monotonic() < until:
+        time.sleep(0.01)
     signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 

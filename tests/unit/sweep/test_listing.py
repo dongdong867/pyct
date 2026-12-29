@@ -90,10 +90,11 @@ def test_an_import_with_no_fact_within_the_grace_is_stopped(
     pids = tmp_path / "pids"
     monkeypatch.setenv("SWEEP_PIDS_FILE", str(pids))
 
-    rows = list_package(STALL, grace=2)
+    # five seconds, so a busy machine starts the lister inside them
+    rows = list_package(STALL, grace=5)
 
     assert rows == (
-        failed(f"{STALL}.hangs", "did not finish in 2 s"),
+        failed(f"{STALL}.hangs", "did not finish in 5 s"),
         Row(f"{STALL}.zeta", "last", Status.LISTED, seed={"n": 0}),
     )
     for pid in pids.read_text().split():
@@ -234,7 +235,7 @@ def signaled(
             with pytest.raises(subprocess.TimeoutExpired):
                 sweep.wait(timeout=1)
         sweep.send_signal(numbers[-1])
-        ended = sweep.wait(timeout=20)
+        ended = sweep.wait(timeout=45)
     finally:
         sweep.kill()
         killed(pids)

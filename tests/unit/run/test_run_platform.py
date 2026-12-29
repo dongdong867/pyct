@@ -17,10 +17,10 @@ from pyct.run.run import _platform
 
 READ = "Test-1.0-arm64"
 # how long a test waits on another thread before it fails, rather than hanging the suite
-PATIENCE = 10
+PATIENCE = 45
 # a module whose import stays open until the test lets it go, so it spans the read's end
 HELD = (
-    "import sys\ngate = sys.modules['pyct_test_gate']\ngate.entered.set()\ngate.release.wait(10)\n"
+    "import sys\ngate = sys.modules['pyct_test_gate']\ngate.entered.set()\ngate.release.wait(45)\n"
 )
 
 

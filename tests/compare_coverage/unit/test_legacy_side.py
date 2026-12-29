@@ -211,7 +211,7 @@ def test_a_budget_spent_answer_reruns_when_refreshing(
     "script",
     [
         {"exit": 3, "say": "boom"},
-        {"sleep": 5},
+        {"sleep": 60},
         {"success": False, "stopped": "error", "error": "boom"},
     ],
     ids=["exited", "stopped", "legacy failed"],
@@ -222,8 +222,9 @@ def test_a_side_that_did_not_answer_is_not_kept(
     stub_checkout.script({ONE_CHECK: script})
     side = cached_side(stub_checkout, tmp_path)
 
-    side.run(request(wait=2))
-    report = side.run(request(wait=2))
+    # five seconds, so a busy machine's side notes its call inside them
+    side.run(request(wait=5))
+    report = side.run(request(wait=5))
 
     assert len(stub_checkout.calls()) == 2
     assert report.failure is not None and not report.reused

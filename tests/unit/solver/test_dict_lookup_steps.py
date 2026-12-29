@@ -1,7 +1,6 @@
 """The steps a path's tracked-key lookups may take: cvc5 writes each distinct call out over every
-key the dict may hold, and a program past the steps its limit gives them is `unknown` at once."""
-
-import time
+key the dict may hold, and a program past the steps its limit gives them is given up before cvc5
+runs it."""
 
 import pytest
 
@@ -29,15 +28,14 @@ def lookups(names: int, keys: int) -> tuple[Seed, tuple[Branch, ...]]:
 
 
 @needs_cvc5
-def test_tracked_key_lookups_past_their_steps_are_unknown_at_once() -> None:
+def test_tracked_key_lookups_past_their_steps_are_given_up_by_the_step_guard() -> None:
     # cvc5 writes each lookup over every key: 300 into 3,000 keys grew it to 3.8 GB and then
     # ran to the limit; the steps scale with the solve's limit, as a list read's do
     seed, forks = lookups(300, 3000)
 
-    started = time.monotonic()
     answer = solve(forks, seed.leaves, 10.0, seed.containers(), seed.values)
 
-    assert isinstance(answer, Unknown) and time.monotonic() - started < 2.0
+    assert isinstance(answer, Unknown) and answer.guarded
 
 
 @needs_cvc5
@@ -78,14 +76,13 @@ def int_lookup(keys: int) -> tuple[Seed, tuple[Branch, ...]]:
 
 
 @needs_cvc5
-def test_an_int_key_lookup_past_its_steps_is_unknown_at_once() -> None:
+def test_an_int_key_lookup_past_its_steps_is_given_up_by_the_step_guard() -> None:
     # cvc5's time for an int key grows with the square of the keys: 9.7 s into 3,000
     seed, forks = int_lookup(3000)
 
-    started = time.monotonic()
     answer = solve(forks, seed.leaves, 10.0, seed.containers(), seed.values)
 
-    assert isinstance(answer, Unknown) and time.monotonic() - started < 1.0
+    assert isinstance(answer, Unknown) and answer.guarded
 
 
 def test_an_int_key_lookup_inside_its_steps_is_asked() -> None:

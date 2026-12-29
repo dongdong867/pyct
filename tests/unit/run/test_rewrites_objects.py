@@ -74,7 +74,9 @@ def test_a_rewrite_reads_self_when_the_seed_names_it_after_another_parameter() -
     checks = {"self": inside_of(Order).keys}
     building = Building(checks=checks, self_build=SelfBuild(Order, "self"))
 
-    done = _Child(time.monotonic() + 5, building).run(rewrite.code, {"n": 1, "self": {"code": "0"}})
+    done = _Child(time.monotonic() + 30, building).run(
+        rewrite.code, {"n": 1, "self": {"code": "0"}}
+    )
 
     assert isinstance(done, ExecutionResult)
     assert done.failure is None, done.failure

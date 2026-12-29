@@ -181,22 +181,22 @@ def test_each_thread_keeps_its_own_open_calls() -> None:
     def other() -> None:
         # a plain call opens in another thread while this thread's call is open, and answers
         # after it
-        opened.wait(5)
+        opened.wait(45)
         called(abs)
         pushed.set()
-        done.wait(5)
+        done.wait(45)
         answer(2, "other")
 
     def waits(_value: object) -> int:
         opened.set()
-        pushed.wait(5)
+        pushed.wait(45)
         return 2
 
     thread = threading.Thread(target=other)
     thread.start()
     answer(called(waits)(given(x)), "waits")
     done.set()
-    thread.join(5)
+    thread.join(45)
 
     assert [name for name, _ in lost(sink)] == ["waits"]
 
@@ -264,17 +264,17 @@ def test_forget_drops_the_calls_every_thread_left_open() -> None:
         called(abs)
         given(tracked(3, sink))
         opened.set()
-        forgotten.wait(5)
+        forgotten.wait(45)
         # the call opened before the forget is gone, so its answer records nothing
         seen.append(answer(2, "other"))
         seen.append(len(watch._calls()))
 
     thread = threading.Thread(target=other)
     thread.start()
-    opened.wait(5)
+    opened.wait(45)
     watch.forget()
     forgotten.set()
-    thread.join(5)
+    thread.join(45)
 
     assert seen == [2, 0]
     assert lost(sink) == []

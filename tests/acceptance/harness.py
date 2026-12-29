@@ -35,7 +35,7 @@ def run_pyct(
     path: str | None = None,
     cwd: Path = REPO_ROOT,
     unset: tuple[str, ...] = (),
-    timeout: float = 30,
+    timeout: float = 45,
     env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Spawn ``pyct run`` with the given argv from ``cwd``. ``path`` replaces the child's ``PATH``.
@@ -44,7 +44,7 @@ def run_pyct(
     variables, or other values, after those are left out.
 
     ``timeout`` is the seconds the child gets before the test fails, for a run whose own budget
-    is longer than the usual 30.
+    is longer than the usual 45.
 
     A run given ``--budget SECONDS`` or ``--budget=SECONDS`` arms pyct's deadline, and the
     deadline firing inside coverage.py's tracer hangs the child, as

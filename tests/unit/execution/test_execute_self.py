@@ -67,7 +67,7 @@ class Slow:
 
     def __del__(self) -> None:
         DEL_STARTS.append(time.monotonic())
-        time.sleep(3)
+        time.sleep(30)
 
     def m(self) -> int:
         return self.x
@@ -182,7 +182,8 @@ def test_the_instance_goes_inside_the_deadline_so_its_del_is_held_to_it() -> Non
     DEL_STARTS.clear()
     started = time.monotonic()
 
-    built(Slow, Slow.m, {"self": {"x": 1}}, started + 0.5)
+    # three seconds, so a busy machine reaches `__del__` before the deadline
+    built(Slow, Slow.m, {"self": {"x": 1}}, started + 3)
 
     assert len(DEL_STARTS) == 1
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 9

@@ -63,7 +63,7 @@ def seed_fork_line(stderr: str, number: int) -> str:
 # record-bool-of-a-tracked-list-where-it-is-tested-records-at-the-test
 @pytest.mark.parametrize("where", [(), ("--in-process",)], ids=["own-process", "in-process"])
 def test_records_at_the_test(where: tuple[str, ...]) -> None:
-    result = run_pyct(f"{TARGET}::kept", EMPTY, "--budget", "10", *where)
+    result = run_pyct(f"{TARGET}::kept", EMPTY, "--budget", "30", *where)
 
     assert result.returncode == 0, result.stderr
     called, tested, under = lines_of("kept")
@@ -86,7 +86,7 @@ def test_records_at_the_test(where: tuple[str, ...]) -> None:
 
 # record-bool-of-a-tracked-list-where-it-is-tested-keeps-the-list-as-it-was-at-the-call
 def test_keeps_the_list_as_it_was_at_the_call() -> None:
-    result = run_pyct(f"{TARGET}::changed_after", EMPTY, "--budget", "10")
+    result = run_pyct(f"{TARGET}::changed_after", EMPTY, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     called, tested, _ = lines_of("changed_after")
@@ -101,7 +101,7 @@ def test_keeps_the_list_as_it_was_at_the_call() -> None:
 
 # record-bool-of-a-tracked-list-where-it-is-tested-names-a-list-inside-as-indexed
 def test_names_a_list_inside_as_indexed() -> None:
-    result = run_pyct(f"{TARGET}::inside", '{"grid": [[]]}', "--budget", "10")
+    result = run_pyct(f"{TARGET}::inside", '{"grid": [[]]}', "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     called, tested, _ = lines_of("inside")
@@ -119,7 +119,7 @@ def test_names_a_list_inside_as_indexed() -> None:
 # record-bool-of-a-tracked-list-where-it-is-tested-downgrades-a-list-changed-outside
 def test_downgrades_a_list_changed_outside() -> None:
     assert truth_kept.pushed([]) == "filled"
-    result = run_pyct(f"{TARGET}::pushed", EMPTY, "--budget", "10")
+    result = run_pyct(f"{TARGET}::pushed", EMPTY, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     called, tested, under = lines_of("pushed")
@@ -135,7 +135,7 @@ def test_downgrades_a_list_changed_outside() -> None:
 def test_refuses_two_arguments_as_python_does() -> None:
     error = python_raise(lambda: truth_kept.two_arguments([]))
     assert isinstance(error, TypeError)
-    result = run_pyct(f"{TARGET}::two_arguments", EMPTY, "--budget", "10")
+    result = run_pyct(f"{TARGET}::two_arguments", EMPTY, "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     seed = first_line(result.stdout)

@@ -192,7 +192,7 @@ def test_a_version_still_running_at_the_input_s_deadline_is_dropped() -> None:
     provider = FakeSummaries([HANGS])
 
     # When pyct runs it
-    done = run_summaries(BOUNDED, {"n": 2}, provider, Limits(budget=Budget(6)))
+    done = run_summaries(BOUNDED, {"n": 2}, provider, Limits(budget=Budget(10)))
 
     # Then the input that meets the power ends on the run's deadline, and the version was
     # dropped there first, said as past its time limit

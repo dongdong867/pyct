@@ -3,7 +3,7 @@
 v2 is a fake ``pyct run`` that covers lines 2, 3 and 4 of ``one_check``, or the lines a test
 gives it, at once, and legacy is
 the stub engine, so each row's lines are exact. A stub ``sleep`` past a 1 s budget makes the
-legacy side run its whole budget; without it, both sides end well inside a 10 s one.
+legacy side run its whole budget; without it, both sides end well inside a 30 s one.
 """
 
 import json
@@ -55,7 +55,7 @@ FOUR = FOUR | {"only_legacy": [], "only_v2": [4]}
 FOUR_OR_THREE = FOUR | {"varies": {"only_legacy": [], "only_v2": [3]}}
 
 SPENT = Limits(budget=1.0)
-INSIDE = Limits(budget=10.0)
+INSIDE = Limits(budget=30.0)
 
 
 class Checker:

@@ -30,6 +30,8 @@ SETTLED = "targets.dicts.settled"
 W = "targets.dicts.walk_keys"
 F = str(REPO_ROOT / "targets" / "dicts" / "settled.py")
 WF = str(REPO_ROOT / "targets" / "dicts" / "walk_keys.py")
+# room for a run that ends by itself, and a short budget for one that never does
+ROOM = ("--budget", "30")
 FIVE = ("--budget", "5")
 
 
@@ -78,7 +80,7 @@ def blocks(stderr: str) -> list[list[tuple[str, str]]]:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-reaches-the-int-only-line
 def test_reaches_the_int_only_line() -> None:
-    result = run_pyct(f"{SETTLED}::int_only", '{"d": {"1": 9}}', *FIVE)
+    result = run_pyct(f"{SETTLED}::int_only", '{"d": {"1": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -99,7 +101,7 @@ def test_reaches_the_int_only_line() -> None:
 # let-the-solver-choose-a-small-dict-s-walk-key-reaches-the-line-from-a-low-value
 # let-the-solver-choose-a-small-dict-s-walk-key-reaches-the-line-under-a-low-bound
 def test_reaches_the_line_from_a_low_seed(target: str, file: str, line: int) -> None:
-    result = run_pyct(target, '{"d": {"1": 0}}', *FIVE)
+    result = run_pyct(target, '{"d": {"1": 0}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -109,7 +111,7 @@ def test_reaches_the_line_from_a_low_seed(target: str, file: str, line: int) -> 
 
 # let-the-solver-choose-a-small-dict-s-walk-key-prints-the-key-by-its-pass
 def test_prints_the_key_by_its_pass() -> None:
-    result = run_pyct(f"{SETTLED}::int_only", '{"d": {"1": 9}}', *FIVE)
+    result = run_pyct(f"{SETTLED}::int_only", '{"d": {"1": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     seed = first_line(result.stdout)
@@ -137,14 +139,14 @@ def test_prints_the_key_by_its_pass() -> None:
 )
 # let-the-solver-choose-a-small-dict-s-walk-key-lists-the-chosen-keys-first
 def test_lists_the_chosen_keys_first(target: str, seed: str, function: Callable[..., int]) -> None:
-    result = run_pyct(target, seed, *FIVE)
+    result = run_pyct(target, seed, *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = solved(input_lines(result.stdout))
     moved = [line for line in lines if first_key(line) not in (None, "1")]
     assert moved, result.stdout
     for line in moved[:3]:
-        again = run_pyct(target, "--args", json.dumps(line["args"]), "--budget", "0.5")
+        again = run_pyct(target, "--args", json.dumps(line["args"]), *ROOM)
         assert again.returncode == 0, again.stderr
         assert lines_expressions_and_sides(first_line(again.stdout)) == (
             lines_expressions_and_sides(line)
@@ -157,7 +159,7 @@ def test_lists_the_chosen_keys_first(target: str, seed: str, function: Callable[
 
 # let-the-solver-choose-a-small-dict-s-walk-key-chooses-at-200-keys
 def test_chooses_at_200_keys() -> None:
-    result = run_pyct(f"{SETTLED}::int_only", ints(200, 9), "--budget", "10")
+    result = run_pyct(f"{SETTLED}::int_only", ints(200, 9), "--budget", "30")
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -190,7 +192,7 @@ def test_keeps_today_s_keys_past_200() -> None:
 # let-the-solver-choose-a-small-dict-s-walk-key-chooses-a-str-key-python-shares
 # let-the-solver-choose-a-small-dict-s-walk-key-chooses-a-copied-str-key
 def test_chooses_a_str_key(target: str, seed: str, line: int, key: str) -> None:
-    result = run_pyct(target, seed, *FIVE)
+    result = run_pyct(target, seed, *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -202,7 +204,7 @@ def test_chooses_a_str_key(target: str, seed: str, line: int, key: str) -> None:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-chooses-a-made-up-key-beside-a-count
 def test_chooses_a_made_up_key_beside_a_count() -> None:
-    result = run_pyct(f"{W}::first_of_two", '{"d": {"ab": 9}}', *FIVE)
+    result = run_pyct(f"{W}::first_of_two", '{"d": {"ab": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -220,7 +222,7 @@ def test_chooses_a_made_up_key_beside_a_count() -> None:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-compares-a-chosen-key
 def test_compares_a_chosen_key() -> None:
-    result = run_pyct(f"{W}::named", '{"d": {"x": 9}}', *FIVE)
+    result = run_pyct(f"{W}::named", '{"d": {"x": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
@@ -323,7 +325,7 @@ def test_keeps_other_walks_as_today(function: str, forks: list[object]) -> None:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-fixes-a-key-no-fork-reads
 def test_fixes_a_key_no_fork_reads() -> None:
-    result = run_pyct(f"{W}::counted", '{"d": {"ab": 9}}', *FIVE)
+    result = run_pyct(f"{W}::counted", '{"d": {"ab": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     assert not any(walk_keyed(line) for line in input_lines(result.stdout))
@@ -335,7 +337,7 @@ def test_fixes_a_key_no_fork_reads() -> None:
 
 # let-the-solver-choose-a-small-dict-s-walk-key-walks-an-unchanged-dict-twice-alike
 def test_walks_an_unchanged_dict_twice_alike() -> None:
-    result = run_pyct(f"{W}::twice", '{"d": {"ab": 9}}', *FIVE)
+    result = run_pyct(f"{W}::twice", '{"d": {"ab": 9}}', *ROOM)
 
     assert result.returncode == 0, result.stderr
     lines = input_lines(result.stdout)
