@@ -17,6 +17,7 @@ from pyct.results.blocks import (
     handler_ranges,
 )
 from pyct.results.graphs import Pace
+from pyct.results.test_sides import CodeSides
 
 
 @dataclass(frozen=True)
@@ -24,8 +25,10 @@ class Graph:
     """The blocks, sides and raises as numbered nodes.
 
     Nodes below ``len(lines)`` are blocks; the ones above are sides and
-    raises, each with its step. ``normal`` is the flow with the raises left out.
-    ``running_on`` is the blocks made only of instructions that always go on.
+    raises, each with its step. ``normal`` is the flow with the raises left out, but for the
+    ones into a ``with``'s exit.
+    ``running_on`` is the blocks made only of instructions that always go on,
+    and ``tests`` the code's tests, named as an input's record names them.
     """
 
     successors: list[list[int]]
@@ -36,26 +39,17 @@ class Graph:
     entry: int
     yields: dict[int, int]
     running_on: frozenset[int]
+    tests: CodeSides
 
     @classmethod
     def of(cls, code: types.CodeType, raising: frozenset[tuple[int, int]], pace: Pace) -> Graph:
-        blocks, splits = blocks_of_code(code, raising, pace)
+        blocks, splits, instructions = blocks_of_code(code, raising, pace)
         builder = _Builder(blocks)
         for index, block in enumerate(blocks):
             pace.step()
             for target, step in exits(block, blocks, index, splits):
                 builder.join(index, builder.block_at(target), step)
-        ranges = list(handler_ranges(code, blocks))
-        for start, covered in ranges:
-            pace.step()
-            if blocks[builder.block_at(start)][0].name == "END_ASYNC_FOR":
-                builder.ends_an_async_for(start, covered)
-        normal = [list(each) for each in builder.successors]
-        for start, covered in ranges:
-            pace.step()
-            if blocks[builder.block_at(start)][0].name != "END_ASYNC_FOR":
-                builder.raise_into(start, covered)
-        normal += [[] for _ in range(len(builder.successors) - len(normal))]
+        normal = builder.handle(list(handler_ranges(code, blocks)), pace)
         return cls(
             successors=builder.successors,
             normal=normal,
@@ -65,6 +59,7 @@ class Graph:
             entry=0,
             yields=_yields(blocks),
             running_on=_running_on(blocks, pace),
+            tests=CodeSides(code, pace.each(instructions)),
         )
 
     def blocks_of(self, line: int) -> list[int]:
@@ -141,6 +136,32 @@ class _Builder:
         self.successors[into].append(target)
         for offset in covered:
             self.successors[self.block_at(offset)].append(into)
+
+    def handle(self, ranges: list[tuple[int, list[int]]], pace: Pace) -> list[list[int]]:
+        """Join each handler's range to it, and answer the flow with the except clauses' and
+        cleanups' raises left out.
+
+        A raise into a ``with``'s exit stays in that flow: the exit is the ``with``'s own
+        end, and the line after it that only a suppressed raise reaches is no handler's.
+        """
+        kinds = {start: self._ends(start) for start, _ in ranges}
+        for start, covered in pace.each(ranges):
+            if kinds[start] == "async for":
+                self.ends_an_async_for(start, covered)
+            elif kinds[start] == "with":
+                self.raise_into(start, covered)
+        normal = [list(each) for each in self.successors]
+        for start, covered in pace.each(ranges):
+            if kinds[start] is None:
+                self.raise_into(start, covered)
+        return normal + [[] for _ in range(len(self.successors) - len(normal))]
+
+    def _ends(self, start: int) -> str | None:
+        """The statement whose end the handler at ``start`` is, or None for any other."""
+        block = self.blocks[self.block_at(start)]
+        if block[0].name == "END_ASYNC_FOR":
+            return "async for"
+        return "with" if any(op.name == "WITH_EXCEPT_START" for op in block) else None
 
     def held(self) -> dict[int, frozenset[int]]:
         return {

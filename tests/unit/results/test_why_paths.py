@@ -1,5 +1,6 @@
 """Why a line was missed where paths join, raises are caught, and nothing shows a side."""
 
+import dataclasses
 import logging
 from collections.abc import Iterable
 from pathlib import Path
@@ -11,6 +12,7 @@ from pyct.results.graphs import Pace
 from pyct.results.sources import Origins
 from pyct.results.way import Flow, Fork
 from pyct.results.why import Condition, Reason, Run, Tries, Walked, WhyEntry, explain
+from tests.unit.results.real import real
 from tests.unit.results.test_why import fork, module, why
 from tests.unit.results.test_why_stop import _joined
 
@@ -43,7 +45,7 @@ def test_ended_before_needs_an_input_that_ended(tmp_path: Path) -> None:
         return y
     """
     file = module(tmp_path, source)
-    walked = [Walked(forks=(), failed=False, lines=frozenset({2, 3, 6}))]
+    walked = [real(file, "f(1)")]
 
     (entry,) = why(file, ({5}, {2, 3, 6}), walked)
 
@@ -99,7 +101,7 @@ def test_a_ternary_s_side_is_not_blamed_before_a_condition_that_shows_it(tmp_pat
         return 0
     """
     file = module(tmp_path, source)
-    walked = [Walked(forks=(), failed=False, lines=frozenset({2, 3, 5}))]
+    walked = [real(file, "f(1)")]
 
     (entry,) = why(file, ({4}, {2, 3, 5}), walked)
 
@@ -157,18 +159,17 @@ def test_a_side_only_a_ternary_leads_to_is_named_when_nothing_else_explains_the_
 ) -> None:
     source = """\
     def f(x):
-        y = 1 if x > 0 else 2
+        y = 1 // 0 if x > 0 else 2
         return y
     """
     file = module(tmp_path, source)
-    # a run that covered line 2 and not line 3, and did not end: nothing but the ternary is left
-    walked = [Walked(forks=(), failed=False, lines=frozenset({2}))]
+    # the ternary's true side raised and a caller caught it: no line shows which side ran
+    walked = [real(file, "caught(f, 1)")]
 
     (entry,) = why(file, ({3}, {2}), walked)
 
     assert entry.reason is Reason.NO_FORK
-    assert entry.condition is not None
-    assert entry.condition.site.line == 2
+    assert entry.condition == Condition(site=Site(file, 2, 18), side=False)
 
 
 def test_a_reaching_side_its_fork_shows_is_named_before_a_ternary_s(tmp_path: Path) -> None:
@@ -201,7 +202,7 @@ def test_two_tests_at_one_site_take_their_own_sides(tmp_path: Path) -> None:
     site = Site(file=file, line=2, col=7)
     # `x < 5` taken, then `5 < x` not taken, both at 2:7
     forks = (fork(file, 2, 7, taken=True), fork(file, 2, 7, taken=False))
-    walked = [Walked(forks, failed=False, lines=frozenset({2, 4}))]
+    walked = [dataclasses.replace(real(file, "f(3)"), forks=forks)]
 
     (entry,) = why(file, ({3}, {2, 4}), walked, {ForkSite(site): Tries(unsat=1)})
 
@@ -233,22 +234,6 @@ def test_a_raise_the_function_caught_before_the_line_ended_the_input(tmp_path: P
     entries = why(file, ({1, 4, 9}, set(lines)), [Walked(forks=(), failed=False, lines=lines)])
 
     assert entries[-1] == WhyEntry(file=file, lines=(9,), reason=Reason.ENDED_BEFORE)
-
-
-def test_an_input_that_neither_ended_nor_raised_is_never_said_to_have_ended(
-    tmp_path: Path,
-) -> None:
-    source = """\
-    def f(x):
-        y = 1 if x > 0 else 2
-        return y
-    """
-    file = module(tmp_path, source)
-
-    (entry,) = why(file, ({3}, {2}), [Walked(forks=(), failed=False, lines=frozenset({2}))])
-
-    # nothing shows which side the ternary took, and nothing ended: the ternary is named
-    assert entry.reason is Reason.NO_FORK
 
 
 GENERATOR = """\
@@ -373,7 +358,7 @@ def test_a_long_generator_s_causes_grow_near_linearly(
 def _steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: int) -> int:
     """The steps the analysis takes to find the conditions of ``tests`` untaken ``or`` bodies
     that fall through, without reading where each condition's values came from."""
-    source, uncovered, covered, walked = _joined(tests)
+    source, uncovered, covered, _ = _joined(tests)
     folder = tmp_path / str(tests)
     folder.mkdir()
     taken = [0]
@@ -385,7 +370,9 @@ def _steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: int) -> int:
 
     monkeypatch.setattr(Pace, "step", counting)
     monkeypatch.setattr(Origins, "of", lambda *_: ())
-    explain(module(folder, source), uncovered, covered, Run(walked, {}))
+    file = module(folder, source)
+    walked = [real(file, "f(1)")]
+    explain(file, uncovered, covered, Run(walked, {}))
     monkeypatch.undo()
     return taken[0]
 
@@ -408,9 +395,11 @@ def test_inputs_that_took_one_path_are_worked_out_once(
     marked: list[int] = []
     counted = Flow.marked
 
-    def counting(flow: Flow, lines: Iterable[int], forks: Iterable[Fork]) -> frozenset[int]:
+    def counting(
+        flow: Flow, lines: Iterable[int], forks: Iterable[Fork], sides: Iterable[int] = ()
+    ) -> frozenset[int]:
         marked.append(1)
-        return counted(flow, lines, forks)
+        return counted(flow, lines, forks, sides)
 
     monkeypatch.setattr(Flow, "marked", counting)
 

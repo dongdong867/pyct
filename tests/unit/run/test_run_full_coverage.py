@@ -7,6 +7,7 @@ from pyct.config.limits import Limits
 from pyct.config.plateau import Plateau
 from pyct.results.coverage import Reach
 from pyct.results.record import Stop, StopKind
+from pyct.results.test_sides import JumpTest, Side
 from pyct.run.isolation import Isolation
 from pyct.run.run import run
 from pyct.run.setup import Setup
@@ -63,9 +64,20 @@ def test_each_record_carries_what_its_input_reached(isolation: Isolation) -> Non
     assert seed.reach.went == {(2, 5)}
     assert seed.reach.branches == {2: {3, 5}}
     assert {2, 3, 4, 5} <= seed.reach.function_lines
+    # the seed jumps past the body of line 2's test; the next input goes on into it, and into the
+    # second part of line 3's `or`
+    assert seed.reach.sides == {_side(2, 7, jumped=True)}
     assert raised.reach == Reach(
-        seed.reach.function_lines, seed.reach.branches, frozenset({(2, 3)})
+        seed.reach.function_lines,
+        seed.reach.branches,
+        frozenset({(2, 3)}),
+        frozenset({_side(2, 7, jumped=False), _side(3, 15, jumped=False)}),
     )
+
+
+def _side(line: int, col: int, *, jumped: bool) -> Side:
+    """The side of the one test at ``line``:``col`` of ``check``."""
+    return Side(JumpTest("check", 1, line, col, from_end=0, at_place=1), jumped)
 
 
 def test_the_words_of_the_stop() -> None:

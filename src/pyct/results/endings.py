@@ -1,4 +1,5 @@
-"""How each input ended on its way to a line no input ran, read from its lines and forks."""
+"""How each input ended on its way to a line no input ran, read from its lines, forks and
+sides."""
 
 from __future__ import annotations
 
@@ -7,78 +8,47 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pyct.results.graphs import OutOfTimeError
-from pyct.results.way import Flow, Fork, Place
+from pyct.results.test_sides import Side
+from pyct.results.way import Flow, Fork
 
 
 @dataclass(frozen=True)
 class Input:
-    """One input as a file's flow reads it: its lines, its forks there, and how it ended."""
+    """One input as a file's flow reads it: its lines, its forks there, how it ended, and the
+    sides it took at tests."""
 
     lines: frozenset[int]
     forks: tuple[Fork, ...]
     failed: bool
-
-
-@dataclass(frozen=True)
-class Ending:
-    """An input that went as far toward a line as any did, and how it ended before it.
-
-    ``stopped`` says it failed, or left the frame by a raise its caller caught.
-    ``caught`` holds the raise nodes it entered from a block the line can still
-    be reached from, such as a raise the function caught and went on from.
-    """
-
-    marked: frozenset[int]
-    stopped: bool
-    caught: frozenset[int]
-
-    @property
-    def ended(self) -> bool:
-        return self.stopped or bool(self.caught)
+    sides: frozenset[Side] = frozenset()
 
 
 @dataclass
 class Endings:
     """One function's inputs, read for how each ended before a line.
 
-    ``passed`` holds the nodes the run proves some input passed, and ``late``
-    says the analysis's stop has come.
+    ``passed`` holds the nodes the run proves some input passed, ``nodes`` gives the side
+    nodes the sides of one input took, and ``late`` says the analysis's stop has come.
     """
 
     flow: Flow
     inputs: tuple[Input, ...]
     passed: frozenset[int]
+    nodes: Callable[[frozenset[Side]], frozenset[int]]
     late: Callable[[], bool]
     _lasts: dict[tuple[frozenset[int], tuple[int, ...]], list[int]] = field(default_factory=dict)
-    # `Flow.passed_before` of each set of caught raises asked about: inputs and lines share them
-    _pasts: dict[frozenset[int], frozenset[int]] = field(default_factory=dict)
 
-    def before(self, line: int) -> tuple[Ending, ...]:
-        """How each input that went as far toward ``line`` as any did ended, alike ones once."""
+    def any_ended(self, line: int) -> bool:
+        """Whether an input that went as far toward ``line`` as any did ended before it: it
+        failed, left the frame by a raise its caller caught, or caught a raise it entered
+        from a block the line can still be reached from."""
         frontier = self.flow.deepest(line, self.passed)
         away = self.flow.raises_toward(line)
         inputs = zip(self.flow.pace.each(self.inputs), self._marks, strict=True)
-        return tuple(
-            dict.fromkeys(
-                Ending(marked, each.failed or self._raised_out(each, line), marked & away)
-                for each, marked in inputs
-                if frontier is None or frontier in marked
-            )
-        )
-
-    def any_went_past(self, side: Place, endings: tuple[Ending, ...]) -> bool:
-        """Whether an input reached the side's test and did not end past it: it did not stop,
-        and caught no raise it could have entered after the test. Which side it took is not asked.
-
-        An input that caught such a raise is not counted, even when the raise came before
-        the test, as in one input with a bad row and then a good one in a loop: line coverage
-        cannot tell the order.
-        """
         return any(
-            side.source in each.marked
-            and not each.stopped
-            and side.source not in self._past(each.caught)
-            for each in self.flow.pace.each(endings)
+            each.failed or bool(marked & away) or self._raised_out(each, line)
+            for each, marked in inputs
+            if frontier is None or frontier in marked
         )
 
     def left_at_yield(self, line: int) -> int | None:
@@ -98,20 +68,15 @@ class Endings:
         ]
         return max(found, default=None)
 
-    def _past(self, caught: frozenset[int]) -> frozenset[int]:
-        if caught not in self._pasts:
-            self._pasts[caught] = self.flow.passed_before(caught)
-        return self._pasts[caught]
-
     @functools.cached_property
     def _marks(self) -> list[frozenset[int]]:
-        """The nodes each input's own lines and forks prove it passed, found once."""
+        """The nodes each input's own lines, forks and sides prove it passed, found once."""
         marks = []
         for each in self.inputs:
             # a step per input: the loop grows with the run's inputs
             if self.late():
                 raise OutOfTimeError
-            marks.append(self.flow.marked(each.lines, each.forks))
+            marks.append(self.flow.marked(each.lines, each.forks, self.nodes(each.sides)))
         return marks
 
     def _raised_out(self, each: Input, line: int) -> bool:

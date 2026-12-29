@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import bisect
 import dis
+import itertools
 import types
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -76,7 +77,8 @@ class Step:
     ``raising`` marks a fork before an operation that may raise, whose true
     side goes on past the operation; a test at the same column is another step.
     ``reads`` is the `in` or `is` compare a truth test reads, whose side may
-    then be read the other way (`pyct.results.senses`). It is no part of the step.
+    then be read the other way (`pyct.results.senses`), and ``jump`` the test's
+    instruction a side of one leaves by. Neither is part of the step.
     """
 
     kind: StepKind
@@ -85,6 +87,23 @@ class Step:
     side: bool
     raising: bool = False
     reads: Reads | None = field(default=None, compare=False)
+    jump: Jump | None = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class Jump:
+    """The instruction of a test that one of its sides leaves by.
+
+    ``offset`` is the test's and ``jumped`` whether this side jumps. ``value``
+    reads the same for two tests where the compiler wrote one test of the
+    source twice, as in a `finally` body, and not for two tests of the source
+    that share a site, as a chain's links do: what made the value the test
+    jumps on, and whether it is a chain's link before its last.
+    """
+
+    offset: int
+    jumped: bool
+    value: tuple[object, ...]
 
 
 @dataclass(frozen=True)
@@ -140,14 +159,19 @@ _JUMP_OPCODES = frozenset(
 _A_PAIR = 1e-8
 
 
+# how deep the `RERAISE` after a `with`'s exit test finds the offset it raises again from
+_A_WITH_S = 2
+
+
 # one way out of a block: the offset it goes to, and the step it passes, if any
 type Exit = tuple[int, Step | None]
 
 
 def blocks_of_code(
     code: types.CodeType, raising: frozenset[tuple[int, int]], pace: Pace
-) -> tuple[list[list[Op]], frozenset[int]]:
-    """The code's blocks, and the offsets a raising operation's fork splits a block after.
+) -> tuple[list[list[Op]], frozenset[int], list[dis.Instruction]]:
+    """The code's blocks, the offsets a raising operation's fork splits a block after, and the
+    instructions as read.
 
     Reading a large function's instructions is the first work that grows, so
     ``pace`` steps once an instruction. Before the first, dis finds every
@@ -156,11 +180,13 @@ def blocks_of_code(
     """
     pace.afford(_label_pass(code))
     ops: list[Op] = []
+    instructions: list[dis.Instruction] = []
     for instruction in _read(code, pace):
+        instructions.append(instruction)
         ops.append(_op(instruction, ops))
     splits = _splits(ops, raising)
     edges = {edge for entry in _table(code) for edge in (entry.start, entry.end, entry.target)}
-    return _blocks(ops, edges, splits), splits
+    return _blocks(ops, edges, splits), splits, instructions
 
 
 def handler_ranges(code: types.CodeType, blocks: list[list[Op]]) -> Iterator[tuple[int, list[int]]]:
@@ -328,6 +354,11 @@ def exits(
     if last.name in _ENDS:
         return
     if last.name in TESTS and last.target is not None and after is not None:
+        if _tests_an_exit(last, blocks, index):
+            # the compiler's own test, of what a `with`'s exit answered: no condition
+            yield last.target, None
+            yield after, None
+            return
         yield from _test_exits(block, last.target, after)
         return
     if last.target is not None:
@@ -343,6 +374,17 @@ def exits(
     yield after, None
 
 
+def _tests_an_exit(test: Op, blocks: list[list[Op]], index: int) -> bool:
+    """Whether the test that ends block ``index`` is the one a ``with`` or ``async with``
+    compiles on what its exit answered a raise: a false answer goes on to raise it again, by a
+    ``RERAISE`` of the depth no other statement's has."""
+    if test.name != "POP_JUMP_IF_TRUE":
+        return False
+    following = (op for block in itertools.islice(blocks, index + 1, None) for op in block)
+    raised = next((op for op in following if op.name != "NOT_TAKEN"), None)
+    return raised is not None and (raised.name, raised.arg) == ("RERAISE", _A_WITH_S)
+
+
 def _test_exits(block: list[Op], jump: int, after: int) -> Iterator[Exit]:
     """A test's two sides as conditions; an except clause's match as a step on its true side."""
     last = block[-1]
@@ -352,8 +394,20 @@ def _test_exits(block: list[Op], jump: int, after: int) -> Iterator[Exit]:
         if matching:
             yield target, Step(StepKind.HANDLER, last.line or 0, 0, True) if side else None
         else:
-            step = Step(StepKind.CONDITION, last.line or 0, last.col or 0, side, reads=last.reads)
+            jumped = Jump(last.offset, target == jump, _value(block))
+            line, col = last.line or 0, last.col or 0
+            step = Step(StepKind.CONDITION, line, col, side, reads=last.reads, jump=jumped)
             yield target, step
+
+
+def _value(block: list[Op]) -> tuple[object, ...]:
+    """What made the value a test jumps on: the last instruction before it in its block that
+    does not only pass the value on, and whether a COPY just before marks a chain's link."""
+    made = next((op for op in reversed(block[:-1]) if op.name not in _PASSED - {"COPY"}), None)
+    chained = any(op.name == "COPY" for op in block[-4:-1])
+    if made is None:
+        return (chained,)
+    return (chained, made.name, made.arg, made.at, made.end)
 
 
 # CPython's flag on a function's code; a module and a class body run without it

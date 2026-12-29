@@ -26,6 +26,8 @@ kind) and its payload, padded to 8 bytes:
   ways lead to.
 - went: two i64, a branch's line and the line it led to, the first time the
   call goes that way.
+- side: a side taken at a test (``results.test_sides``), the first time the
+  call takes it, as ``journal_reach`` writes it.
 - part: one list of an expression, as JSON ``[n, head, ...]``: its number,
   then its items. A leaf is a JSON scalar and a list inside it is ``[n]``,
   the part numbered n. An expression is a graph in which one list can sit
@@ -121,7 +123,9 @@ from pyct.core.foundation.branch import (
     VersionDrop,
 )
 from pyct.results.failure import Failure
+from pyct.results.test_sides import Side
 from pyct.run.journal_losses import loss_payload
+from pyct.run.journal_reach import side_payload
 
 # the most bytes one input's journal holds. Mapped lazily: an input pays for what it writes
 CAPACITY = 256 * 1024 * 1024
@@ -146,7 +150,8 @@ WAY = struct.Struct("<qq")
 COUNTED = struct.Struct("=Qqq")
 # what a downgrade's record holds in its places' field when its calls' answers were not plain data
 NOT_PLAIN = "not plain"
-LINE, PART, FORK, DOWNGRADE, END, START, CARRY_ON, FACT, ENTERED, WENT, DROP, LOSS = range(1, 13)
+LINE, PART, FORK, DOWNGRADE, END, START, CARRY_ON = range(1, 8)
+FACT, ENTERED, WENT, DROP, LOSS, SIDE = range(8, 14)
 OPEN, FULL, UNENCODABLE, BOUNDED = 0, 1, 2, 3
 
 # the bytes at a journal's end that only the call's ending may take, a long traceback's included;
@@ -229,6 +234,10 @@ class JournalWriter:
     def went(self, line: int, to: int) -> None:
         """Write a way a branch went, the first time the call goes it."""
         self._record(WENT, WAY.pack(line, to))
+
+    def side(self, side: Side) -> None:
+        """Write a side taken at a test, the first time the call takes it."""
+        self._record(SIDE, side_payload(side))
 
     def downgrade(
         self,

@@ -6,6 +6,8 @@ import types
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from pyct.results.test_sides import Side
+
 
 def executable_lines(file: str) -> frozenset[int]:
     """Every line in the module that can fire a line event.
@@ -99,12 +101,14 @@ class Reach:
     whether or not the input ran it, and ``branches`` maps each branch line
     of them to the lines its ways lead to
     (``execution.branch_ways``). ``went`` holds each way the input went, as
-    its branch line and the line it led to.
+    its branch line and the line it led to, and ``sides`` each side it took at a test
+    (``results.test_sides``).
     """
 
     function_lines: frozenset[int] = frozenset()
     branches: Mapping[int, frozenset[int]] = field(default_factory=dict)
     went: frozenset[tuple[int, int]] = frozenset()
+    sides: frozenset[Side] = frozenset()
 
 
 class Progress:

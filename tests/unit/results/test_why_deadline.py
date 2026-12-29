@@ -12,6 +12,7 @@ from pyct.results.graphs import OutOfTimeError
 from pyct.results.sources import Origins
 from pyct.results.why import Reason, Run, Walked, WhyEntry, explain
 from pyct.results.why_render import why_json, why_line
+from tests.unit.results.real import real
 
 SOURCE = """\
 def f(x):
@@ -208,6 +209,7 @@ def test_a_stop_while_a_no_fork_s_source_is_read_leaves_its_lines_not_worked_out
         raise OutOfTimeError
 
     monkeypatch.setattr(Origins, "of", stopped)
-    entries = explain(str(file), frozenset({4}), frozenset({2, 3, 5}), Run((), {}))
+    walked = [real(str(file), "big(0)")]
+    entries = explain(str(file), frozenset({4}), frozenset({2, 3, 5}), Run(walked, {}))
 
     assert entries == (WhyEntry(str(file), (4,), Reason.NOT_WORKED_OUT),)

@@ -10,6 +10,9 @@ comprehension or an ``await`` is one node, reached from every block the
 handler's range covers, so a guard around a ``try`` guards its handler too.
 A condition's two sides are nodes of their own between its block and the
 next, so "every run passes this side" is "this node dominates the line".
+
+Why a line was missed is searched back from it through the nodes no input
+ran (``Flow.stops``), until the search meets code one did.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from pyct.results.graphs import (
     postorder,
     strictly_after,
 )
+from pyct.results.test_sides import CodeSides
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,19 @@ class Place:
     step: Step
     node: int
     source: int
+
+
+@dataclass(frozen=True)
+class Stop:
+    """What a search back from a node through code no input ran stops at: the first side, in
+    test order, of a test no input took that side of, whether it went back through a raise
+    into a handler, and whether it met a run that stopped: a block one did run, straight before
+    code none did, with no side of a test that ran between them to say why. A test its block
+    ran before and no input recorded raised before it was tested."""
+
+    side: int | None = None
+    raised: bool = False
+    cut: bool = False
 
 
 # a fork as the flow reads it: its line and column, the side it took, and whether it is an
@@ -76,6 +93,11 @@ class Flow:
         """Each side's node and its step, a raise's too."""
         return dict(self._graph.steps)
 
+    @property
+    def tests(self) -> CodeSides:
+        """The code's tests, named as an input's record names them."""
+        return self._graph.tests
+
     def swap(self, nodes: Iterable[int]) -> None:
         """Read each of these sides as the other, before a fork marks one (`_proved_by`)."""
         assert "_proved_by" not in vars(self), "a fork was marked before the sides were read"
@@ -104,49 +126,11 @@ class Flow:
             node = None if node == self._graph.entry else self._idom[node]
         return node
 
-    def reaching(self, line: int, past: int | None = None) -> tuple[Place, ...]:
-        """Each condition's side from which ``line`` can still be reached, in test order.
-
-        With ``past``, a node on the way to the line, only the sides the search back from the
-        line meets before it gets to ``past``.
-        """
-        toward = self._toward(line) if past is None else self._between(past, line)
-        steps = self._graph.steps
-        sides = [
-            node
-            for node in self.pace.each(toward)
-            if node in steps and steps[node].kind is StepKind.CONDITION and node in self._order
-        ]
-        return tuple(self._place(node) for node in sorted(sides, key=self._tested_before))
-
-    def led_to(self, side: int) -> frozenset[int]:
-        """The lines a run that takes this side goes on to run for certain: its block's, and,
-        past a block that always goes on, the next block's."""
-        graph = self._graph
-        (block,) = graph.successors[side]
-        passed = {block}
-        while block in graph.running_on and self._plain[block]:
-            self.pace.step()
-            (block,) = self._plain[block]
-            if block in passed:
-                break
-            passed.add(block)
-        return frozenset(line for each in passed for line in graph.held[each])
-
-    def other_side(self, place: Place) -> int | None:
-        """The node of the other side of the test ``place`` is one side of, if it has two."""
-        step = place.step
-        own = (step.kind, step.line, step.col, step.raising)
-        for node in self._graph.successors[place.source]:
-            other = self._graph.steps.get(node)
-            if node == place.node or other is None:
-                continue
-            if (other.kind, other.line, other.col, other.raising) == own:
-                return node
-        return None
-
-    def marked(self, lines: Iterable[int], forks: Iterable[Fork]) -> frozenset[int]:
-        """The nodes a run passed, as far as covered lines and recorded forks prove it.
+    def marked(
+        self, lines: Iterable[int], forks: Iterable[Fork], sides: Iterable[int] = ()
+    ) -> frozenset[int]:
+        """The nodes a run passed, as far as covered lines, recorded forks and the side nodes it
+        is recorded to have taken prove it.
 
         A line proves the nodes that dominate every block that holds it; a fork
         proves the side it took, or, for an operation that raised, its block.
@@ -158,6 +142,10 @@ class Flow:
         for fork in set(forks):
             self.pace.step()
             self._mark_up(self._meet_of(self._proved_by.get(fork, [])), found)
+        for node in sides:
+            self.pace.step()
+            if node in self._idom:
+                self._mark_up(node, found)
         return frozenset(found)
 
     def _mark_up(self, node: int | None, found: set[int]) -> None:
@@ -168,45 +156,98 @@ class Flow:
             found.add(node)
             node = None if node == self._graph.entry else self._idom[node]
 
-    @functools.cached_property
-    def _by_lines(self) -> frozenset[int]:
-        """The nodes some line could prove a run passed, were it covered."""
-        return self.marked(self._graph.lines(), ())
-
-    @functools.cached_property
-    def _by_forks(self) -> dict[int, frozenset[tuple[int, int, bool]]]:
-        """Each node, and up to two of the tests whose forks could prove a run passed it.
-
-        A test's fork proves every node that dominates its side, so a node's
-        tests are those in its part of the dominator tree. Two are enough to
-        tell whether one other than a given test is among them. One pass up
-        the tree: a node's descendants finish before it in the flow's
-        postorder, since whatever dominates a node is on every way to it.
-        """
-        steps = self._graph.steps
-        held: dict[int, set[tuple[int, int, bool]]] = {}
-        for node in sorted(self._idom, key=self._order.__getitem__):
+    def ran(self, covered: frozenset[int], passed: frozenset[int]) -> frozenset[int]:
+        """The nodes some input ran, as far as the run shows: those it passed, the function's
+        entry, and on from each by the one way it goes (``_went_on``)."""
+        found = set(passed) | {self._graph.entry}
+        pending = list(found)
+        while pending:
             self.pace.step()
-            tests = held.setdefault(node, set())
-            step = steps.get(node)
-            if step is not None and step.kind is StepKind.CONDITION and len(tests) < 2:
-                tests.add((step.line, step.col, step.raising))
-            parent = self._idom[node]
-            if parent != node:
-                _keep_two(held.setdefault(parent, set()), tests)
-        return {node: frozenset(tests) for node, tests in held.items()}
+            for node in self._went_on(pending.pop(), covered):
+                if node not in found:
+                    found.add(node)
+                    pending.append(node)
+        return frozenset(found)
 
-    def knowable(self, place: Place) -> bool:
-        """Whether a run could show it took this side, when the side's own test forks nowhere.
+    def _went_on(self, node: int, covered: frozenset[int]) -> list[int]:
+        """Where a run of ``node`` is shown to have gone on: a side to its block, and a block
+        with one way out to the next, when it always goes on or the next one's own lines ran."""
+        graph = self._graph
+        if node in graph.steps:
+            return graph.successors[node]
+        plain = [each for each in graph.successors[node] if each not in graph.raises]
+        if len(plain) != 1 or plain[0] in graph.steps:
+            return []
+        lines = graph.held[plain[0]]
+        # a line an earlier block holds too does not prove this one ran, as a `with`'s line
+        # does not prove its normal exit did
+        new = lines <= covered and any(
+            graph.blocks_of(line)[0] == plain[0] and line not in graph.held[node] for line in lines
+        )
+        return plain if new or node in graph.running_on else []
 
-        It can when a line only this side leads to is covered, or another test
-        only this side leads to records a fork. The sides of a ternary, which
-        join again at once, show nothing.
+    def stops(self, ran: frozenset[int], untaken: Callable[[int], bool]) -> dict[int, Stop]:
+        """For each node no input ran, what a search back from it stops at; ``untaken`` says
+        whether a side node's test ran and no input took that side.
+
+        Every node at once, so a function's lines cost one walk of its flow and not one search
+        each: a node takes what its ways in from unrun code stop at, and adds what stops on
+        the ways in from code that ran. A node's stop only ever gains an earlier side or a
+        raise, so the walk ends.
         """
-        step = place.step
-        own = (step.line, step.col, step.raising)
-        others = self._by_forks.get(place.node, frozenset()) - {own}
-        return place.node in self._by_lines or bool(others)
+        found: dict[int, Stop] = {}
+        unrun = self._idom.keys() - ran
+        pending = sorted(unrun, key=self._order.__getitem__)
+        while pending:
+            self.pace.step()
+            node = pending.pop()
+            stop = self._stop_at(node, ran, untaken, found)
+            if stop != found.get(node, Stop()):
+                found[node] = stop
+                pending.extend(each for each in self._graph.successors[node] if each in unrun)
+        return found
+
+    def _stop_at(
+        self,
+        node: int,
+        ran: frozenset[int],
+        untaken: Callable[[int], bool],
+        found: dict[int, Stop],
+    ) -> Stop:
+        """What a search back from an unrun node stops at, from what is ``found`` for the nodes
+        before it. A raise into a handler, or an except clause's match, goes back no further
+        when code that ran could have made it: the raise is what never came."""
+        step = self._graph.steps.get(node)
+        handler = step is not None and step.kind is StepKind.HANDLER
+        before = self._predecessors[node]
+        if handler and any(each in ran for each in self.pace.each(before)):
+            return Stop(raised=True)
+        stop = Stop(raised=handler)
+        for each in before:
+            self.pace.step()
+            if each not in ran:
+                stop = self._first(stop, found.get(each, Stop()))
+            elif step is not None and untaken(node):
+                stop = self._first(stop, Stop(side=node))
+            elif each not in self._graph.steps:
+                stop = self._first(stop, Stop(cut=True))
+        return stop
+
+    def _first(self, one: Stop, other: Stop) -> Stop:
+        """Two searches' stops as one: the side earlier in test order, and what either met."""
+        sides = [each for each in (one.side, other.side) if each is not None]
+        side = min(sides, key=self._tested_before, default=None)
+        return Stop(side, one.raised or other.raised, one.cut or other.cut)
+
+    def stop_of(self, line: int, stops: dict[int, Stop]) -> Stop:
+        """What a search back from the line stops at, over every block that holds it."""
+        return functools.reduce(
+            self._first, (stops.get(block, Stop()) for block in self._holders(line)), Stop()
+        )
+
+    def step(self, node: int) -> Step:
+        """A side node's step."""
+        return self._graph.steps[node]
 
     def only_in_handlers(self, line: int) -> bool:
         """Whether only a raise reaches ``line``: no block that holds it runs without one."""
@@ -329,8 +370,9 @@ class Flow:
 
         A block whose one way in is the one plain way out of the block before
         it, with no condition or yield between, is reached exactly when that
-        block goes on, so every line along such a run has the same way and the
-        same reaching sides. A raise out of the block before is no way in.
+        block goes on, so every line along such a run has the same way, and a
+        search back from any of them meets the same code. A raise out of the
+        block before is no way in.
         """
         holders = self._holders(line)
         if len(holders) != 1:
@@ -368,25 +410,6 @@ class Flow:
         before = self._predecessors
         return frozenset(r for r in self._graph.raises if toward.intersection(before[r]))
 
-    def passed_before(self, raises: Iterable[int]) -> frozenset[int]:
-        """The nodes that dominate a block one of ``raises`` is entered from. A run may have
-        raised after it passed a test whose block is one of them.
-
-        A raise node is entered from every block its handler's range covers, so the nodes that
-        dominate the raise node itself leave out each test inside the range.
-        """
-        found: set[int] = set()
-        for node in raises:
-            for block in self._predecessors[node]:
-                self.pace.step()
-                if block in self._idom:
-                    self._mark_up(block, found)
-        return frozenset(found)
-
-    def toward(self, line: int) -> frozenset[int]:
-        """The nodes from which ``line`` can still be reached."""
-        return self._toward(line)
-
     def _place(self, node: int) -> Place:
         return Place(self._graph.steps[node], node, self._idom[node])
 
@@ -416,28 +439,6 @@ class Flow:
             }
         return self._towards[line]
 
-    def _between(self, past: int, line: int) -> frozenset[int]:
-        """The nodes a search back from ``line`` meets, going no further back than ``past``."""
-        before = self._predecessors
-        found = set(self._holders(line))
-        pending = list(found)
-        while pending:
-            self.pace.step()
-            node = pending.pop()
-            if node != past:
-                new = [each for each in before[node] if each not in found]
-                found.update(new)
-                pending.extend(new)
-        return frozenset(found)
-
     def _tested_before(self, node: int) -> tuple[int, int]:
         """Test order: the node a side leaves, earliest first, then the side's own number."""
         return (-self._order[self._idom[node]], node)
-
-
-def _keep_two(into: set[tuple[int, int, bool]], tests: set[tuple[int, int, bool]]) -> None:
-    """Add ``tests`` to ``into`` until it holds two different ones."""
-    for test in tests:
-        if len(into) >= 2:
-            return
-        into.add(test)

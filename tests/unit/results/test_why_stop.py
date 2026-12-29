@@ -21,6 +21,7 @@ from pyct.results.graphs import OutOfTimeError, UnaffordableError
 from pyct.results.senses import At
 from pyct.results.way import Flow
 from pyct.results.why import Reason, Run, Walked, explain
+from tests.unit.results.real import real
 
 SOURCE = """\
 def f(x):
@@ -480,7 +481,7 @@ def test_a_function_too_large_to_read_in_time_is_left_and_the_rest_worked_out(
     source += "def unused(x):\n    return x\n"
     file = module(tmp_path, source)
     covered = frozenset({2, 3, small - 1, small + 1, small + 3})
-    walked = [Walked((), False, covered)]
+    walked = [real(file, "small(0)")]
     uncovered = frozenset({4, small + 2, small + 7})
 
     # a clock that stands still, 0.3 s before the stop: the big function's label pass is asked

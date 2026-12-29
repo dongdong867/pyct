@@ -49,6 +49,8 @@ class CodeWays:
 
     ``lines`` is every line the code's line table names. ``branches`` maps
     each branch line to the lines its ways lead to, two or more of them.
+    ``instructions`` is the code's instructions as read, for whoever else
+    reads them, so that one input reads them once.
     """
 
     def __init__(self, code: types.CodeType) -> None:
@@ -58,7 +60,7 @@ class CodeWays:
             for start, end, line in code.co_lines()
             for offset in range(start, end, 2)
         }
-        instructions = list(dis.get_instructions(code))
+        instructions = self.instructions = list(dis.get_instructions(code))
         self._at = {instruction.offset: instruction for instruction in instructions}
         self._next = {
             instruction.offset: following.offset
