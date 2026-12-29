@@ -36,6 +36,15 @@ class RewriteFailed:
 
 
 @dataclass(frozen=True)
+class RewriteImpossible:
+    """The model's reply says none of its answers can make the condition at ``site`` take
+    ``side``, the one the missed line needs, which ends the tries for that side."""
+
+    site: Site
+    side: bool
+
+
+@dataclass(frozen=True)
 class RewriteSkipped:
     """No rewrite runs for the condition at ``site`` at this moment, and why: pyct's process could
     not fork a child for it."""
@@ -64,5 +73,11 @@ class RewriteDropped:
 
 
 type RewriteNote = (
-    RewriteRead | RewriteTook | RewriteFailed | RewriteSkipped | RewriteGivenUp | RewriteDropped
+    RewriteRead
+    | RewriteTook
+    | RewriteFailed
+    | RewriteImpossible
+    | RewriteSkipped
+    | RewriteGivenUp
+    | RewriteDropped
 )

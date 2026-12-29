@@ -33,10 +33,14 @@ HOLDS_OBJECT = "<holds an object>"
 
 @dataclass(frozen=True)
 class About:
-    """Where the condition sits: its place, ``module:line:col``, the source of the function
-    that holds it, and each file of the path with its module as the run names it."""
+    """The tested function's name, as the user wrote it after ``::``, and where the condition
+    sits: its place, ``module:line:col``, the qualified name of the function that holds it, None
+    when the request names none, the source around it, and each file of the path with its module
+    as the run names it."""
 
+    tested: str
     place: str
+    function: str | None
     code: str
     modules: Mapping[str, str]
 
@@ -57,9 +61,11 @@ def request_for(
     last = {(fork.site, fork.taken): at for at, fork in enumerate(earlier)}
     sides = sorted(last, key=last.__getitem__)[-EARLIER:]
     return RewriteRequest(
+        tested=about.tested,
         place=about.place,
         condition=Side(_text(given.condition.site, about), given.condition.side),
         earlier=tuple(Side(_text(site, about), side) for site, side in sides),
+        function=about.function,
         code=about.code,
         args=args_text(given.origin.args, kinds),
         answer=given.said,

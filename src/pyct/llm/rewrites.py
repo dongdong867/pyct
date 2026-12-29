@@ -16,7 +16,7 @@ from pyct.llm.tool import Tool
 from pyct.results.causes import Reason
 from pyct.results.llm_asks import Unanswered
 from pyct.results.record import MissWhy
-from pyct.rewrite.condition import FORM
+from pyct.rewrite.condition import FORM, IMPOSSIBLE_FORM, offers_impossible
 from pyct.rewrite.number import NUMBER_FORM
 from pyct.rewrite.provider import EarlierTry, RewriteReply, RewriteRequest, Side
 
@@ -30,6 +30,26 @@ ESCAPED_KEY = (
 )
 # a quoted key of one or more "!" then "__class__", as JSON or Python writes it
 _ESCAPED = re.compile(r"[\"']!+__class__[\"']")
+# what a request says of the parameters of the function whose code it shows, which pyct's own call
+# may run, as a class's constructor, inherited or not, or a function of the target's may call
+WHOSE_PARAMETERS = (
+    "Its parameters hold the input's values only when pyct's own call with the input runs it"
+    " directly. When another function calls it, or it calls itself, they hold what that call"
+    " passes, which can be None or of another type, even under the same name:"
+)
+# what a request says an answer reads and sets. It says nothing of those it may not read, which
+# hold an object inside a list, tuple or dict
+ONLY_THE_INPUT = (
+    "An answer can read and set only parameters in the input above. Any other parameter of the"
+    " tested function is left out of the call, and keeps any default it has."
+)
+# what a request says, below its input, an answer can change of a value's type
+TYPE_CHANGES = (
+    "Each parameter in the input above keeps its value's type, unless you build it from a new"
+    " number, which gives an int, float, str or bool. No answer turns one of these parameters into"
+    " None. A value the code computes, such as one a function passes to another or to itself, can"
+    " still be None or of another type."
+)
 # what a request says of a condition that recorded no fork, in place of the solver's answer
 NOT_FOLLOWED = (
     "pyct does not follow the value the condition below reads, so it recorded no branch there"
@@ -46,18 +66,18 @@ OTHER_PATH = (
     " inputs reach it along another path, one you read from the code."
 )
 TIGHT = (
-    "Write an expression on the parameters, or a new number with the parameters built from it,"
-    " that is equivalent to the condition or narrower, never wider than the condition, so that"
-    " every input it holds for reaches the condition and takes the wanted side. Leave a value"
-    " free only where every value it allows meets the condition, such as `n > 10` for the"
-    " condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow many"
-    " inputs, not one."
+    "Write an expression on the tested function's parameters, or a new number with the parameters"
+    " built from it, that is equivalent to the condition or narrower, never wider than the"
+    " condition, so that every input it holds for reaches the condition and takes the wanted side."
+    " Leave a value free only where every value it allows meets the condition, such as `n > 10`"
+    " for the condition `n > 5`, and never `n > 3`. Within that limit, the answer should allow"
+    " many inputs, not one."
 )
 CONCRETE = (
-    "Write an expression on the parameters that is equivalent to the condition or narrower, so"
-    " that each input meeting it reaches the condition and takes the wanted side. The solver"
-    " could not answer an earlier expression of yours, so fix each value this one reads to a"
-    ' concrete one, such as `s == "1e-30"`.'
+    "Write an expression on the tested function's parameters that is equivalent to the condition"
+    " or narrower, so that each input meeting it reaches the condition and takes the wanted side."
+    " The solver could not answer an earlier expression of yours, so fix each value this one reads"
+    ' to a concrete one, such as `s == "1e-30"`.'
 )
 # what a request says of the operations the solver handles, left out once the solver gave up
 SOLVER_HANDLES = (
@@ -88,32 +108,39 @@ def request_text(request: RewriteRequest) -> str:
     no_fork = request.answer == Reason.NO_FORK
     opening = _opening(request.answer, no_fork)
     parts = [
-        "pyct tests one Python function by running it on inputs a solver finds by flipping the"
-        f" branches each input took. {opening} {_expression_asked(request.tries)} pyct"
-        " solves your expression, or the condition on your number, alone, with none of the"
+        f"pyct tests the Python function `{request.tested}` by running it on inputs a solver finds"
+        f" by flipping the branches each input took. {opening} {_expression_asked(request.tries)}"
+        " pyct solves your expression, or the condition on your number, alone, with none of the"
         " path's earlier conditions, then runs its input on the real code, and keeps it only when"
         " the input takes the wanted side.",
         *_operations_named(request.tries),
         f"Condition at {request.place}: {request.condition.text}\n"
         f"Wanted side: {_side(request.condition)}",
     ]
-    if request.earlier:
-        listed = "\n".join(f"{each.text}: {_side(each)}" for each in request.earlier)
-        took = "that input's path took" if no_fork else "the path took before it"
-        parts.append(f"The conditions {took}, nearest last:\n{listed}")
-    parts.append(f"The function's code:\n```python\n{request.code}\n```")
+    parts.extend(_earlier(request, no_fork))
+    parts.append(f"{_heading(request.function)}\n```python\n{request.code}\n```")
     parts.append(_input(request, no_fork))
     if request.holders:
         parts.append(
             "Parameters your condition may not read, since each holds an object inside a list,"
             " tuple or dict: " + ", ".join(request.holders)
         )
+    parts.append(f"{ONLY_THE_INPUT} {TYPE_CHANGES}")
     parts.extend(_answer(request.answer, no_fork))
     if request.tries:
         tried = "\n".join(f"{each.rewrite}  ->  {each.reason}" for each in request.tries)
         parts.append(f"Your earlier rewrites at this condition, and why each failed:\n{tried}")
-    parts.extend((FORM, NUMBER_FORM))
+    parts.extend(_forms(request))
     return "\n\n".join(parts)
+
+
+def _heading(function: str | None) -> str:
+    """What a request says above the code it shows: the name of the function that holds the
+    condition and what its parameters hold, or, with no function to name, that it is the code
+    around the condition."""
+    if function is None:
+        return "The code around the condition:"
+    return f"The code of `{function}`, which holds the condition. {WHOSE_PARAMETERS}"
 
 
 def _opening(answer: str, no_fork: bool) -> str:
@@ -135,6 +162,15 @@ def _expression_asked(tries: tuple[EarlierTry, ...]) -> str:
 
 def _operations_named(tries: tuple[EarlierTry, ...]) -> tuple[str, ...]:
     return () if _solver_gave_up(tries) else (SOLVER_HANDLES,)
+
+
+def _earlier(request: RewriteRequest, no_fork: bool) -> tuple[str, ...]:
+    """The earlier conditions of the path, none when it took none."""
+    if not request.earlier:
+        return ()
+    listed = "\n".join(f"{each.text}: {_side(each)}" for each in request.earlier)
+    took = "that input's path took" if no_fork else "the path took before it"
+    return (f"The conditions {took}, each in its own function's names, nearest last:\n{listed}",)
 
 
 def _answer(answer: str, no_fork: bool) -> tuple[str, ...]:
@@ -161,6 +197,13 @@ def _input(request: RewriteRequest, no_fork: bool) -> str:
         " arguments pyct builds it from, or as <Name object>, and a value that holds an object"
         f" inside a list, tuple or dict as <holds an object>:\n{values}{said}"
     )
+
+
+def _forms(request: RewriteRequest) -> tuple[str, ...]:
+    """The forms a reply may take, ``impossible`` among them unless a parameter has that name."""
+    offered = offers_impossible(name for name, _ in request.args)
+    count, third = ("three", (IMPOSSIBLE_FORM,)) if offered else ("two", ())
+    return (f"Answer with one of {count} forms, and nothing else. {FORM}", NUMBER_FORM, *third)
 
 
 def _side(side: Side) -> str:

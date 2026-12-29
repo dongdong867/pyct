@@ -24,6 +24,7 @@ from pyct.rewrite.kept import Kept
 from pyct.rewrite.kinds import Kinds
 from pyct.rewrite.notes import (
     RewriteFailed,
+    RewriteImpossible,
     RewriteNote,
     RewriteRead,
     RewriteSkipped,
@@ -39,7 +40,7 @@ FORK = Branch(["==", ["float", "s"], 1e-30], False, SITE)
 PLAN = plan((FORK,))
 assert PLAN is not None
 GIVEN = GivenUp(CONDITION, PLAN, Seed.of({"s": "0"}), MissWhy.TIMEOUT)
-ABOUT = About("m:2:7", "def f(s):\n    ...", {"m.py": "m"})
+ABOUT = About("f", "m:2:7", "f", "def f(s):\n    ...", {"m.py": "m"})
 FILE = "<rewrite m:2:7>"
 
 
@@ -169,6 +170,41 @@ def test_the_tries_say_when_the_last_reply_left_no_token() -> None:
     assert tried(Fake(left=5)).spent is False
     # a provider that does not say what is left leaves the limit unreached
     assert tried(Fake()).spent is False
+
+
+@dataclass
+class Replying(Fake):
+    """A provider answering the n-th ask with the n-th of ``replies``."""
+
+    replies: tuple[str, ...] = ()
+
+    def rewrite(self, request: RewriteRequest) -> RewriteReply | Unanswered:
+        self.reply = self.replies[self.asked]
+        return super().rewrite(request)
+
+
+def test_a_reply_of_impossible_after_a_failed_try_ends_the_tries_and_runs_nothing() -> None:
+    fake = Replying(replies=("it is impossible to say", "Impossible."), left=0)
+
+    assert tried(fake) == Tried(False, True, impossible=True, spent=True)
+    assert fake.asked == 2
+    assert fake.notes == [
+        RewriteFailed(SITE, 1, "the reply holds no expression"),
+        RewriteImpossible(SITE, True),
+    ]
+    assert fake.handed == []
+    assert fake.asks == []
+
+
+def test_impossible_is_tried_as_the_expression_when_a_parameter_has_that_name() -> None:
+    given = GivenUp(CONDITION, PLAN, Seed.of({"impossible": False}), MissWhy.TIMEOUT)
+    fake = Fake(reply="impossible", answer=Sat({"impossible": True}))
+
+    found = Asking(fake, given, ABOUT, ("impossible",), Kept()).tries(fake)
+
+    assert found == Tried(True, True)
+    assert fake.handed == [{"impossible": False}]
+    assert fake.notes[0] == RewriteRead(SITE, "impossible")
 
 
 def test_no_try_starts_once_the_run_stops_going() -> None:

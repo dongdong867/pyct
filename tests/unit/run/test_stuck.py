@@ -198,6 +198,30 @@ def test_guesses_take_what_a_tool_gave_up_on_at_an_earlier_moment() -> None:
     assert guesses.handed == [(1, (LOST,)), (2, (LOST,))]
 
 
+def test_no_other_tool_takes_an_entry_called_impossible_after_an_earlier_give_up() -> None:
+    summaries = FakeTool(Kind.SUMMARIES)
+    rewrites = FakeTool(Kind.REWRITES, {NO_SOURCE: Outcome.GAVE_UP, UNSAT: Outcome.GAVE_UP})
+    guesses = FakeTool(Kind.GUESSES)
+    stuck = Stuck([summaries, rewrites, guesses])
+    stuck.hold(FakeRun(causes_given=(NO_SOURCE, UNSAT)))
+
+    # Given up at moment 1, one of the two is called impossible at moment 2
+    rewrites.outcomes = {NO_SOURCE: Outcome.IMPOSSIBLE}
+    stuck.hold(FakeRun(causes_given=(NO_SOURCE, UNSAT)))
+    # at moment 3 the tool skips it, and at moment 4 its cause names a lost value, summaries' own
+    rewrites.outcomes = {}
+    stuck.hold(FakeRun(causes_given=(NO_SOURCE, UNSAT)))
+    stuck.hold(FakeRun(causes_given=(dataclasses.replace(NO_SOURCE, sources=LOST.sources), UNSAT)))
+
+    assert guesses.handed == [
+        (1, (NO_SOURCE, UNSAT)),
+        (2, (UNSAT,)),
+        (3, (UNSAT,)),
+        (4, (UNSAT,)),
+    ]
+    assert summaries.handed == []
+
+
 def test_guesses_leave_an_entry_given_up_earlier_that_its_tool_takes_now() -> None:
     summaries = FakeTool(Kind.SUMMARIES, {LOST: Outcome.GAVE_UP})
     guesses = FakeTool(Kind.GUESSES)
