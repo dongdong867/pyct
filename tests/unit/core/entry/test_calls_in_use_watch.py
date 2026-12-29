@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from pyct.core.entry import in_use, losses, substitutes, watch
+from pyct.core.entry import going_in, in_use, losses, substitutes, watch
 from pyct.core.entry.in_use import VERSIONS_IN_USE, VersionInUse
 from pyct.core.entry.recorded import MOST_RUNS
 from pyct.core.entry.watch import answer, called, given
@@ -140,7 +140,7 @@ def test_only_a_watched_call_of_a_function_in_use_keeps_its_arguments_as_given(
         copied.append(value)
         return value
 
-    monkeypatch.setattr(watch, "as_it_went_in", copying)
+    monkeypatch.setattr(going_in, "as_it_went_in", copying)
     with using(DEDENT, stripped) as sink:
         for text in [" a", " b", " c"]:
             s = ConcolicStr.made(text, "s", sink)

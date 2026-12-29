@@ -91,3 +91,18 @@ def test_a_dropped_call_is_counted_among_the_runs_that_hold_values() -> None:
     written = _dropped_call(drop, dataclasses.replace(record(), losses=(unfit, held)), "bin")
 
     assert written == "bin(12)"
+
+
+@pytest.mark.parametrize(("run", "values"), [(1, "('aab', n=2)"), (None, "(...)")])
+def test_a_dropped_call_by_name_is_written_with_its_values(run: int | None, values: str) -> None:
+    site = Site(file="t.py", line=3, col=7)
+    name = "re.match('a+b', _, n=_)"
+    other = LossRun(site, "re.match", LossKind.CALL, (), (), unfit="None", call="re.match('x', _)")
+    plain = LossRun(site, "re.match", LossKind.CALL, (GoingIn("arg1", "1", True),), ())
+    first = LossRun(site, "re.match", LossKind.CALL, (), (), unfit="None", call=name)
+    going = (GoingIn("arg1", '"aab"', True), GoingIn("arg2", "2", True, keyword="n"))
+    failing = LossRun(site, "re.match", LossKind.CALL, going, (), unfit="a Match", call=name)
+    drop = VersionDrop(site, name, "an object", "None", DropReason.MISMATCH, run=run)
+    held = dataclasses.replace(record(), losses=(other, plain, first, failing))
+
+    assert _dropped_call(drop, held, "match") == f"{name} with {values}"

@@ -179,6 +179,30 @@ def _owner_class(callee: object, function: str) -> list[str]:
     return [] if function.rpartition(".")[0] == named else [named]
 
 
+def function_name(callee: object, found: Callee) -> str | None:
+    """The function the name of a call of ``callee``, found as ``found``, starts with, or None
+    when it has none."""
+    with contextlib.suppress(Exception):
+        return _function_name(callee, found)
+    return None
+
+
+def _in_name_order(count: int, keywords: Sequence[str]) -> list[tuple[str | None, int]]:
+    """The places of a call's ``count`` arguments, the last ones passed by ``keywords``, in the
+    order its name writes them, each with its keyword."""
+    first = count - len(keywords)
+    by_position: list[tuple[str | None, int]] = [(None, at) for at in range(first)]
+    return by_position + sorted(zip(keywords, range(first, count), strict=True))
+
+
+def tracked_places(
+    parts: Sequence[GoingIn | str | None], keywords: Sequence[str]
+) -> tuple[int, ...]:
+    """The places of a call's tracked arguments, in the order of its name's ``_``."""
+    ordered = _in_name_order(len(parts), keywords)
+    return tuple(at for _, at in ordered if _type(parts[at]) is GoingIn)
+
+
 def named_call(
     callee: object,
     found: Callee,
@@ -193,10 +217,9 @@ def named_call(
         function = _function_name(callee, found)
         if any(part is None for part in parts):
             return None
-        first = len(parts) - len(keywords)
-        by_keyword = sorted(zip(keywords, parts[first:], strict=True), key=lambda each: each[0])
         texts, values = _owner_class(callee, function), []
-        for keyword, part in [(None, each) for each in parts[:first]] + by_keyword:
+        for keyword, at in _in_name_order(len(parts), keywords):
+            part = parts[at]
             if _type(part) is GoingIn:
                 taken = f"arg{len(values) + 1}"
                 held = cast(GoingIn, part)

@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from pyct.core.entry.bases import TRACKED_CLASSES
 from pyct.core.entry.call_names import fixed_text
+from pyct.core.entry.in_use import as_it_went_in
 from pyct.core.entry.plain_json import json_text
 from pyct.core.entry.recorded import MOST_VALUE
 from pyct.core.foundation.branch import Changed, GoingIn
@@ -22,12 +23,14 @@ class Arguments:
     a version in use, each list or dict it changed, by its position among them, a receiver
     first (`pyct.core.entry.changed_arguments`), the names of the last ones, which the call
     passed by keyword, and whether one the watch was writing was not kept, which leaves it none
-    written."""
+    written. For a function a call of which has a version in use, each argument as the part of
+    the call's name it makes, as `Written.parts`."""
 
     given: Sequence[object] | None = None
     changed: tuple[tuple[int, object], ...] = ()
     keywords: tuple[str, ...] = ()
     unkept: bool = False
+    parts: Sequence[GoingIn | str | None] | None = None
 
 
 def written(values: list[GoingIn], value: object) -> list[GoingIn] | None:
@@ -63,6 +66,26 @@ class Written:
             self.values = written(self.values, value)
             self.unkept = self.values is None
         self.parts.append(_part(value, holds_tracked))
+
+
+class Held:
+    """What a watched call with a version in use keeps as it is given its arguments, a receiver
+    first: each as it went in (`pyct.core.entry.in_use.as_it_went_in`), ``plain`` when its
+    function has a version in use, and, when a call of its function has one by name, each as the
+    part of the call's name it makes, past the call's first starts too."""
+
+    __slots__ = ("given", "naming", "plain")
+
+    def __init__(self, receivers: Sequence[object], *, plain: bool, named: bool) -> None:
+        self.given = [as_it_went_in(each) for each in receivers]
+        self.plain = plain
+        self.naming = Written(receivers) if named else None
+
+    def add(self, value: object, holds_tracked: bool) -> None:  # noqa: FBT001
+        """Keep an argument, which is or holds a tracked value when ``holds_tracked``."""
+        self.given.append(as_it_went_in(value))
+        if self.naming is not None:
+            self.naming.add(value, holds_tracked)
 
 
 def _part(value: object, holds_tracked: bool) -> GoingIn | str | None:  # noqa: FBT001

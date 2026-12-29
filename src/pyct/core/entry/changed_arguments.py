@@ -20,7 +20,7 @@ import contextlib
 import types
 
 from pyct.core.dicts.dict_state import DictState
-from pyct.core.entry.losses import callee_of
+from pyct.core.entry.callees import callee_of
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import Downgrade, caller_site
 from pyct.core.lists.list_state import ListState

@@ -1,6 +1,6 @@
 """Acceptance tests for a watched call that answered None or an object, which pyct records under
 the call's name with ``--llm rewrites``, asks a version of and checks: a run without it is as it
-was. Until such a version comes into use, one that passes is kept as checked.
+was. Using a version that passes is in ``test_use_a_rewrite_at_an_object_call``.
 
 Each test spawns ``pyct run``, those with ``--llm`` with a stub model on localhost.
 """
@@ -28,7 +28,6 @@ def matches(s):
     return None
 ```
 """
-NOT_USED = "pyct does not yet use one for a call that answers None or an object"
 
 
 def said(stderr: str, name: str) -> list[str]:
@@ -42,9 +41,10 @@ def request_text(received: Received) -> str:
     return message["content"]
 
 
-def ran(port: int, cache: Path, target: str, args: str) -> str:
+def ran(port: int, cache: Path, target: str, args: str, *flags: str) -> str:
     """stderr of a ``--llm rewrites`` run of ``target``."""
-    result = llm_run(port, cache, "--args", args, "--llm", "rewrites", target=target)
+    argv = ("--args", args, "--llm", "rewrites", *flags)
+    result = llm_run(port, cache, *argv, target=target)
     assert result.returncode == 0, result.stderr
     return result.stderr
 
@@ -52,17 +52,19 @@ def ran(port: int, cache: Path, target: str, args: str) -> str:
 # ask-and-check-two-patterns
 def test_two_patterns_get_two_asks_each_under_its_own_name(tmp_path: Path) -> None:
     with serving(Stub(MATCHES)) as stub:
-        stderr = ran(stub.port, tmp_path, f"{OBJECTS}::two_patterns", '{"s": "aab"}')
+        # no version reads the second pattern, so no inputs cover every line
+        args = '{"s": "aab", "t": "aab"}'
+        stderr = ran(stub.port, tmp_path, f"{OBJECTS}::two_patterns", args, "--budget", "5")
 
     first, second = "re.match('a+b', _)", "re.match('x+y', _)"
     texts = [request_text(each) for each in stub.received]
     assert len(texts) == 2
     assert f"the call {first}," in texts[0]
     assert f"the call {second}," in texts[1]
-    assert said(stderr, first) == [
+    # a fork of the version may later time out the solver, which adds a line
+    assert said(stderr, first)[:2] == [
         f"llm: version of {first}:",
         f"llm: version of {first}: checked on 1 past runs",
-        f"llm: version of {first} not used: {NOT_USED}",
     ]
     # the one reply is wrong for the other pattern
     assert said(stderr, second)[1:] == [
@@ -113,8 +115,7 @@ def test_a_checked_version_is_kept_and_serves_the_next_run(tmp_path: Path) -> No
 
     assert len(stub.received) == 1
     assert said(again, name)[1:] == [
-        f"llm: version of {name}: from the cache, checked on 1 past runs",
-        f"llm: version of {name} not used: {NOT_USED}",
+        f"llm: version of {name}: from the cache, checked on 1 past runs"
     ]
 
 

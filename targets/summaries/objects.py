@@ -6,10 +6,10 @@ import re
 _cache: dict[str, str] = {}
 
 
-def two_patterns(s: str) -> str:
+def two_patterns(s: str, t: str) -> str:
     if re.match("a+b", s) is None:
         return "no a"
-    if re.match("x+y", s) is None:
+    if re.match("x+y", t) is None:
         return "no x"
     return "both"
 
@@ -24,3 +24,19 @@ def looked_up(s: str) -> str:
     if held is None:
         return "new"
     return "held"
+
+
+def passed_on(s: str) -> str:
+    held = re.match("a+b", s)
+    if held is None:
+        return "no"
+    return held.group()
+
+
+def one_character(s: str) -> str:
+    if len(s) != 1:
+        return "not one"
+    held = re.match("a+b", s)
+    if held:
+        return "found"
+    return "none"

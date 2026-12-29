@@ -122,8 +122,8 @@ class VersionTimeLimitError(Exception):
 # the seconds each call of a version may take
 VERSION_SECONDS = 0.5
 
-# the versions in use, by the module and qualified name of each one's function, which an upper
-# layer fills
+# the versions in use, by the module and qualified name of each one's function, or by a call's
+# name for a call that answered None or an object, which an upper layer fills
 VERSIONS_IN_USE: dict[str, VersionInUse] = {}
 
 

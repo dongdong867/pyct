@@ -40,6 +40,12 @@ neither an ``Exception`` nor a ``KeyboardInterrupt`` while the version runs, the
 deadline, drops the version when it had run ``VERSION_SECONDS``: its drop goes into the input's
 sink, and the raise passes on. A deadline sooner, and a ``KeyboardInterrupt``, pass on alone.
 
+A watched call that answered None or an object has its version under the call's name, such as
+``re.match('a+b', _)`` (`pyct.core.entry.call_names`), tried by `answered_unfit`: it runs on a
+copy of each tracked value going in, in the order of the name's ``_``, and only says which of
+the two the call gives, None or True. The target gets the call's own answer either way. A
+version that says the other one, raises or runs past its time limit is dropped as any other.
+
 A version does not apply, and the target gets the real answer as before,
 while any version runs, so that a version that reaches a call of a function
 in use does not call that function's version; when the values going in were
@@ -55,11 +61,12 @@ import dataclasses
 import itertools
 import reprlib
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast, override
 
 from pyct.core.entry import changed_arguments, in_use
+from pyct.core.entry.call_names import tracked_places
 from pyct.core.entry.going_in import Arguments
 from pyct.core.entry.in_use import (
     VERSION_SECONDS,
@@ -95,12 +102,14 @@ class _Live:
     """The live input's versions in use, when its call runs alone, none else, the functions whose
     versions it dropped, and its sink, where a drop that cannot be handed back goes."""
 
-    __slots__ = ("dropped", "sink", "versions")
+    __slots__ = ("dropped", "named", "sink", "versions")
 
     def __init__(self) -> None:
         self.versions: dict[str, VersionInUse] = {}
         self.dropped: set[str] = set()
         self.sink: BranchSink | None = None
+        # the functions a call of which has a version under the call's name
+        self.named: frozenset[str] = frozenset()
 
 
 LIVE = _Live()
@@ -110,6 +119,8 @@ def start(sink: BranchSink, *, alone: bool) -> None:
     """An input goes live, its drops going into ``sink``: its call uses the versions in
     `VERSIONS_IN_USE` now when it runs ``alone`` in a process of its own."""
     LIVE.versions = dict(VERSIONS_IN_USE) if alone else {}
+    # a call's name has its arguments in parentheses, a function's name none
+    LIVE.named = frozenset(name.partition("(")[0] for name in LIVE.versions if "(" in name)
     LIVE.dropped = set()
     LIVE.sink = sink
 
@@ -119,11 +130,22 @@ def forget() -> None:
     LIVE.versions = {}
     LIVE.dropped = set()
     LIVE.sink = None
+    LIVE.named = frozenset()
 
 
 def in_use_now(name: str) -> bool:
     """Whether the function ``name`` has a version in use in the live input, not dropped."""
     return name in LIVE.versions and name not in LIVE.dropped
+
+
+def names_calls() -> bool:
+    """Whether the live input has a version in use under a call's name."""
+    return bool(LIVE.named)
+
+
+def has_named(function: str | None) -> bool:
+    """Whether a call of ``function`` has a version under its name in the live input."""
+    return function in LIVE.named
 
 
 @dataclass(frozen=True)
@@ -166,20 +188,13 @@ def _versioned(site: Site, name: str, arguments: Arguments, real: object) -> Ans
     compared with the real ones."""
     values = cast(Sequence[object], arguments.given)
     ran = [in_use.as_it_went_in(each) for each in values]
-    started = time.monotonic()
-    try:
-        got = placed_at(site, lambda: _running(name, LIVE.versions[name], ran, arguments.keywords))
-    except VersionTimeLimitError:
-        return Answered(real, _dropped(site, name, real, "", DropReason.TIMEOUT))
-    except Exception as error:
-        return Answered(real, _dropped(site, name, real, type(error).__name__, DropReason.RAISED))
-    except KeyboardInterrupt:
-        raise
-    except BaseException:
-        # the input's deadline, which is the version's fault only when it had run its limit
-        if time.monotonic() - started >= VERSION_SECONDS:
-            _sunk(_dropped(site, name, real, "", DropReason.TIMEOUT))
-        raise
+
+    def dropped(got: str, reason: DropReason) -> VersionDrop:
+        return _dropped(site, name, real, got, reason)
+
+    got, drop = placed_at(site, lambda: _tried(name, ran, arguments.keywords, dropped))
+    if drop is not None:
+        return Answered(real, drop)
     text = answer_text(got)
     if text is None or text != answer_text(real):
         return Answered(real, _dropped(site, name, real, _written(got), DropReason.MISMATCH))
@@ -188,6 +203,58 @@ def _versioned(site: Site, name: str, arguments: Arguments, real: object) -> Ans
         return Answered(real, drop)
     stood = [_tracked_change(name, ran[at], each) for at, each in arguments.changed]
     return Answered(_tracked_answer(name, got, real), None, bool(stood) and all(stood))
+
+
+def answered_unfit(site: Site, name: str, arguments: Arguments, real: object) -> Answered:
+    """What comes of a call that answered None or an object, by its name: the version under the
+    name, run on a copy of each tracked value going in, those ``arguments`` names with ``_``, says
+    which of the two the call gave. The target gets ``real`` itself; the version stood for the
+    call when it said the same, and is dropped when it said otherwise, raised or ran too long."""
+    with contextlib.suppress(Exception):
+        given, parts = arguments.given, arguments.parts
+        if not in_use_now(name) or in_use.USING.forming is not None:
+            return Answered(real)
+        if given is None or parts is None:
+            return Answered(real)
+        places = tracked_places(parts, arguments.keywords)
+        ran = [in_use.as_it_went_in(given[at]) for at in places]
+
+        def dropped(got: str, reason: DropReason) -> VersionDrop:
+            # what the call gave, in the words of the two a version says
+            was = "None" if real is None else "an object"
+            return dataclasses.replace(_dropped(site, name, None, got, reason), value=was)
+
+        got, drop = placed_at(site, lambda: _tried(name, ran, (), dropped))
+        if drop is not None:
+            return Answered(real, drop)
+        if answer_text(got) != ("null" if real is None else "true"):
+            return Answered(real, dropped(_written(got), DropReason.MISMATCH))
+        return Answered(real, stood=True)
+    return Answered(real)
+
+
+def _tried(
+    name: str,
+    ran: Sequence[object],
+    keywords: Sequence[str],
+    dropped: Callable[..., VersionDrop],
+) -> tuple[object, VersionDrop | None]:
+    """The answer of the version of ``name`` for the values ``ran``, or the drop ``dropped``
+    makes of its raise or its time limit."""
+    started = time.monotonic()
+    try:
+        return _running(name, LIVE.versions[name], ran, keywords), None
+    except VersionTimeLimitError:
+        return None, dropped("", DropReason.TIMEOUT)
+    except Exception as error:
+        return None, dropped(type(error).__name__, DropReason.RAISED)
+    except KeyboardInterrupt:
+        raise
+    except BaseException:
+        # the input's deadline, which is the version's fault only when it had run its limit
+        if time.monotonic() - started >= VERSION_SECONDS:
+            _sunk(dropped("", DropReason.TIMEOUT))
+        raise
 
 
 def _changed_otherwise(

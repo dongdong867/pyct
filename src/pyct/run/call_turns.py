@@ -19,10 +19,11 @@ run's inputs run in a process of their own and a version can stand for
 every answer its runs recorded (`pyct.core.entry.in_use.stands_for`), each run that changed
 a list or dict aside; else
 it is kept as checked, and why is said once. A version of a call that answered None or an
-object is kept as checked. Once it is in use, the latest
-input that recorded a call of its function runs again after the turn,
-labeled ``rewrite``. An input that dropped a version takes it out of use at
-every call site of its function, said with why, deletes its entry among the
+object is in use under the call's name, and says only which of the two each
+such call gives. Once it is in use, the latest input that recorded a call of
+its function runs again after the turn, labeled ``rewrite``. An input that
+dropped a version takes it out of use at every call site of its function,
+said with why, deletes its entry among the
 versions kept across runs, and its function is not asked about again this
 run. Once the run's inputs run in pyct's own process, each version in use
 goes out of use and is kept as checked, said once for each function. At the
@@ -68,8 +69,6 @@ from pyct.run.version_runner import VersionRunner, VersionText
 
 # why a version is not used: the run's inputs run in pyct's own process
 IN_PYCT_S_PROCESS = "inputs run in pyct's own process"
-# why a version of a call that answered None or an object is kept and not used
-NONE_OR_OBJECT = "pyct does not yet use one for a call that answers None or an object"
 # the states of a function whose version is kept
 _KEPT = (SummaryState.IN_USE, SummaryState.CHECKED)
 
@@ -286,17 +285,26 @@ def timed_out_because(site: Site) -> str:
 
 def _dropped_call(drop: VersionDrop, record: InputRecord, called: str) -> str:
     """The call a drop names by its run's position among the input's recorded runs of its site,
-    as Python writes it, such as ``bin(12)``; ``bin(...)`` when the input recorded no run
-    there."""
-    runs = [each for each in record.losses if each.site == drop.site and each.unfit is None]
+    as Python writes it, such as ``bin(12)``; ``bin(...)`` when the input recorded no run there.
+    A call whose version is in use under its name is named so, with its values, such as
+    ``re.match('a+b', _) with ('aab')``, its position among the runs of that name."""
+    # a call's name has its arguments in parentheses, a function's name none
+    if "(" in drop.name:
+        runs = [each for each in record.losses if (each.site, each.call) == (drop.site, drop.name)]
+        start = f"{drop.name} with "
+    else:
+        runs = [each for each in record.losses if each.site == drop.site and each.unfit is None]
+        start = called
     if drop.run is None or not 0 <= drop.run < len(runs):
-        return f"{called}(...)"
-    return written_call(called, runs[drop.run].going_in)
+        return f"{start}(...)"
+    return start + written_call("", runs[drop.run].going_in)
 
 
 def _unused_because(function: AskedFunction) -> str | None:
-    """Why a checked version could not come into use by what it is a version of, or None."""
-    return NONE_OR_OBJECT if function.takes is not None else kinds_unused_because(function.runs)
+    """Why a checked version could not come into use by what it is a version of, or None. One of
+    a call that answered None or an object says only which of the two, so no kind of answer
+    keeps it out."""
+    return None if function.takes is not None else kinds_unused_because(function.runs)
 
 
 def kinds_unused_because(runs: Sequence[CompleteRun]) -> str | None:

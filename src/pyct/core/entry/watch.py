@@ -77,8 +77,7 @@ from typing import cast
 from pyct.core.entry import changed_arguments, lookups, losses
 from pyct.core.entry.bases import TRACKED_CLASSES
 from pyct.core.entry.carried import MRO_OF, NAMESPACE_OF, may_carry
-from pyct.core.entry.going_in import Arguments, Written
-from pyct.core.entry.in_use import as_it_went_in
+from pyct.core.entry.going_in import Arguments, Held, Written
 from pyct.core.foundation import escapes
 from pyct.core.foundation.branch import Downgrade, caller_site
 from pyct.core.foundation.package_builtins import binds
@@ -105,9 +104,9 @@ class _Open:
     started at, whether its callee is judged, its first tracked value, how many forks and downgrades
     the process had recorded when its last argument was in hand, and, while a live input records
     loss runs, its callee and what it writes of its arguments (`pyct.core.entry.going_in.Written`),
-    and, for a function with a version in use, its receiver and arguments as it was given them
-    (`pyct.core.entry.calls_in_use`), and, for a judged call, the place its next argument takes, the
-    constant arguments by place and how many of them that place is past, the place of its first
+    and, for a call with a version in use, what it keeps for it
+    (`pyct.core.entry.going_in.Held`), and, for a judged call, the place its next argument takes,
+    the constant arguments by place and how many of them that place is past, the place of its first
     value and whether it checks the tracked lists and dicts it is given, which it does unless its
     callee is a tracked list's or dict's own method (`pyct.core.entry.changed_arguments`), and the
     identity of each argument it is given that is not a constant."""
@@ -120,7 +119,7 @@ class _Open:
         "count",
         "first",
         "frame",
-        "given",
+        "held",
         "judged",
         "keywords",
         "noted",
@@ -146,7 +145,7 @@ class _Open:
         self.count = count
         self.callee: object = None
         self.written: Written | None = None
-        self.given: list[object] | None = None
+        self.held: Held | None = None
         # identities alone: the caller holds each argument until the call returns
         self.passed: list[int] = []
         self.noted: changed_arguments.Noted | None = None
@@ -207,8 +206,7 @@ def called[Callee](
             call.first = 0
             if call.checks:
                 call.noted = changed_arguments.noted(None, 0, receivers[0])
-        if losses.keeps_given(callee):
-            call.given = [as_it_went_in(each) for each in receivers]
+        call.held = losses.held_for(callee, receivers)
     _drop_left_at(calls, call)
     if _len(calls) == MOST_OPEN:
         del calls[0]
@@ -249,11 +247,14 @@ def _pass_constants(call: _Open) -> None:
 
 def _keep(call: _Open, value: object) -> None:
     """Add an argument to those the call keeps: written, while a live input records loss
-    runs, and as it went in, for a function with a version in use."""
+    runs, and held, for a call with a version in use."""
+    if call.written is None and call.held is None:
+        return
+    holds = _tracked_in(value) is not None
     if call.written is not None:
-        call.written.add(value, _tracked_in(value) is not None)
-    if call.given is not None:
-        call.given.append(as_it_went_in(value))
+        call.written.add(value, holds)
+    if call.held is not None:
+        call.held.add(value, holds)
 
 
 def answer[Result](
@@ -325,13 +326,21 @@ def _lost_by(top: _Open, result: object) -> bool:
 
 
 def _lose_not_plain(top: _Open, name: str, result: object) -> None:
-    """Record the loss of a judged call whose answer is not plain data, which no version stands
-    for (`pyct.core.entry.losses.unfit_call`). It is a note alone (`Downgrade`), so it goes into
-    the sink as it is, past `escapes.lost`: no walk key escapes, and no call around counts it."""
+    """Record the loss of a judged call whose answer is not plain data, unless a version in use
+    stood for a None answer (`pyct.core.entry.losses.unfit_call`). It is a note alone
+    (`Downgrade`), so it goes into the sink as it is, past `escapes.lost`: no walk key escapes,
+    and no call around counts it."""
     lost = Downgrade(name=name, site=caller_site(), not_plain=True)
     _pass_constants(top)
-    losses.unfit_call(lost, top.callee, result, top.written, top.keywords)
-    top.tracked.sink.append(lost)  # pyrefly: ignore[missing-attribute]
+    held = top.held
+    naming = None if held is None else held.naming
+    arguments = Arguments(
+        None if held is None else held.given,
+        keywords=top.keywords,
+        parts=None if naming is None else naming.parts,
+    )
+    if losses.unfit_call(lost, top.callee, result, top.written, arguments):
+        top.tracked.sink.append(lost)  # pyrefly: ignore[missing-attribute]
 
 
 def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_arguments.Noted) -> object:
@@ -341,7 +350,8 @@ def _heard(top: _Open, lost: Downgrade, result: object, changed: changed_argumen
     at = tuple((changed_arguments.position(place, top.first), each) for place, each in changed)
     held = top.written
     values, unkept = (None, False) if held is None else (held.values, held.unkept)
-    arguments = Arguments(top.given, at, top.keywords, unkept)
+    given = None if top.held is None or not top.held.plain else top.held.given
+    arguments = Arguments(given, at, top.keywords, unkept)
     got, stood = losses.call_lost(lost, values, result, top.callee, arguments)
     if changed and not stood:
         changed_arguments.record(changed, top.callee, lost.name)
